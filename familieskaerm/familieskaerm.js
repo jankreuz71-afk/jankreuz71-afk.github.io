@@ -1,0 +1,2523 @@
+/*
+ * Familieskærm – custom panel til Home Assistant
+ * Bygget efter designet "Vores hjem" (mørkt tema, orange accent).
+ *
+ * Installation: se README.md. Alle entity-id'er sættes i configuration.yaml under
+ * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
+ */
+(() => {
+  const VERSION = "0.9.0";
+
+  // ---------------------------------------------------------------------------
+  // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
+  // ---------------------------------------------------------------------------
+  const DEFAULTS = {
+    title: "Vores hjem",
+    logo: null, // fx "/local/familieskaerm/logo.png"
+    kiosk: true, // skjul HA's sidebar på skærmen
+    screensaver: { enabled: true, idle_minutes: 5, night_start: 22, night_end: 6 },
+
+    weather: { entity: "weather.forecast_home", location: "Hjemme", sun: "sun.sun", moon: "sensor.moon_phase" },
+
+    calendar: {
+      // Én kalender pr. person + en fælles. Farven følger personen overalt på skærmen.
+      // Outlook.com via HACS "MS365 Calendar" (læse + oprette) eller "Remote Calendar" (ICS, kun læse).
+      // TJEK: kalender-id'erne får deres navn, når integrationen er sat op
+      members: [
+        { name: "Familie", calendar: "calendar.familie", color: "#8fb3ad" },
+        { name: "Mor", calendar: "calendar.mor", color: "#c9b866" },
+        { name: "Far", calendar: "calendar.far", color: "#8fc0cb" },
+        { name: "Børn", calendar: "calendar.born", color: "#dedcc3" },
+      ],
+      shared: [], // (gammel opsætning) bruges kun hvis members er tom
+      default_create: "calendar.familie", // forvalgt i "Ny aftale"
+      view: "plan", // startvisning på Kalender: plan | month | week | day
+      // "Plan" = som papirkalenderen: én række pr. dag, én kolonne pr. person.
+      // Aftaler i "Familie" går hen over alle kolonner. Aftaler der starter med "Job"
+      // tæller timer sammen pr. uge. Titler med "!" bliver markeret med overstregning (orange).
+      plan_columns: ["Far", "Mor", "Børn"], // rækkefølgen (FAR, MOR, børn)
+      family: "Familie", // hvilket medlem der går hen over alle kolonner
+      job_prefix: "Job",
+      // Fødselsdage med flag og alder i højre margen. TJEK: udfyld familie og venner
+      birthdays: [], // fx { name: "Mormor", date: "1952-03-14" }
+      day_start: 7, // første time i uge-/dagsvisning
+      day_end: 22,
+    },
+    waste: [
+      // affalddk: én sensor pr. fraktion. State = dato eller antal dage.
+      { name: "Pap", entity: "sensor.affalddk_pap", color: "#8fc0cb" },
+      { name: "Rest", entity: "sensor.affalddk_restaffald", color: "#4a4a4f" },
+      { name: "Plast", entity: "sensor.affalddk_plast_metal", color: "#885359" },
+      { name: "Glas", entity: "sensor.affalddk_glas", color: "#5b8f73" },
+    ],
+
+    power: {
+      price: "sensor.energi_data_service", // Energi Data Service (MTrab)
+      eloverblik_hour_prefix: "sensor.eloverblik_energy_", // + "0_1" ... "23_24"
+      eloverblik_total: "sensor.eloverblik_energy_total",
+      year_total: "sensor.el_forbrug_aar", // fx utility_meter (yearly)
+    },
+
+    // Solceller. Standard = Forecast.Solar (gratis, kræver ingen hardware: et estimat ud fra
+    // tagets retning/hældning). Når inverter-integrationen er på, skiftes til dens sensorer.
+    solar: {
+      enabled: true,
+      label: "Solceller",
+      source: "Growatt",
+      // Growatt Server-integrationen (indbygget, samme login som ShinePhone-appen). TJEK navne.
+      power: "sensor.growatt_total_output_power", // W eller kW
+      today: "sensor.growatt_total_energy_today", // kWh
+      tomorrow: null, // fx sensor.energy_production_tomorrow fra Forecast.Solar (valgfri)
+      // Eloverblik, produktions-målepunktet (samme token, integrationen tilføjes en gang mere
+      // og produktions-målepunktet vælges). Viser overskud solgt til nettet seneste døgn.
+      export: "sensor.eloverblik_energy_total_2", // TJEK
+    },
+
+    car: {
+      name: "Tesla Model Y",
+      plate: "",
+      image: null, // fx "/local/familieskaerm/model-y.png" (transparent PNG)
+      charger_name: "Clever carport",
+      prefix: "model_y", // Tesla Fleet / Teslemetry / Tessie navngiver entiteter efter bilens navn
+      // Enkelte entiteter kan overskrives her, fx battery: sensor.min_bil_batteri
+      entities: {},
+    },
+
+    heating: {
+      // Plantegning i meter (fra stueplanen, Eurodan V160). Rum med "climate" kan styres.
+      // Ret entity-id'erne til jeres gulvvarme-termostater.
+      overview: ["Alrum", "Opholdsstue", "Soveværelse", "Kontor", "Udestue"],
+      // Rum uden for plantegningen (vises i Overblik og "Hele huset")
+      extra: [{ name: "Udestue", desc: "Daikin luft-til-luft varmepumpe", climate: "climate.daikinap27139" }],
+      floors: [
+        {
+          name: "Stueplan",
+          w: 26.33,
+          h: 9.75,
+          rooms: [
+            { name: "Garage", x: 0, y: 0, w: 7.57, h: 7.85 },
+            { name: "Værelse 10", climate: "climate.vaerelse_10", x: 7.57, y: 0, w: 4.02, h: 3.5 },
+            { name: "Værelse 20", climate: "climate.vaerelse_20", x: 11.59, y: 0, w: 3.36, h: 3.5 },
+            { name: "Depot", x: 14.95, y: 0, w: 1.64, h: 3.5 },
+            { name: "Kontor", climate: "climate.kontor", x: 16.59, y: 0, w: 2.47, h: 3.5 },
+            { name: "Bad 1", climate: "climate.bad_1", x: 19.06, y: 0, w: 2.57, h: 3.5 },
+            { name: "Soveværelse", climate: "climate.sovevaerelse", x: 21.63, y: 0, w: 4.7, h: 3.5 },
+            { name: "Bryggers", desc: "Entré og bryggers", climate: "climate.bryggers", x: 7.57, y: 3.5, w: 3.13, h: 4.35 },
+            { name: "Gang", x: 10.7, y: 3.5, w: 2.28, h: 1.3 },
+            { name: "Bad 2", climate: "climate.bad_2", x: 10.7, y: 4.8, w: 2.28, h: 3.05 },
+            { name: "Alrum", desc: "Køkken og alrum · gulvvarme", climate: "climate.alrum", x: 12.98, y: 3.5, w: 6.13, h: 4.35 },
+            { name: "Alrum", climate: "climate.alrum", x: 12.62, y: 7.85, w: 6.6, h: 1.9, part: true },
+            { name: "Opholdsstue", climate: "climate.opholdsstue", x: 19.11, y: 3.5, w: 7.22, h: 4.35 },
+          ],
+        },
+      ],
+    },
+
+    spotify: { entity: "media_player.spotify", sources: [] }, // tom = brug source_list
+
+    shopping: { entity: "todo.shopping_list", recipes_url: null },
+
+    // Lys (WiZ m.fl.). Tryk på Lys-kortet på Overblik åbner styringen.
+    // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
+    lights: { label: "Lys", entities: [] },
+
+    // Siden "Hjem": kameraer (UniFi Protect / Arlo), hvem er hjemme (UniFi Network + person),
+    // hvidevarer (Siemens Home Connect) og seneste bevægelse. Alt gratis, lokale integrationer.
+    house: {
+      cameras: [
+        // UniFi Protect (indbygget) og Arlo (HACS: hass-aarlo). TJEK: navnene kommer fra integrationerne
+        { name: "Indkørsel", entity: "camera.indkorsel_high_resolution_channel", source: "Protect" },
+        { name: "Have", entity: "camera.have_high_resolution_channel", source: "Protect" },
+        { name: "Hoveddør", entity: "camera.aarlo_hoveddor", source: "Arlo" },
+        { name: "Carport", entity: "camera.aarlo_carport", source: "Arlo" },
+      ],
+      people: [], // tom = alle person.* (UniFi Network sporer telefonerne)
+      appliances: [
+        // Home Connect. TJEK: entity-id'er afhænger af apparatets navn i Home Connect-appen
+        { name: "Opvaskemaskine", state: "sensor.opvaskemaskine_operation_state", finish: "sensor.opvaskemaskine_program_finish_time", progress: "sensor.opvaskemaskine_program_progress", door: "binary_sensor.opvaskemaskine_door" },
+        { name: "Vaskemaskine", state: "sensor.vaskemaskine_operation_state", finish: "sensor.vaskemaskine_program_finish_time", progress: "sensor.vaskemaskine_program_progress", door: "binary_sensor.vaskemaskine_door" },
+        { name: "Ovn", state: "sensor.ovn_operation_state", finish: "sensor.ovn_program_finish_time", progress: "sensor.ovn_program_progress", door: "binary_sensor.ovn_door" },
+      ],
+      motion: [
+        // UniFi Protect bevægelse/personer + dørklokke. TJEK
+        { name: "Indkørsel", entity: "binary_sensor.indkorsel_motion" },
+        { name: "Have", entity: "binary_sensor.have_motion" },
+        { name: "Hoveddør (Arlo)", entity: "binary_sensor.aarlo_motion_hoveddor" },
+        { name: "Carport (Arlo)", entity: "binary_sensor.aarlo_motion_carport" },
+      ],
+    },
+
+    neighborhood: {
+      title: "Vænget",
+      street: "",
+      home: "",
+      zoom: 19,
+      show_contacts: false, // vis telefon/e-mail på skærmen
+      // Kilde 1 (anbefalet): Google Sheets-integrationen. Arket skal have kolonnerne
+      // Adresse | Fornavn | Efternavn | Fødselsdag | Telefon | E-mail
+      sheet: { config_entry: null, worksheet: null },
+      // Kilde 2: listen direkte i opsætningen (fx !include vaenget.yaml)
+      people: [],
+      houses: [],
+    },
+
+    football: {
+      teams: [
+        // TeamTracker-sensor + (valgfrit) en kampkalender (fx Remote Calendar med ICS fra fixtur.es)
+        // Standard (TJEK): OB (lokalholdet), FC København og Arsenal – ret til jeres hold
+        { name: "OB", sensor: "sensor.ob", fixtures: null },
+        { name: "FC København", sensor: "sensor.fc_kobenhavn", fixtures: null },
+        { name: "Arsenal", sensor: "sensor.arsenal", fixtures: null },
+      ],
+    },
+  };
+
+  const PAGES = [
+    ["home", "Overblik"],
+    ["car", "Bil"],
+    ["heat", "Varme"],
+    ["power", "Strøm"],
+    ["cal", "Kalender"],
+    ["weather", "Vejr"],
+    ["music", "Spotify"],
+    ["ball", "Fodbold"],
+    ["map", "Vænget"],
+    ["house", "Kameraer"],
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Hjælpere
+  // ---------------------------------------------------------------------------
+  const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
+  const merge = (a, b) => {
+    if (!isObj(b)) return b === undefined ? a : b;
+    const out = { ...a };
+    for (const k of Object.keys(b)) out[k] = isObj(a?.[k]) && isObj(b[k]) ? merge(a[k], b[k]) : b[k];
+    return out;
+  };
+  const esc = (s) =>
+    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const nf = (n, d = 1) =>
+    n == null || isNaN(n) ? "–" : Number(n).toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pad = (n) => String(n).padStart(2, "0");
+  const hhmm = (d) => `${pad(d.getHours())}.${pad(d.getMinutes())}`;
+  const DAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
+  const DAYS_SHORT = ["søn", "man", "tir", "ons", "tor", "fre", "lør"];
+  const MONTHS = ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"];
+  const MON3 = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+  const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+  const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  // Danske helligdage og mærkedage (påske efter den gregorianske regel)
+  const dkHolidays = (y) => {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const em = Math.floor((h + l - 7 * m + 114) / 31), ed = ((h + l - 7 * m + 114) % 31) + 1;
+    const E = new Date(y, em - 1, ed);
+    const o = {};
+    const put = (dt, n, red) => (o[`${dt.getMonth()}-${dt.getDate()}`] = { n, red });
+    put(new Date(y, 0, 1), "Nytårsdag", 1); put(new Date(y, 0, 6), "Helligtrekonger");
+    put(addDays(E, -49), "Fastelavn"); put(addDays(E, -7), "Palmesøndag", 1); put(addDays(E, -3), "Skærtorsdag", 1); put(addDays(E, -2), "Langfredag", 1);
+    put(E, "Påskedag", 1); put(addDays(E, 1), "2. påskedag", 1); put(addDays(E, 39), "Kr. himmelfart", 1); put(addDays(E, 49), "Pinsedag", 1); put(addDays(E, 50), "2. pinsedag", 1);
+    put(new Date(y, 5, 5), "Grundlovsdag"); put(new Date(y, 5, 23), "Sankthans"); put(new Date(y, 9, 31), "Halloween");
+    put(new Date(y, 11, 24), "Juleaften", 1); put(new Date(y, 11, 25), "1. juledag", 1); put(new Date(y, 11, 26), "2. juledag", 1); put(new Date(y, 11, 31), "Nytårsaften");
+    return o;
+  };
+  // Månefase: symbol på den dag, hvor nymåne/halvmåne/fuldmåne indtræffer
+  const moonOn = (d) => {
+    const SYN = 29.530588853, ref = Date.UTC(2000, 0, 6, 18, 14);
+    const ph = (t) => ((((t - ref) / 86400000) % SYN) + SYN) % SYN / SYN;
+    const p0 = ph(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()), p1 = ph(addDays(d, 1).getTime());
+    const marks = [[0, "new"], [0.25, "first"], [0.5, "full"], [0.75, "last"]];
+    for (const [x, sym] of marks) {
+      if (x === 0 ? p1 < p0 : p0 < x && p1 >= x) return sym;
+    }
+    return "";
+  };
+  const moonIcon = (k) =>
+    !k ? "" : `<span title="${{ new: "Nymåne", first: "Tiltagende halvmåne", full: "Fuldmåne", last: "Aftagende halvmåne" }[k]}" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1.3px solid #bdbdc2;background:${
+      k === "full" ? "#e8e8ec" : k === "new" ? "#3a3a3f" : k === "first" ? "linear-gradient(90deg,#3a3a3f 50%,#e8e8ec 50%)" : "linear-gradient(90deg,#e8e8ec 50%,#3a3a3f 50%)"
+    }"></span>`;
+  const isoWeek = (d) => {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dn = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - dn);
+    return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7);
+  };
+  const halfH = (h) => { const w = Math.floor(h), r = h - w; return (w || (r >= 0.25 ? "" : "0")) + (r >= 0.75 ? "¾" : r >= 0.5 ? "½" : r >= 0.25 ? "¼" : ""); };
+  const safeUrl = (u) => (typeof u === "string" && /^(https?:\/\/|\/|data:image\/)/.test(u) ? u : null);
+
+  const COND = {
+    "clear-night": "Klart",
+    cloudy: "Overskyet",
+    fog: "Tåge",
+    hail: "Hagl",
+    lightning: "Torden",
+    "lightning-rainy": "Torden og regn",
+    partlycloudy: "Delvis skyet",
+    pouring: "Skybrud",
+    rainy: "Regn",
+    snowy: "Sne",
+    "snowy-rainy": "Slud",
+    sunny: "Sol",
+    windy: "Blæsende",
+    "windy-variant": "Blæsende",
+    exceptional: "Usædvanligt",
+  };
+  const MOON = {
+    new_moon: "Nymåne",
+    waxing_crescent: "Tiltagende",
+    first_quarter: "Første kvarter",
+    waxing_gibbous: "Tiltagende",
+    full_moon: "Fuldmåne",
+    waning_gibbous: "Aftagende",
+    last_quarter: "Sidste kvarter",
+    waning_crescent: "Aftagende",
+  };
+  const CHG = { disconnected: "Ikke tilsluttet", charging: "Lader", complete: "Færdig", stopped: "Stoppet", starting: "Starter", nopower: "Ingen strøm", no_power: "Ingen strøm", unavailable: "–" };
+  const bearingTxt = (b) => {
+    if (b == null || isNaN(b)) return "";
+    return ["N", "NØ", "Ø", "SØ", "S", "SV", "V", "NV"][Math.round(((+b % 360) / 45)) % 8];
+  };
+
+
+  // Adresseliste: rækker -> personer. Tomme adresseceller arver adressen fra rækken ovenfor (som i PDF'en).
+  const parsePeopleRows = (rows) => {
+    const norm = (x) => String(x ?? "").trim();
+    let hi = rows.findIndex((r) => r.some((c) => /adresse|husnr/i.test(norm(c))));
+    const head = hi >= 0 ? rows[hi].map((c) => norm(c).toLowerCase()) : ["adresse", "fornavn", "efternavn", "fødselsdag", "telefon", "e-mail"];
+    const col = (re) => head.findIndex((h) => re.test(h));
+    const ci = { a: col(/adresse|husnr/), f: col(/fornavn/), l: col(/efternavn/), b: col(/fødsel|foedsel|birth/), p: col(/telefon|mobil/), e: col(/mail/) };
+    const out = [];
+    let cur = null;
+    for (const r of rows.slice(hi + 1)) {
+      const adr = norm(r[ci.a]);
+      if (adr) {
+        const m = adr.match(/(\d+\s?[a-zA-Z]?)\s*$/);
+        cur = m ? m[1].replace(/\s/g, "") : adr;
+      }
+      const first = norm(r[ci.f]);
+      if (!cur || !first) continue;
+      out.push({ no: cur, first, last: norm(r[ci.l]), birthday: norm(r[ci.b]), phone: norm(r[ci.p]), email: norm(r[ci.e]) });
+    }
+    return out;
+  };
+  const parseBirthday = (s) => {
+    const m = String(s || "").match(/(\d{1,2})[-./](\d{1,2})[-./](\d{2,4})/);
+    if (!m) return null;
+    let y = +m[3];
+    if (y < 100) y += y > new Date().getFullYear() % 100 ? 1900 : 2000;
+    return { d: +m[1], m: +m[2] - 1, y };
+  };
+  // Web Mercator (pixel ved zoom z)
+  const merc = (lat, lon, z) => {
+    const n = 256 * Math.pow(2, z);
+    const x = ((lon + 180) / 360) * n;
+    const r = (lat * Math.PI) / 180;
+    const y = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+    return { x, y };
+  };
+
+  // ---------------------------------------------------------------------------
+  // Ikoner (egne, enkle SVG'er)
+  // ---------------------------------------------------------------------------
+  const svg = (inner, size = 22, vb = 24, extra = "") =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" ${extra}>${inner}</svg>`;
+  const I = {
+    house: (s) =>
+      svg(`<path fill="currentColor" fill-rule="evenodd" d="M4 7.5A2.5 2.5 0 0 1 6.5 5h8A2.5 2.5 0 0 1 17 7.5v1.3l3.4-2.1A1 1 0 0 1 22 7.6v8.8a1 1 0 0 1-1.6.9L17 15.2v1.3a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 4 16.5z"/>`, s),
+    home: (s) => svg(`<path fill="currentColor" d="M3 11.2 12 3.5l9 7.7V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1z"/>`, s),
+    car: (s) =>
+      svg(
+        `<path fill="currentColor" fill-rule="evenodd" d="M4.6 10.4 6.2 6A2.2 2.2 0 0 1 8.3 4.6h7.4A2.2 2.2 0 0 1 17.8 6l1.6 4.4A2 2 0 0 1 21 12.4V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1V18h-7v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-4.6a2 2 0 0 1 1.6-2zM6.8 10.2h10.4l-1.2-3.4a.8.8 0 0 0-.7-.5H8.7a.8.8 0 0 0-.7.5zM6.5 15.2a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm11 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/>`,
+        s
+      ),
+    thermo: (s) =>
+      svg(`<path fill="currentColor" d="M9.5 4.5a2.5 2.5 0 0 1 5 0v8.7a4.6 4.6 0 1 1-5 0z"/>`, s),
+    bolt: (s) => svg(`<path fill="currentColor" d="M13.5 2 4.5 13.6h6.2L9.6 22l9.4-12.4h-6.3z"/>`, s),
+    cal: (s) =>
+      svg(
+        `<path fill="currentColor" fill-rule="evenodd" d="M7 2.5a1 1 0 0 1 1 1V4h8v-.5a1 1 0 1 1 2 0V4h.5A2.5 2.5 0 0 1 21 6.5v12a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-12A2.5 2.5 0 0 1 5.5 4H6v-.5a1 1 0 0 1 1-1zM5 9v9.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V9z"/><g fill="currentColor"><rect x="6.5" y="11" width="2.2" height="2.2" rx=".5"/><rect x="10.9" y="11" width="2.2" height="2.2" rx=".5"/><rect x="15.3" y="11" width="2.2" height="2.2" rx=".5"/><rect x="6.5" y="15" width="2.2" height="2.2" rx=".5"/><rect x="10.9" y="15" width="2.2" height="2.2" rx=".5"/></g>`,
+        s
+      ),
+    weather: (s) =>
+      svg(
+        `<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3.2v1.6M5.5 6l1.1 1.1M18.5 6l-1.1 1.1M3.5 12.2h1.6M19 12.2h1.6"/><path d="M7.8 12.2a4.2 4.2 0 0 1 8.4 0"/></g><path fill="currentColor" d="M7.5 21a3.5 3.5 0 0 1-.4-7 4.8 4.8 0 0 1 9.2-.9A3.5 3.5 0 0 1 17 21z"/>`,
+        s
+      ),
+    music: (s) =>
+      svg(
+        `<circle cx="12" cy="12" r="10" fill="currentColor"/><g fill="none" stroke="#141416" stroke-width="1.9" stroke-linecap="round"><path d="M6.6 9.2c3.8-1.1 7.6-.8 10.9.9"/><path d="M7.2 12.4c3.2-.9 6.3-.6 9 .8"/><path d="M7.8 15.4c2.6-.7 5-.5 7.2.6"/></g>`,
+        s
+      ),
+    ball: (s) =>
+      svg(
+        `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="m12 7.6 3.3 2.4-1.3 3.9h-4L8.7 10z"/><g stroke="currentColor" stroke-width="1.6"><path d="M12 7.6V3.4M15.3 10l3.9-1.3M14 13.9l2.4 3.4M10 13.9l-2.4 3.4M8.7 10 4.8 8.7"/></g>`,
+        s
+      ),
+    map: (s) =>
+      svg(
+        `<path fill="currentColor" d="M3 7.2 8.6 4.8l6.8 2.4 5.6-2.4V17l-5.6 2.4-6.8-2.4L3 19.2zM9.4 6.9v8.4l5.2 1.8V8.7z"/><circle cx="12" cy="10.5" r="0" />`,
+        s
+      ),
+    fan: (s) =>
+      svg(
+        `<path fill="currentColor" d="M12 10.6c.4-2.7 1.9-6.6 4.6-6.4 2.6.2 2.4 3.3.3 4.7-1.5 1-3.3 1.4-4.9 1.7zm1.4 1.4c2.7.4 6.6 1.9 6.4 4.6-.2 2.6-3.3 2.4-4.7.3-1-1.5-1.4-3.3-1.7-4.9zM12 13.4c-.4 2.7-1.9 6.6-4.6 6.4-2.6-.2-2.4-3.3-.3-4.7 1.5-1 3.3-1.4 4.9-1.7zM10.6 12c-2.7-.4-6.6-1.9-6.4-4.6.2-2.6 3.3-2.4 4.7-.3 1 1.5 1.4 3.3 1.7 4.9z"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>`,
+        s
+      ),
+    seat: (s) =>
+      svg(
+        `<g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M7 4.5c1.5 0 2 1 2.2 2.2l1 7.3h6.3a1.5 1.5 0 0 1 0 3H9a1.5 1.5 0 0 1-1.5-1.3L6 6.7C5.8 5.4 6 4.5 7 4.5z"/><path d="M9 20h8M14 6.5c.6.8.6 1.7 0 2.5M17 6.5c.6.8.6 1.7 0 2.5"/></g>`,
+        s
+      ),
+    lock: (s) =>
+      svg(
+        `<path fill="currentColor" fill-rule="evenodd" d="M8 9.5V7.5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 18 11v8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19v-8a1.5 1.5 0 0 1 1.5-1.5zm2 0h4v-2a2 2 0 1 0-4 0zm2 3.5a1.5 1.5 0 0 0-.8 2.8V17h1.6v-1.2A1.5 1.5 0 0 0 12 13z"/>`,
+        s
+      ),
+    unlock: (s) =>
+      svg(
+        `<path fill="currentColor" fill-rule="evenodd" d="M8 9.5V7.5a4 4 0 0 1 7.8-1.3l-1.9.6A2 2 0 0 0 10 7.5v2h6.5A1.5 1.5 0 0 1 18 11v8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19v-8a1.5 1.5 0 0 1 1.5-1.5zm4 3.5a1.5 1.5 0 0 0-.8 2.8V17h1.6v-1.2A1.5 1.5 0 0 0 12 13z"/>`,
+        s
+      ),
+    lights: (s) =>
+      svg(
+        `<g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M14 6.5c-3.3 0-5.5 2.4-5.5 5.5s2.2 5.5 5.5 5.5z" fill="currentColor"/><path d="M3.5 8h3M3.5 12h3M3.5 16h3"/></g>`,
+        s
+      ),
+    pin: (s) =>
+      svg(`<path fill="currentColor" d="M12 2.5a7 7 0 0 1 7 7c0 5-7 12-7 12s-7-7-7-12a7 7 0 0 1 7-7zm0 4.3a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4z"/>`, s),
+    plug: (s) =>
+      svg(
+        `<path fill="currentColor" d="M6 3h7a2 2 0 0 1 2 2v7h1a2 2 0 0 1 2 2v3.5a1.5 1.5 0 0 0 3 0V9l-2-2 1.4-1.4L23 8.2V17.5a3.5 3.5 0 0 1-7 0V14h-1v7H4V5a2 2 0 0 1 2-2zm4.5 3.5L7 11.5h2.8L8.6 16l3.9-5.5H9.8z"/>`,
+        s
+      ),
+    defrost: (s) =>
+      svg(
+        `<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 9c5.5-4 11.5-4 17 0l-2 6.5h-13z"/><path d="M9 18.5c-.8-1 .8-1.5 0-2.5M12 18.5c-.8-1 .8-1.5 0-2.5M15 18.5c-.8-1 .8-1.5 0-2.5"/></g>`,
+        s
+      ),
+    cart: (s) =>
+      svg(
+        `<g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2.2l2.2 10.5h10.2L19.5 7H6.3"/></g><circle cx="9" cy="18.8" r="1.5" fill="currentColor"/><circle cx="16.5" cy="18.8" r="1.5" fill="currentColor"/>`,
+        s
+      ),
+    chef: (s) =>
+      svg(
+        `<path fill="currentColor" d="M12 3.5a4.4 4.4 0 0 1 4.1 2.8 3.9 3.9 0 0 1 1.6 7.5V17H6.3v-3.2A3.9 3.9 0 0 1 7.9 6.3 4.4 4.4 0 0 1 12 3.5zM6.3 18.5h11.4V20a1 1 0 0 1-1 1H7.3a1 1 0 0 1-1-1z"/>`,
+        s
+      ),
+    play: (s) => svg(`<path fill="currentColor" d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.4-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z"/>`, s),
+    pause: (s) => svg(`<rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/>`, s),
+    prev: (s) => svg(`<path fill="currentColor" d="M6 5h2.2v14H6zM19 5.6v12.8a.7.7 0 0 1-1.1.6L9.3 12.6a.7.7 0 0 1 0-1.2l8.6-6.4a.7.7 0 0 1 1.1.6z"/>`, s),
+    next: (s) => svg(`<path fill="currentColor" d="M18 5h-2.2v14H18zM5 5.6v12.8a.7.7 0 0 0 1.1.6l8.6-6.4a.7.7 0 0 0 0-1.2L6.1 5a.7.7 0 0 0-1.1.6z"/>`, s),
+    shuffle: (s) =>
+      svg(
+        `<g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7h3.2c4.5 0 5.3 10 10 10h3.8M3.5 17h3.2c1.8 0 2.8-1.5 3.7-3.3M14.4 10C15.2 8.4 16.2 7 18 7h2.5M18 4l2.8 3L18 10M18 14l2.8 3L18 20"/></g>`,
+        s
+      ),
+    repeat: (s) =>
+      svg(
+        `<g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11V9.5A2.5 2.5 0 0 1 7 7h12.5M16.5 4l3 3-3 3M19.5 13v1.5A2.5 2.5 0 0 1 17 17H4.5M7.5 20l-3-3 3-3"/></g>`,
+        s
+      ),
+    vol: (s) => svg(`<path fill="currentColor" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/>`, s),
+    note: (s) =>
+      svg(`<path fill="currentColor" d="M9.5 5.6 18.5 3.5v11.3a2.7 2.7 0 1 1-1.8-2.5V8l-5.4 1.3v7.5a2.7 2.7 0 1 1-1.8-2.5z"/>`, s),
+    tv: (s) =>
+      svg(`<rect x="3" y="5.5" width="18" height="12" rx="2" fill="#8fc0cb"/><rect x="5" y="7.5" width="14" height="8" rx="1" fill="#a9c6e6"/><rect x="8" y="18.5" width="8" height="1.6" rx=".8" fill="#8fc0cb"/>`, s),
+    mail: (s) =>
+      svg(`<g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="m4 7 8 6 8-6"/></g>`, s),
+    arrow: (s, deg = 0) =>
+      svg(`<path fill="currentColor" transform="rotate(${deg} 12 12)" d="M12 3 19 20l-7-3.5L5 20z"/>`, s),
+    plus: (s) => svg(`<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/>`, s),
+    check: (s) => svg(`<path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/>`, s),
+    logo: (s) =>
+      svg(
+        `<rect x="1" y="1" width="30" height="30" rx="8" fill="#2a2a2e"/><path d="M8 15.5 16 8.5l8 7v8a1 1 0 0 1-1 1h-4.5v-5h-5v5H9a1 1 0 0 1-1-1z" fill="#8fb3ad"/><circle cx="16" cy="14.6" r="1.6" fill="#2a2a2e"/>`,
+        s,
+        32
+      ),
+  };
+
+  // Vejrikoner i "3D"-stil
+  let wid = 0;
+  const wIcon = (cond, size = 40, night = false) => {
+    const id = "w" + wid++;
+    const sun = `<defs><radialGradient id="${id}s" cx=".4" cy=".35"><stop offset="0" stop-color="#d9cd8a"/><stop offset="1" stop-color="#c9b866"/></radialGradient><linearGradient id="${id}c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9dee6"/></linearGradient><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa1ab"/><stop offset="1" stop-color="#6b717a"/></linearGradient></defs>`;
+    const sunC = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}s)"/>`;
+    const moonC = (cx, cy, r) =>
+      `<path d="M${cx + r * 0.3} ${cy - r}a${r} ${r} 0 1 0 ${r * 0.7} ${r * 1.55}A${r * 0.8} ${r * 0.8} 0 0 1 ${cx + r * 0.3} ${cy - r}z" fill="#9ec9ef"/>`;
+    const cloud = (x, y, s, fill) =>
+      `<g transform="translate(${x} ${y}) scale(${s})" fill="${fill}"><circle cx="16" cy="20" r="9"/><circle cx="27" cy="15" r="11"/><circle cx="38" cy="21" r="8"/><rect x="8" y="20" width="38" height="9" rx="4.5"/></g>`;
+    const back = cloud(14, 4, 0.75, `url(#${id}g)`);
+    const front = cloud(2, 12, 1, `url(#${id}c)`);
+    const drops = (n = 3, col = "#abd6df") =>
+      Array.from({ length: n }, (_, i) => `<path d="M${18 + i * 9} 44l-2 6" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/>`).join("");
+    let body;
+    switch (cond) {
+      case "sunny":
+        body = sunC(30, 30, 15);
+        break;
+      case "clear-night":
+        body = moonC(26, 30, 15);
+        break;
+      case "partlycloudy":
+        body = (night ? moonC(34, 18, 10) : sunC(36, 19, 11)) + front;
+        break;
+      case "rainy":
+        body = back + front + drops(3);
+        break;
+      case "pouring":
+        body = back + front + drops(4, "#5ea2ea");
+        break;
+      case "snowy":
+        body = back + front + [18, 27, 36].map((x) => `<circle cx="${x}" cy="48" r="2.4" fill="#fff"/>`).join("");
+        break;
+      case "snowy-rainy":
+        body = back + front + `<circle cx="20" cy="48" r="2.4" fill="#fff"/>` + `<path d="M31 44l-2 6" stroke="#abd6df" stroke-width="2.6" stroke-linecap="round"/>`;
+        break;
+      case "fog":
+        body = front + [44, 50].map((y) => `<rect x="10" y="${y}" width="38" height="3" rx="1.5" fill="#c9ced6"/>`).join("");
+        break;
+      case "lightning":
+      case "lightning-rainy":
+        body = back + front + `<path d="M30 40l-6 9h5l-3 8 9-11h-5l3-6z" fill="#c9b866"/>`;
+        break;
+      default:
+        body = back + front;
+    }
+    return `<svg width="${size}" height="${size}" viewBox="0 0 60 60">${sun}${body}</svg>`;
+  };
+
+  // Tesla Model Y (sideprofil, crossover med faldende taglinje)
+  const carSvg = () => `
+  <svg viewBox="0 0 320 124" width="100%" height="100%">
+    <defs>
+      <linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3f4f2"/><stop offset=".55" stop-color="#cdd1cf"/><stop offset="1" stop-color="#7d8482"/></linearGradient>
+      <linearGradient id="cw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b3533"/><stop offset="1" stop-color="#101615"/></linearGradient>
+      <radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+    </defs>
+    <ellipse cx="160" cy="112" rx="148" ry="8" fill="url(#sh)"/>
+    <!-- karrosseri: kort front, høj tagbue, faldende bagrude (crossover) -->
+    <path d="M12 92c-1-9 1-17 7-21l9-4c16-5 38-9 58-11 16-17 36-30 64-33 30-3 60 1 86 14 18 9 32 19 44 30 6 5 9 11 9 18v9c0 5-3 8-8 8H20c-5 0-8-3-8-8z" fill="url(#cb)"/>
+    <path d="M96 56c15-15 33-25 56-27 28-3 54 3 78 14 8 4 18 10 24 15 2 2 1 3-2 3H98c-3 0-4-3-2-5z" fill="url(#cw)"/>
+    <path d="M168 29v32" stroke="#cdd1cf" stroke-width="3.5"/>
+    <path d="M20 74c10-3 22-5 34-6" stroke="#e8f4f6" stroke-width="3" stroke-linecap="round" opacity=".95"/>
+    <path d="M292 66l12 3" stroke="#b9737b" stroke-width="3" stroke-linecap="round"/>
+    <path d="M60 82h222" stroke="#9aa09e" stroke-width="1" opacity=".5"/>
+    <circle cx="78" cy="98" r="21" fill="#161a1a"/><circle cx="78" cy="98" r="13" fill="#5d6563"/><circle cx="78" cy="98" r="4" fill="#232828"/>
+    <circle cx="250" cy="98" r="21" fill="#161a1a"/><circle cx="250" cy="98" r="13" fill="#5d6563"/><circle cx="250" cy="98" r="4" fill="#232828"/>
+  </svg>`;
+  // Dansk nummerplade (hvid med rød kant)
+  const plateHtml = (p, big) =>
+    !p ? "" : `<span style="display:inline-flex;align-items:center;height:${big ? 30 : 22}px;border:2px solid #c8102e;border-radius:4px;background:#fafafa;color:#111;font-weight:700;letter-spacing:${big ? 2.5 : 1.6}px;font-size:${big ? 17 : 12.5}px;padding:0 ${big ? 10 : 6}px;font-family:'DIN Alternate','Arial Narrow',Arial,sans-serif">${esc(p.replace(/^([A-Z]{2})(\d{2})(\d{3})$/, "$1 $2 $3"))}</span>`;
+
+  // ---------------------------------------------------------------------------
+  // Styling
+  // ---------------------------------------------------------------------------
+  const CSS = `
+  :host { all: initial; display:block; position:fixed; inset:0; background:#0e0e0f; z-index:0;
+    font-family: Poppins, Inter, "Segoe UI", system-ui, sans-serif; color:#f4f4f5; -webkit-font-smoothing:antialiased; }
+  * { box-sizing:border-box; }
+  button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; padding:0; -webkit-tap-highlight-color: transparent; }
+  .stage { position:absolute; left:0; top:0; width:1280px; height:776px; transform-origin:0 0; }
+  :host { --card:#1c1c1e; --card2:#26262a; --line:#2c2c30; --muted:#8e8e93; --muted2:#6b6b70; --accent:#8fb3ad; --accent2:#6d8883;
+    --yellow:#c9b866; --green:#8db596; --red:#b9737b; --blue:#abd6df; --amber:#c9b866; }
+
+  header { position:absolute; left:20px; right:20px; top:18px; height:50px; display:flex; align-items:center; }
+  .brand { display:flex; align-items:center; gap:12px; width:300px; }
+  .brand img { width:40px; height:40px; border-radius:10px; object-fit:cover; }
+  .brand small { display:block; font-size:13px; color:#b9b9be; line-height:1.1; }
+  .brand b { display:block; font-size:21px; font-weight:700; line-height:1.15; letter-spacing:-.2px; }
+  nav { flex:1; display:flex; justify-content:center; gap:18px; }
+  nav button { width:38px; height:44px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#9cc3bd; position:relative; }
+  nav button.on::after { content:""; position:absolute; bottom:0; width:24px; height:3px; border-radius:2px; background:#f2f2f2; }
+  .clock { width:300px; text-align:right; }
+  .clock b { display:block; font-size:25px; font-weight:700; letter-spacing:-.3px; line-height:1.05; }
+  .clock small { font-size:13px; color:#b9b9be; }
+
+  main { position:absolute; left:16px; right:16px; top:80px; bottom:48px; }
+  .card { background:var(--card); border:1px solid #2a2a2d; border-radius:16px; padding:18px; position:absolute; overflow:hidden; }
+  .lbl { font-size:11.5px; font-weight:600; letter-spacing:2.2px; color:#a7a7ad; text-transform:uppercase; }
+  .lbl.accent { color:var(--accent); }
+  .row { display:flex; align-items:center; }
+  .between { display:flex; justify-content:space-between; align-items:center; }
+  .muted { color:var(--muted); }
+  .pill { font-size:13px; padding:5px 11px; border-radius:999px; background:#2a2a2e; color:#d6d6db; font-weight:500; white-space:nowrap; }
+  .pill.outline { background:#232a30; border:1px solid #4a5560; color:#cfd8e0; }
+  .pill.yellow { background:#c9b866; color:#2a2410; font-weight:600; }
+  .pill.warn { background:#3a2e1b; color:#c9b866; font-weight:600; }
+  .pill.accent { background:#26332f; color:#dedcc3; font-weight:600; }
+  .tile { background:var(--card2); border-radius:12px; padding:12px 14px; }
+  .hh .tile { padding:8px 14px; } .hh .tile .v { font-size:18px; margin:0; }
+  .tile .k { font-size:13px; color:#a7a7ad; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile .v { font-size:19px; font-weight:700; margin-top:2px; white-space:nowrap; }
+  .tile .v small { font-size:13px; color:#a7a7ad; font-weight:500; }
+  .btn { background:var(--card2); border:1px solid #333338; border-radius:12px; height:42px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:14px; }
+  .btn svg { color:var(--accent); }
+  .btn.on { background:#2b3d39; border-color:#45605a; }
+  .btn:active { transform:scale(.97); }
+  .big { font-weight:700; letter-spacing:-1px; }
+  .sep { border-top:1px solid var(--line); }
+  .ellipsis { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar { height:8px; border-radius:4px; background:#2e2e33; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,#6d8883,#a9c9c3); border-radius:4px; }
+
+  /* overlay */
+  .overlay { position:absolute; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:20; }
+  .dialog { width:520px; background:#1c1c1e; border:1px solid #333; border-radius:18px; padding:22px; }
+  .dialog h3 { margin:0 0 14px; font-size:20px; }
+  .dialog input, .dialog select { width:100%; height:44px; border-radius:10px; border:1px solid #3a3a3f; background:#26262a; color:#fff; padding:0 12px; font:inherit; font-size:15px; margin-bottom:10px; }
+  .dialog .row { gap:10px; }
+  .mcell > * { flex:none; }
+  .dialog input[type=radio]:checked + .who { background:color-mix(in srgb, var(--c) 30%, transparent); }
+  .primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .primary svg { color:#fff; }
+
+  /* screensaver */
+  .saver { position:absolute; inset:0; background:#000; z-index:30; }
+  .saver .blk { position:absolute; transition: left 2s ease, top 2s ease; }
+  .saver .t { font-size:140px; font-weight:700; letter-spacing:-5px; line-height:1; }
+  .saver .d { font-size:26px; color:#bbb; margin-top:6px; }
+  .saver .info { display:flex; gap:28px; margin-top:26px; font-size:20px; color:#ddd; align-items:center; }
+  .toast { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); background:#26332f; color:#c9b866; padding:8px 14px; border-radius:10px; font-size:13px; z-index:40; }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // Panelet
+  // ---------------------------------------------------------------------------
+  class FamilieSkaerm extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this.cfg = DEFAULTS;
+      this.page = (location.hash || "").replace("#", "") || "home";
+      if (!PAGES.find((p) => p[0] === this.page)) this.page = "home";
+      this.data = { daily: [], hourly: [], events: [], todo: [], browse: {}, elHist: null, roomHist: {}, fixtures: {} };
+      this.ui = { room: null, calMonth: startOfDay(new Date()), calDay: startOfDay(new Date()), musicTab: "playlists", musicPage: 0, ballTab: "next", dialog: null, calView: null, calHide: [] };
+      this.lastTouch = Date.now();
+      this.saver = false;
+    }
+
+    set panel(p) {
+      this.cfg = merge(DEFAULTS, p?.config || {});
+    }
+    setConfig(c) {
+      this.cfg = merge(DEFAULTS, c || {});
+    }
+    set hass(h) {
+      const first = !this._hass;
+      this._hass = h;
+      if (first) this._init();
+      this._schedule();
+    }
+    get hass() {
+      return this._hass;
+    }
+
+    connectedCallback() {
+      if (!document.getElementById("fs-poppins")) {
+        const l = document.createElement("link");
+        l.id = "fs-poppins";
+        l.rel = "stylesheet";
+        l.href = "https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap";
+        document.head.appendChild(l);
+      }
+      this._fit = () => this._resize();
+      window.addEventListener("resize", this._fit);
+      this._tick = setInterval(() => this._everyMinute(), 15000);
+      const wake = () => {
+        this.lastTouch = Date.now();
+        if (this.saver) {
+          this.saver = false;
+          this._render();
+        }
+      };
+      this.shadowRoot.addEventListener("pointerdown", wake, true);
+      this._build();
+    }
+    disconnectedCallback() {
+      window.removeEventListener("resize", this._fit);
+      clearInterval(this._tick);
+      clearInterval(this._slow);
+      (this._unsubs || []).forEach((u) => typeof u === "function" && u());
+      this._unsubs = [];
+      this._inited = false;
+    }
+
+    _build() {
+      if (this._built) return;
+      this._built = true;
+      this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="stage"><header></header><main></main><div id="ov"></div></div>`;
+      this.stage = this.shadowRoot.querySelector(".stage");
+      this.shadowRoot.addEventListener("click", (e) => this._click(e));
+      this.shadowRoot.addEventListener("submit", (e) => {
+        e.preventDefault();
+        this._submit(e.target);
+      });
+      this._resize();
+    }
+
+    _resize() {
+      if (!this.stage) return;
+      const w = this.clientWidth || window.innerWidth;
+      const h = this.clientHeight || window.innerHeight;
+      const s = Math.min(w / 1280, h / 776);
+      const ox = (w - 1280 * s) / 2;
+      const oy = (h - 776 * s) / 2;
+      this.stage.style.transform = `translate(${ox}px, ${oy}px) scale(${s})`;
+    }
+
+    async _init() {
+      if (this._inited) return;
+      this._inited = true;
+      this._build();
+      if (this.cfg.kiosk) {
+        try {
+          this.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail: { dock: "always_hidden" }, bubbles: true, composed: true }));
+        } catch (e) {}
+      }
+      this._unsubs = [];
+      const conn = this._hass.connection;
+      const we = this.cfg.weather.entity;
+      if (conn && we) {
+        for (const type of ["daily", "hourly"]) {
+          try {
+            const u = await conn.subscribeMessage(
+              (m) => {
+                this.data[type] = m.forecast || [];
+                this._schedule();
+              },
+              { type: "weather/subscribe_forecast", forecast_type: type, entity_id: we }
+            );
+            this._unsubs.push(u);
+          } catch (e) {
+            console.warn("Familieskærm: vejrudsigt", type, e);
+          }
+        }
+      }
+      this._loadSlow();
+      this._slow = setInterval(() => this._loadSlow(), 10 * 60 * 1000);
+    }
+
+    async _loadSlow() {
+      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadElHist(), this._loadFixtures(), this._loadBrowse(), this._loadSheet()]);
+      this._schedule();
+    }
+
+    _members() {
+      const C = this.cfg.calendar;
+      const m = (C.members || []).filter((x) => x && x.calendar);
+      if (m.length) return m;
+      const pal = ["#6d8883", "#8fc0cb", "#c9b866", "#dedcc3", "#a6984f"];
+      return (C.shared || []).map((c, i) => ({ name: this.a(c, "friendly_name") || c, calendar: c, color: pal[i % pal.length] }));
+    }
+    _evVisible(e) {
+      return !(this.ui.calHide || []).includes(e.who);
+    }
+
+    async _loadEvents() {
+      const h = this._hass;
+      const from = addDays(new Date(this.ui.calMonth.getFullYear(), this.ui.calMonth.getMonth(), 1), -7);
+      const to = addDays(new Date(this.ui.calMonth.getFullYear(), this.ui.calMonth.getMonth() + 1, 1), 45);
+      const nowTo = addDays(new Date(), 60);
+      const end = to > nowTo ? to : nowTo;
+      const start = from < startOfDay(new Date()) ? from : startOfDay(new Date());
+      const out = [];
+      for (const mem of this._members()) {
+        const cal = mem.calendar;
+        try {
+          const evs = await h.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+          for (const e of evs || []) {
+            const allDay = !!e.start?.date;
+            const s = allDay ? new Date(e.start.date + "T00:00:00") : new Date(e.start.dateTime);
+            const en = allDay ? new Date(e.end.date + "T00:00:00") : new Date(e.end.dateTime);
+            out.push({ title: e.summary || "", start: s, end: en, allDay, cal, who: mem.name, color: mem.color || "#6d8883", where: e.location || "" });
+          }
+        } catch (err) {
+          console.warn("Familieskærm: kalender", cal, err);
+        }
+      }
+      out.sort((a, b) => a.start - b.start);
+      this.data.events = out;
+    }
+
+    async _loadTodo() {
+      const e = this.cfg.shopping.entity;
+      if (!e || !this._hass.states[e]) return;
+      try {
+        const r = await this._hass.callWS({ type: "todo/item/list", entity_id: e });
+        this.data.todo = r.items || [];
+      } catch (err) {}
+    }
+
+    async _loadElHist() {
+      // Pris-historik for eloverblik-dagen (til farver og kr pr. time)
+      const p = this.cfg.power.price;
+      if (!p || !this._hass.states[p]) return;
+      const d = this._elDate();
+      try {
+        const r = await this._hass.callWS({
+          type: "history/history_during_period",
+          start_time: startOfDay(d).toISOString(),
+          end_time: addDays(startOfDay(d), 1).toISOString(),
+          entity_ids: [p],
+          minimal_response: true,
+          no_attributes: true,
+        });
+        const arr = r[p] || [];
+        const hours = Array(24).fill(null);
+        let last = null;
+        let idx = 0;
+        for (let hr = 0; hr < 24; hr++) {
+          const t = startOfDay(d).getTime() + hr * 3600000 + 1800000;
+          while (idx < arr.length && (arr[idx].lu ?? arr[idx].lc) * 1000 <= t) {
+            last = parseFloat(arr[idx].s);
+            idx++;
+          }
+          hours[hr] = isNaN(last) ? null : last;
+        }
+        this.data.elHist = hours;
+      } catch (err) {}
+    }
+
+    async _loadRoomHist(room) {
+      if (!room?.climate) return;
+      const id = room.sensor || room.climate;
+      try {
+        const r = await this._hass.callWS({
+          type: "history/history_during_period",
+          start_time: new Date(Date.now() - 24 * 3600000).toISOString(),
+          entity_ids: [id],
+          minimal_response: false,
+          no_attributes: !!room.sensor,
+        });
+        const arr = (r[id] || [])
+          .map((x) => ({ t: (x.lu ?? x.lc) * 1000, v: room.sensor ? parseFloat(x.s) : parseFloat(x.a?.current_temperature) }))
+          .filter((x) => !isNaN(x.v));
+        this.data.roomHist[room.name] = arr;
+        this._schedule();
+      } catch (err) {}
+    }
+
+    async _loadFixtures() {
+      const h = this._hass;
+      const start = addDays(new Date(), -60);
+      const end = addDays(new Date(), 120);
+      for (const t of this.cfg.football.teams || []) {
+        if (!t.fixtures) continue;
+        try {
+          const evs = await h.callApi("GET", `calendars/${t.fixtures}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+          this.data.fixtures[t.name] = (evs || []).map((e) => ({
+            title: e.summary || "",
+            start: e.start?.date ? new Date(e.start.date + "T00:00:00") : new Date(e.start.dateTime),
+            desc: e.description || "",
+            loc: e.location || "",
+          }));
+        } catch (err) {}
+      }
+    }
+
+    async _loadBrowse() {
+      const e = this.cfg.spotify.entity;
+      if (!e || !this._hass.states[e]) return;
+      try {
+        const root = await this._hass.callWS({ type: "media_player/browse_media", entity_id: e });
+        const find = (re) => (root.children || []).find((c) => re.test(c.title || "") || re.test(c.media_content_id || ""));
+        const map = { playlists: find(/playlist/i), albums: find(/album/i), recent: find(/recent|senest/i) };
+        for (const [k, node] of Object.entries(map)) {
+          if (!node) continue;
+          try {
+            const r = await this._hass.callWS({
+              type: "media_player/browse_media",
+              entity_id: e,
+              media_content_id: node.media_content_id,
+              media_content_type: node.media_content_type,
+            });
+            this.data.browse[k] = r.children || [];
+          } catch (err) {}
+        }
+      } catch (err) {
+        console.warn("Familieskærm: spotify browse", err);
+      }
+    }
+
+    async _loadSheet() {
+      const sh = this.cfg.neighborhood?.sheet;
+      if (!sh?.config_entry) return;
+      try {
+        const r = await this._hass.callWS({
+          type: "call_service",
+          domain: "google_sheets",
+          service: "get_sheet",
+          service_data: { config_entry: sh.config_entry, ...(sh.worksheet ? { worksheet: sh.worksheet } : {}), rows: 300 },
+          return_response: true,
+        });
+        const rows = r?.response?.range || [];
+        this.data.sheetPeople = parsePeopleRows(rows);
+      } catch (err) {
+        console.warn("Familieskærm: Google Sheets", err);
+      }
+    }
+
+    _everyMinute() {
+      const idle = (this.cfg.screensaver.idle_minutes || 5) * 60000;
+      if (this.cfg.screensaver.enabled && !this.saver && !this.ui.dialog && Date.now() - this.lastTouch > idle) this.saver = true;
+      this._render();
+    }
+
+    _schedule() {
+      if (this._pending) return;
+      this._pending = setTimeout(() => {
+        this._pending = null;
+        this._render();
+      }, 250);
+    }
+
+    // --- state helpers
+    s(id) {
+      return id ? this._hass?.states?.[id] : undefined;
+    }
+    v(id) {
+      return this.s(id)?.state;
+    }
+    n(id) {
+      const x = parseFloat(this.v(id));
+      return isNaN(x) ? null : x;
+    }
+    a(id, k) {
+      return this.s(id)?.attributes?.[k];
+    }
+    call(domain, service, data) {
+      return this._hass.callService(domain, service, data).catch((e) => this._toast(e.message || "Fejl"));
+    }
+    _toast(msg) {
+      const ov = this.shadowRoot.getElementById("ov");
+      const t = document.createElement("div");
+      t.className = "toast";
+      t.textContent = msg;
+      ov.appendChild(t);
+      setTimeout(() => t.remove(), 3500);
+    }
+
+    // Tesla-entiteter (Tesla Fleet / Teslemetry / Tessie)
+    ce(key) {
+      const c = this.cfg.car;
+      if (c.entities?.[key]) return c.entities[key];
+      const p = c.prefix;
+      const map = {
+        battery: `sensor.${p}_battery_level`,
+        range: `sensor.${p}_battery_range`,
+        odometer: `sensor.${p}_odometer`,
+        charging: `sensor.${p}_charging`,
+        charger_power: `sensor.${p}_charger_power`,
+        charge_energy: `sensor.${p}_charge_energy_added`,
+        charge_range: `sensor.${p}_charge_range_added`,
+        time_to_full: `sensor.${p}_time_to_full_charge`,
+        cable: `binary_sensor.${p}_charge_cable`,
+        charge_switch: `switch.${p}_charge`,
+        charge_limit: `number.${p}_charge_limit`,
+        charge_current: `number.${p}_charge_current`,
+        climate: `climate.${p}_climate`,
+        inside_temp: `sensor.${p}_inside_temperature`,
+        outside_temp: `sensor.${p}_outside_temperature`,
+        defrost: `switch.${p}_defrost`,
+        lock: `lock.${p}_lock`,
+        seat_fl: `select.${p}_seat_heater_front_left`,
+        seat_fr: `select.${p}_seat_heater_front_right`,
+        seat_rl: `select.${p}_seat_heater_rear_left`,
+        seat_rr: `select.${p}_seat_heater_rear_right`,
+        wheel: `select.${p}_steering_wheel_heater`,
+        tire_fl: `sensor.${p}_tire_pressure_front_left`,
+        tire_fr: `sensor.${p}_tire_pressure_front_right`,
+        tire_rl: `sensor.${p}_tire_pressure_rear_left`,
+        tire_rr: `sensor.${p}_tire_pressure_rear_right`,
+        doors: `binary_sensor.${p}_doors`,
+        windows: `cover.${p}_windows`,
+        trunk: `cover.${p}_trunk`,
+        frunk: `cover.${p}_frunk`,
+        sentry: `switch.${p}_sentry_mode`,
+        flash: `button.${p}_flash_lights`,
+        honk: `button.${p}_honk_horn`,
+        location: `device_tracker.${p}_location`,
+      };
+      return map[key];
+    }
+
+    // -------------------------------------------------------------------------
+    // Render
+    // -------------------------------------------------------------------------
+    _render() {
+      if (!this._hass || !this.stage) return;
+      // Undlad at gentegne mens der skrives i en dialog
+      const active = this.shadowRoot.activeElement;
+      if (active && (active.tagName === "INPUT" || active.tagName === "SELECT")) return;
+      const now = new Date();
+      const title = PAGES.find((p) => p[0] === this.page)[1];
+      const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
+      this.stage.querySelector("header").innerHTML = `
+        <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div></div>
+        <nav>${PAGES.map(([k]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}" aria-label="${k}">${I[k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
+      const fn = { home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse }[this.page];
+      let html = "";
+      try {
+        html = fn.call(this, now);
+      } catch (e) {
+        console.error(e);
+        html = `<div class="card" style="inset:0"><div class="lbl">Fejl</div><p>${esc(e.message)}</p></div>`;
+      }
+      this.stage.querySelector("main").innerHTML = html;
+      this.stage.querySelectorAll("img[data-tile]").forEach((i) => {
+        if (this._badTiles?.has(i.src)) i.style.visibility = "hidden";
+        else i.addEventListener("error", () => { (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
+      });
+      this._renderOverlay(now);
+    }
+
+    _renderOverlay(now) {
+      const ov = this.shadowRoot.getElementById("ov");
+      const toasts = [...ov.querySelectorAll(".toast")];
+      let html = "";
+      if (this.saver) html = this.vSaver(now);
+      else if (this.ui.dialog === "event") html = this.vEventDialog();
+      else if (this.ui.dialog === "shopping") html = this.vShopping();
+      else if (this.ui.dialog === "lights") html = this.vLights();
+      ov.innerHTML = html;
+      toasts.forEach((t) => ov.appendChild(t));
+    }
+
+    // ------------------------------------------------------------------ widgets
+    vPrice(now) {
+      const pr = this._prices();
+      const cur = pr.current;
+      const level = cur == null || pr.mean == null ? "" : cur < pr.mean * 0.85 ? "Billig pris" : cur > pr.mean * 1.15 ? "Dyr pris" : "Normal pris";
+      const cheap = this._cheapest(pr, now);
+      return `
+        <div class="between"><span class="lbl">Strøm</span>${level ? `<span class="pill outline">${level}</span>` : ""}</div>
+        <div style="margin-top:10px" class="row"><span class="big" style="font-size:42px">${nf(cur, 2)}</span><span style="font-size:17px;color:#a7a7ad;margin-left:10px;margin-top:10px">kr/kWh inkl. tarif og moms</span></div>
+        <div class="muted" style="font-size:13px;margin-top:2px">I dag ${nf(pr.min, 2)} – ${nf(pr.max, 2)} kr</div>
+        ${
+          cheap
+            ? `<div style="margin-top:12px;height:44px;border-radius:12px;background:#1f2a28;border:1px solid #3b524d;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:16px">
+            <span style="color:var(--accent)">${I.bolt(16)}</span>Billigst kl. ${pad(cheap.from.getHours())}.00–${pad(cheap.to.getHours())}.00 · <b>${nf(cheap.avg, 2)} kr</b></div>`
+            : ""
+        }`;
+    }
+
+    _prices() {
+      const id = this.cfg.power.price;
+      const st = this.s(id);
+      const attr = st?.attributes || {};
+      const toHourly = (raw) => {
+        if (!Array.isArray(raw)) return [];
+        const by = new Map();
+        for (const r of raw) {
+          const t = new Date(r.hour || r.start || r.time);
+          const price = parseFloat(r.price ?? r.value);
+          if (isNaN(t) || isNaN(price)) continue;
+          const k = new Date(t.getFullYear(), t.getMonth(), t.getDate(), t.getHours()).getTime();
+          if (!by.has(k)) by.set(k, []);
+          by.get(k).push(price);
+        }
+        return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => ({ t: new Date(k), p: v.reduce((a, b) => a + b, 0) / v.length }));
+      };
+      const today = toHourly(attr.raw_today);
+      const tomorrow = attr.tomorrow_valid === false ? [] : toHourly(attr.raw_tomorrow);
+      const all = [...today, ...tomorrow];
+      const ps = today.map((x) => x.p);
+      const cur = parseFloat(st?.state);
+      return {
+        today,
+        tomorrow,
+        all,
+        current: isNaN(cur) ? null : cur,
+        min: ps.length ? Math.min(...ps) : attr.today_min ?? null,
+        max: ps.length ? Math.max(...ps) : attr.today_max ?? null,
+        mean: ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : attr.today_mean ?? null,
+      };
+    }
+
+    _cheapest(pr, now, len = 3) {
+      const h0 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours()).getTime();
+      const fut = pr.all.filter((x) => x.t.getTime() >= h0);
+      let best = null;
+      for (let i = 0; i + len <= fut.length; i++) {
+        const w = fut.slice(i, i + len);
+        if (w[len - 1].t - w[0].t !== (len - 1) * 3600000) continue;
+        const avg = w.reduce((a, b) => a + b.p, 0) / len;
+        if (!best || avg < best.avg) best = { from: w[0].t, to: new Date(w[len - 1].t.getTime() + 3600000), avg };
+      }
+      return best;
+    }
+
+    vPriceBars(now, height, showValues = false) {
+      const pr = this._prices();
+      const h0 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() - 2).getTime();
+      let bars = pr.all.filter((x) => x.t.getTime() >= h0);
+      const slots = 24;
+      if (!bars.length) return `<div class="muted" style="font-size:13px">Ingen prisdata – tjek ${esc(this.cfg.power.price)}</div>`;
+      const ps = pr.all.map((x) => x.p).sort((a, b) => a - b);
+      const q1 = ps[Math.floor(ps.length / 3)];
+      const q2 = ps[Math.floor((ps.length * 2) / 3)];
+      const max = Math.max(...ps);
+      const curH = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours()).getTime();
+      const startH = bars[0].t.getHours();
+      const w = 100 / slots;
+      let html = `<div style="position:relative;height:${height}px">`;
+      bars.slice(0, slots).forEach((b, i) => {
+        const col = b.p <= q1 ? "#8db596" : b.p >= q2 ? "#c9b866" : "#2f2f34";
+        const hh = Math.max(14, (b.p / max) * (height - 24));
+        html += `<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:22px;height:${hh}px;background:${col};border-radius:4px"></div>`;
+        if (b.t.getTime() === curH)
+          html += `<div style="position:absolute;left:${i * w - w * 0.13}%;bottom:22px;height:${height - 14}px;border-left:2px dotted #9a9aa0"></div>`;
+      });
+      for (let i = 0; i < slots; i++) {
+        const hr = (startH + i) % 24;
+        if (hr % 3 === 0) html += `<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:0;text-align:center;font-size:11px;color:#8e8e93">${pad(hr)}</div>`;
+      }
+      return html + `</div>`;
+    }
+
+    vWeatherSmall() {
+      const we = this.cfg.weather.entity;
+      const st = this.s(we);
+      const a = st?.attributes || {};
+      const d0 = this.data.daily[0] || {};
+      const ws = this._wind(a.wind_speed, a.wind_speed_unit);
+      const days = this.data.daily.slice(0, 6);
+      return `
+        <div class="between"><span class="lbl">Vejret</span><button data-a="page" data-v="weather" class="muted" style="font-size:12.5px">Se mere ›</button></div>
+        <div class="row" style="gap:14px;margin-top:8px">${wIcon(st?.state, 82)}<span class="big" style="font-size:54px">${nf(a.temperature, 0)}°</span>
+          <div style="margin-left:6px"><div style="font-size:19px;font-weight:500">${esc(COND[st?.state] || st?.state || "–")}</div>
+          <div class="muted" style="font-size:13px">Min <span style="color:#abd6df">${nf(d0.templow, 0)}°</span> · Max <span style="color:#c9b866">${nf(d0.temperature, 0)}°</span> · ${nf(ws, 0)} m/s</div></div></div>
+        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px">
+          ${days
+            .map((d) => {
+              const dt = new Date(d.datetime);
+              return `<div class="tile" style="padding:8px 4px;text-align:center"><div class="muted" style="font-size:12px">${dt.getDate()}</div><div style="height:34px;display:flex;justify-content:center">${wIcon(d.condition, 34)}</div><div style="font-weight:700;font-size:14px">${nf(d.temperature, 0)}°</div></div>`;
+            })
+            .join("")}
+        </div>`;
+    }
+
+    _wind(v, unit) {
+      if (v == null) return null;
+      const u = (unit || this._hass?.config?.unit_system?.wind_speed || "km/h").toLowerCase();
+      if (u.includes("km")) return v / 3.6;
+      if (u.includes("mph")) return v * 0.447;
+      if (u.includes("kn")) return v * 0.514;
+      return v;
+    }
+
+    _rooms() {
+      const seen = new Set();
+      const out = [];
+      for (const f of this.cfg.heating.floors || [])
+        for (const r of f.rooms || []) {
+          if (!r.climate || r.part || seen.has(r.name)) continue;
+          seen.add(r.name);
+          out.push(r);
+        }
+      for (const r of this.cfg.heating.extra || []) if (r.climate && !seen.has(r.name)) out.push(r);
+      return out;
+    }
+    _roomInfo(r) {
+      const cur = r.sensor ? this.n(r.sensor) : parseFloat(this.a(r.climate, "current_temperature"));
+      const tgt = parseFloat(this.a(r.climate, "temperature"));
+      const heating = this.a(r.climate, "hvac_action") === "heating";
+      let status = "Ved mål";
+      if (!isNaN(cur) && !isNaN(tgt)) status = cur < tgt - 0.3 ? "Under mål" : cur > tgt + 0.3 ? "Over mål" : "Ved mål";
+      return { cur: isNaN(cur) ? null : cur, tgt: isNaN(tgt) ? null : tgt, heating, status };
+    }
+
+    vHeatGauges() {
+      const ov = this.cfg.heating.overview;
+      const all = this._rooms();
+      const rooms = (ov?.length ? ov.map((n) => all.find((r) => r.name === n)).filter(Boolean) : all).slice(0, 5);
+      const heating = rooms.filter((r) => this._roomInfo(r).heating).length;
+      const g = (r) => {
+        const i = this._roomInfo(r);
+        const frac = i.cur == null ? 0 : Math.max(0, Math.min(1, (i.cur - 15) / 10));
+        const R = 30;
+        const len = Math.PI * R;
+        const col = i.heating ? "#8fb3ad" : "#4a4a50";
+        const ang = Math.PI * (1 - frac);
+        const dx = 35 + R * Math.cos(ang);
+        const dy = 36 - R * Math.sin(ang);
+        return `<button data-a="room" data-v="${esc(r.name)}" style="text-align:center;width:72px">
+          <div style="position:relative;height:46px"><svg width="72" height="44" viewBox="0 0 70 42" style="position:absolute;left:0;top:0">
+            <path d="M5 36a30 30 0 0 1 60 0" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${len}" stroke-dashoffset="0" opacity="${i.heating ? 1 : 1}"/>
+            <circle cx="${dx}" cy="${dy}" r="3.4" fill="#c9b866"/></svg>
+            <div style="position:absolute;left:0;right:0;top:18px;font-size:18px;font-weight:700">${nf(i.cur, 1)}°</div></div>
+          <div class="ellipsis" style="font-size:12.5px;margin-top:6px;color:${i.heating ? "#dedcc3" : "#ddd"}">${esc(r.name)}</div>
+          <div class="muted" style="font-size:12px">mål ${nf(i.tgt, 1)}°</div></button>`;
+      };
+      return `<div class="between"><span class="lbl">Varme</span><span style="font-size:12.5px"><span style="color:var(--accent)">● ${heating} varmer</span> <button data-a="page" data-v="heat" class="muted">· Indstil ›</button></span></div>
+        <div style="display:flex;justify-content:space-between;margin-top:22px">${rooms.map(g).join("")}</div>`;
+    }
+
+    vWaste() {
+      const today = startOfDay(new Date());
+      return `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${(this.cfg.waste || [])
+        .map((w) => {
+          const st = this.v(w.entity);
+          let days = null;
+          if (st != null) {
+            if (/^\d+$/.test(st)) days = +st;
+            else {
+              const d = new Date(st.length <= 10 ? st + "T00:00:00" : st);
+              if (!isNaN(d)) days = Math.round((startOfDay(d) - today) / 86400000);
+            }
+            const dt = this.a(w.entity, "days_to") ?? this.a(w.entity, "days");
+            if (days == null && dt != null) days = +dt;
+          }
+          const txt = days == null ? "–" : days === 0 ? "i dag" : days === 1 ? "i morgen" : `om ${days} d`;
+          return `<div class="tile" style="padding:7px 8px;display:flex;gap:7px;align-items:center"><span style="width:13px;height:16px;border-radius:3px;background:${esc(w.color)};flex:none"></span><div style="line-height:1.15;white-space:nowrap;min-width:0"><div class="muted" style="font-size:12px">${esc(w.name)}</div><div style="font-weight:600;font-size:12.5px">${txt}</div></div></div>`;
+        })
+        .join("")}</div>`;
+    }
+
+    _upcoming(now, n = 3) {
+      const t0 = startOfDay(now);
+      return this.data.events.filter((e) => e.end > now && !(e.allDay && e.start <= t0)).slice(0, n);
+    }
+    _todayAllDay(now) {
+      return this.data.events.find((e) => e.allDay && e.start <= now && e.end > now) || this.data.events.find((e) => !e.allDay && sameDay(e.start, now) && e.end > now);
+    }
+
+    // ------------------------------------------------------------------ pages
+    pHome(now) {
+      const today = this._todayAllDay(now);
+      const up = this._upcoming(now, 3).filter((e) => e !== today);
+      const bat = this.n(this.ce("battery"));
+      const cab = this.v(this.ce("cable")) === "on";
+      const inside = this.n(this.ce("inside_temp"));
+      const locked = this.v(this.ce("lock")) === "locked";
+      const climOn = this.v(this.ce("climate")) && this.v(this.ce("climate")) !== "off";
+      const seatOn = this.v(this.ce("seat_fl")) && !/off|fra/i.test(this.v(this.ce("seat_fl")));
+      const mp = this.s(this.cfg.spotify.entity);
+      const playing = mp?.state === "playing";
+      const lightsOn = Object.keys(this._hass.states).filter((k) => k.startsWith("light.") && this._hass.states[k].state === "on").length;
+      const todo = this.data.todo.filter((i) => i.status === "needs_action").length;
+      const C1 = 0, C2 = 419, C3 = 837, W = 411;
+      return `
+      <div class="card" style="left:${C1}px;top:0;width:${W}px;height:408px;border-color:#3b524d">
+        <div class="between"><span class="lbl accent">Kommende · fælles</span><button data-a="page" data-v="cal" class="muted" style="font-size:12.5px">Kalender ›</button></div>
+        ${
+          today
+            ? `<div style="margin-top:14px;border-radius:12px;padding:12px 16px;background:linear-gradient(90deg,#9cbdb7,#6d8883)"><div style="font-size:12.5px;color:#0f1c1a">I DAG · ${today.allDay ? "Hele dagen" : hhmm(today.start)}</div><div style="font-size:21px;font-weight:700;color:#0b1513">${esc(today.title)}</div></div>`
+            : `<div style="margin-top:14px;border-radius:12px;padding:16px;background:#26262a" class="muted">Intet i dag</div>`
+        }
+        <div style="margin-top:8px">${up
+          .map(
+            (e) => `<div class="row sep" style="gap:14px;padding:8px 0">
+            <div style="width:40px;height:40px;border-radius:8px;background:#26262a;text-align:center;line-height:1.05;padding-top:4px;border-left:3px solid ${esc(e.color || "#6d8883")}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10px">${MON3[e.start.getMonth()].toUpperCase()}</div></div>
+            <div style="min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(e.title)}</div><div class="muted" style="font-size:12.5px">${cap(DAYS[e.start.getDay()])} · ${e.allDay ? "hele dagen" : hhmm(e.start)}${e.who ? ` · <span style="color:${esc(e.color)}">${esc(e.who)}</span>` : ""}</div></div></div>`
+          )
+          .join("")}</div>
+        <div style="position:absolute;left:16px;right:16px;bottom:16px">${this.vWaste()}</div>
+      </div>
+
+      <div class="card" style="left:${C1}px;top:417px;width:${W}px;height:111px">
+        <div class="row" style="gap:16px">
+          <button data-a="dialog" data-v="lights" aria-label="Styr lys" style="width:54px;height:54px;border-radius:50%;border:2px solid #c9b866;display:flex;align-items:center;justify-content:center;background:#2a2a2e;color:#8fb3ad">${I.lights(28)}</button>
+          <div style="flex:1;min-width:0"><div class="between"><span class="lbl">${esc(this.cfg.lights.label)} · hjemmet</span><span class="pill ${lightsOn ? "yellow" : ""}">${lightsOn ? lightsOn + " tændt" : "Alt slukket"}</span></div>
+            <div style="font-size:14.5px;margin-top:4px">${lightsOn ? `${lightsOn} lys er tændt lige nu` : "Ingen lys tændt"}</div>
+            <div class="row" style="gap:16px;margin-top:2px"><button data-a="dialog" data-v="lights" style="font-size:13px;color:var(--accent)">Styr lys ›</button>${lightsOn ? `<button data-a="lights_off" style="font-size:13px;color:#a7a7ad">Sluk alt</button>` : ""}</div></div>
+        </div>
+      </div>
+
+      <div class="card" style="left:${C1}px;top:537px;width:${W}px;height:111px;padding:12px 14px">
+        <div class="row" style="gap:14px;height:100%">
+          <div style="width:62px;height:62px;border-radius:10px;background:#26332f;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none">${
+            safeUrl(mp?.attributes?.entity_picture) ? `<img src="${esc(mp.attributes.entity_picture)}" style="width:100%;height:100%;object-fit:cover">` : I.note(24)
+          }</div>
+          <div style="flex:1;min-width:0"><div class="lbl accent">Spotify</div><div class="ellipsis" style="font-weight:700;font-size:16.5px">${esc(mp?.attributes?.media_title || "Ingen musik lige nu")}</div><div class="muted ellipsis" style="font-size:13px">${esc(mp?.attributes?.media_artist || "Start Spotify på en højttaler")}</div></div>
+          <button data-a="mp" data-v="media_previous_track" class="btn" style="width:44px;height:44px">${I.prev(16)}</button>
+          <button data-a="mp" data-v="media_play_pause" class="btn" style="width:46px;height:44px;background:#f4f4f5;color:#111">${playing ? I.pause(18) : I.play(18)}</button>
+          <button data-a="mp" data-v="media_next_track" class="btn" style="width:44px;height:44px">${I.next(16)}</button>
+        </div>
+      </div>
+
+      <div class="card" style="left:${C2}px;top:0;width:${W}px;height:210px">${this.vPrice(now)}</div>
+      <div class="card" style="left:${C2}px;top:219px;width:${W}px;height:132px;padding:18px 18px 10px">${this.vPriceBars(now, 100)}</div>
+
+      <div class="card" style="left:${C2}px;top:360px;width:${W}px;height:288px">
+        <div class="between"><span class="row" style="gap:10px"><span class="lbl">${esc(this.cfg.car.name)}</span>${plateHtml(this.cfg.car.plate)}</span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
+        <div style="height:84px;margin:0 80px 0">${safeUrl(this.cfg.car.image) ? `<img src="${esc(this.cfg.car.image)}" style="width:100%;height:100%;object-fit:contain">` : carSvg()}</div>
+        <div class="row" style="align-items:baseline;margin-top:-4px"><span class="big" style="font-size:34px">${nf(bat, 0)}</span><span style="color:var(--accent);font-weight:700;font-size:18px">%</span></div>
+        <div class="bar" style="margin-top:4px"><i style="width:${bat || 0}%"></i></div>
+        <div class="muted" style="font-size:12.5px;margin-top:6px">${cab ? "Tilsluttet" : "Ikke tilsluttet"} &nbsp; Kabine ${nf(inside, 0)}°</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px">
+          <button data-a="car_clim" class="btn ${climOn ? "on" : ""}">${I.fan(16)} Klima</button>
+          <button data-a="car_seat" class="btn ${seatOn ? "on" : ""}">${I.seat(16)} Sædevarme</button>
+          <button data-a="car_lock" class="btn">${I.lock(16)} ${locked ? "Lås op" : "Lås"}</button>
+        </div>
+      </div>
+
+      <div class="card" style="left:${C3}px;top:0;width:${W}px;height:237px">${this.vWeatherSmall()}</div>
+      <div class="card" style="left:${C3}px;top:246px;width:${W}px;height:203px">${this.vHeatGauges()}</div>
+      <div class="card" style="left:${C3}px;top:458px;width:${W}px;height:190px;padding:0;background:radial-gradient(circle at 62% 40%,#3b524d 0,#2a3a36 28%,#19211f 55%,#141615 100%)">
+        <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.65),rgba(0,0,0,.15))"></div>
+        <div style="position:relative;padding:18px">
+          <div class="lbl" style="color:#ddd">Madhjørnet</div>
+          <div style="font-size:26px;font-weight:700;margin-top:18px">Hvad skal vi have?</div>
+          <div style="font-size:13px;color:#ddd">${todo ? `${todo} ting på indkøbslisten` : "Indkøbslisten er tom"}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
+            <button data-a="dialog" data-v="shopping" class="btn" style="height:46px;border-radius:23px;background:rgba(40,40,44,.85);color:#fff">${I.cart(18).replace("currentColor", "#fff")} Indkøbsliste</button>
+            <button data-a="recipes" class="btn" style="height:46px;border-radius:23px;background:#f4f4f5;color:#111">${I.chef(18)} Opskrifter</button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    pCar() {
+      const e = (k) => this.ce(k);
+      const bat = this.n(e("battery"));
+      const limit = this.n(e("charge_limit"));
+      const amps = this.n(e("charge_current"));
+      const cab = this.v(e("cable")) === "on";
+      const inside = this.n(e("inside_temp"));
+      const locked = this.v(e("lock")) === "locked";
+      const power = this.n(e("charger_power"));
+      const ttf = this.n(e("time_to_full"));
+      const charging = this.v(e("charge_switch")) === "on";
+      const chargingState = this.v(e("charging"));
+      const odo = this.n(e("odometer"));
+      const added = this.n(e("charge_energy"));
+      const addedR = this.n(e("charge_range"));
+      const clim = this.s(e("climate"));
+      const climOn = clim && clim.state !== "off";
+      const tgt = clim?.attributes?.temperature;
+      const defrost = this.v(e("defrost")) === "on";
+      const tire = (k) => this.n(e(k));
+      const seatRow = (label, key, opts, labels) => {
+        const st = this.s(e(key));
+        const cur = st?.state;
+        const options = st?.attributes?.options || opts;
+        return `<div class="row" style="gap:8px;margin-top:10px"><div style="width:90px;font-size:14px">${label}</div>${options
+          .slice(0, 4)
+          .map((o, i) => {
+            const on = o === cur;
+            const hot = on && i > 0;
+            return `<button data-a="sel" data-e="${esc(e(key))}" data-v="${esc(o)}" class="btn" style="flex:1;height:44px;${hot ? "background:#2b3d39;border-color:#45605a;color:#dedcc3" : on ? "background:#3a3a3f" : ""}">${labels[i] || esc(o)}</button>`;
+          })
+          .join("")}</div>`;
+      };
+      const secRow = (k, open, txt) =>
+        `<div class="between" style="font-size:14px;margin-top:8px"><span>${k}</span><b style="color:${open ? "#b9737b" : "#8db596"}">${txt || (open ? "Åben" : "Lukket")}</b></div>`;
+      const opn = (id) => {
+        const s = this.v(id);
+        return s === "open" || s === "on";
+      };
+      const fmtTtf = ttf ? `${Math.floor(ttf)} t ${Math.round((ttf % 1) * 60)} min` : "–";
+      return `
+      <div class="card" style="left:0;top:0;width:411px;height:648px">
+        <div class="between"><span class="lbl">${esc(this.cfg.car.name)}</span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
+        <div style="height:170px;margin:16px 20px 0">${safeUrl(this.cfg.car.image) ? `<img src="${esc(this.cfg.car.image)}" style="width:100%;height:100%;object-fit:contain">` : carSvg()}</div>
+        <div style="text-align:center;margin-top:4px">${plateHtml(this.cfg.car.plate, true)}</div>
+        <div class="between" style="align-items:baseline;margin-top:6px"><div><span class="big" style="font-size:52px">${nf(bat, 0)}</span> <span style="color:var(--accent);font-weight:700;font-size:20px">%</span></div><span class="muted" style="font-size:13px">Ladegrænse ${nf(limit, 0)} %</span></div>
+        <div class="bar" style="height:9px;margin-top:4px"><i style="width:${bat || 0}%"></i></div>
+        <div style="font-size:13px;margin-top:8px;color:#ddd">${cab ? "Tilsluttet" : "Ikke tilsluttet"} · Kabine ${nf(inside, 0)}°</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px">
+          <div class="tile"><div class="k">Kørt</div><div class="v">${odo == null ? "–" : nf(odo, 0) + " km"}</div></div>
+          <div class="tile"><div class="k">Sidste ladning</div><div class="v">${added == null ? "–" : nf(added, 1) + " kWh"}</div></div>
+          <div class="tile"><div class="k">Tilføjet</div><div class="v">${addedR == null ? "–" : "+" + nf(addedR, 0) + " km"}</div></div>
+        </div>
+        <div style="position:absolute;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <button data-a="car_clim" class="btn ${climOn ? "on" : ""}" style="height:50px">${I.fan(16)} Klima</button>
+          <button data-a="car_lock" class="btn" style="height:50px">${I.lock(16)} ${locked ? "Lås op" : "Lås"}</button>
+          <button data-a="press" data-e="${esc(e("flash"))}" class="btn" style="height:50px">${I.lights(16)} Blink lys</button>
+          <button data-a="press" data-e="${esc(e("honk"))}" class="btn" style="height:50px">${I.pin(16)} Find bil (dyt)</button>
+        </div>
+      </div>
+
+      <div class="card" style="left:419px;top:0;width:411px;height:370px">
+        <div class="between"><span class="lbl">Ladning</span><span class="pill">● ${charging ? "Lader" : cab ? "Tilsluttet" : "Ledig"}</span></div>
+        <div style="font-size:14px;margin-top:12px;color:#ddd">${esc(this.cfg.car.charger_name)} · ${cab ? "kabel tilsluttet" : "kabel ikke tilsluttet"}</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">
+          <div class="tile"><div class="k">Effekt</div><div class="v">${nf(power ?? 0, 1)} kW</div></div>
+          <div class="tile"><div class="k">Tid tilbage</div><div class="v">${charging ? fmtTtf : "–"}</div></div>
+          <div class="tile"><div class="k">Status</div><div class="v ellipsis">${esc(CHG[String(chargingState).toLowerCase()] || (chargingState ? cap(String(chargingState)) : "–"))}</div></div>
+        </div>
+        <div class="muted" style="font-size:12.5px;margin-top:10px">Sidste ladning ${added == null ? "–" : nf(added, 1) + " kWh"}</div>
+        ${[
+          ["Ladegrænse", "charge_limit", limit, "%", 5],
+          ["Ladestrøm", "charge_current", amps, "A", 1],
+        ]
+          .map(
+            ([l, k, v, u, step]) => `<div class="between" style="margin-top:12px"><span style="font-size:14px">${l}</span><div class="row" style="gap:10px">
+          <button data-a="num" data-e="${esc(e(k))}" data-v="${-step}" class="btn" style="width:46px;height:42px">−</button>
+          <b style="width:80px;text-align:center;font-size:20px">${nf(v, 0)} ${u}</b>
+          <button data-a="num" data-e="${esc(e(k))}" data-v="${step}" class="btn" style="width:46px;height:42px">+</button></div></div>`
+          )
+          .join("")}
+        <button data-a="toggle" data-e="${esc(e("charge_switch"))}" class="btn" style="width:100%;height:46px;margin-top:12px">${I.plug(16)} ${charging ? "Stop ladning" : "Start ladning"}</button>
+      </div>
+
+      <div class="card" style="left:419px;top:379px;width:411px;height:269px">
+        <div class="lbl">Dæktryk</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">
+          ${[
+            ["Venstre for", "tire_fl"],
+            ["Højre for", "tire_fr"],
+            ["Venstre bag", "tire_rl"],
+            ["Højre bag", "tire_rr"],
+          ]
+            .map(([l, k]) => `<div class="tile" style="height:88px"><div class="k">${l}</div><div class="v" style="font-size:25px;margin-top:6px">${nf(tire(k), 1)} <small>bar</small></div></div>`)
+            .join("")}
+        </div>
+      </div>
+
+      <div class="card" style="left:837px;top:0;width:411px;height:189px">
+        <div class="between"><span class="lbl">Klima</span><span class="pill">${climOn ? "Tændt" : "Slukket"}</span></div>
+        <div class="muted" style="font-size:13px;margin-top:8px">Kabine nu ${nf(inside, 0)}°</div>
+        <div class="between" style="margin-top:8px"><span style="font-size:14px">Måltemperatur</span><div class="row" style="gap:10px">
+          <button data-a="car_temp" data-v="-0.5" class="btn" style="width:46px;height:42px">−</button><b style="width:80px;text-align:center;font-size:20px">${nf(tgt, 1)}°</b><button data-a="car_temp" data-v="0.5" class="btn" style="width:46px;height:42px">+</button></div></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+          <button data-a="car_clim" class="btn ${climOn ? "on" : ""}">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
+          <button data-a="toggle" data-e="${esc(e("defrost"))}" class="btn ${defrost ? "on" : ""}">${I.defrost(16)} Forrude</button>
+        </div>
+      </div>
+
+      <div class="card" style="left:837px;top:198px;width:411px;height:291px">
+        <div class="lbl">Sæder og rat</div>
+        ${seatRow("Fører", "seat_fl", ["off", "low", "medium", "high"], ["Fra", "1", "2", "3"])}
+        ${seatRow("Passager", "seat_fr", ["off", "low", "medium", "high"], ["Fra", "1", "2", "3"])}
+        ${seatRow("Bag venstre", "seat_rl", ["off", "low", "medium", "high"], ["Fra", "1", "2", "3"])}
+        ${seatRow("Rat", "wheel", ["off", "low", "high"], ["Fra", "Lav", "Høj"])}
+      </div>
+
+      <div class="card" style="left:837px;top:498px;width:411px;height:150px">
+        <div class="lbl">Sikkerhed</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin-top:6px">
+          ${secRow("Døre", opn(e("doors")))}${secRow("Bagklap", opn(e("trunk")))}
+          ${secRow("Vinduer", opn(e("windows")))}${secRow("Frunk", opn(e("frunk")))}
+          <div class="between" style="font-size:14px;margin-top:8px"><span>Sentry</span><button data-a="toggle" data-e="${esc(e("sentry"))}"><b style="color:${this.v(e("sentry")) === "on" ? "#8db596" : "#8e8e93"}">${this.v(e("sentry")) === "on" ? "Til" : "Fra"}</b></button></div>
+        </div>
+      </div>`;
+    }
+
+    pHeat() {
+      const rooms = this._rooms();
+      if (!this.ui.room && rooms[0]) this.ui.room = this.cfg.heating.overview?.[0] || rooms[0].name;
+      const sel = rooms.find((r) => r.name === this.ui.room) || rooms[0];
+      if (sel && !this.data.roomHist[sel.name] && !this._histLoading?.[sel.name]) {
+        this._histLoading = { ...(this._histLoading || {}), [sel.name]: true };
+        this._loadRoomHist(sel);
+      }
+      const floors = this.cfg.heating.floors || [];
+      const one = floors.length === 1;
+      const plan = floors
+        .slice(0, 2)
+        .map((f, fi) => {
+          const FW = f.w || 100, FH = f.h || 60;
+          const fW = one ? 780 : 620;
+          const fH = Math.min(one ? 520 : 290, (fW * FH) / FW);
+          const sx = fW / FW, sy = fH / FH;
+          let rects = "";
+          let labels = "";
+          for (const r of f.rooms || []) {
+            const x = r.x * sx, y = r.y * sy, w = r.w * sx, h = r.h * sy;
+            if (r.outdoor) {
+              rects += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hatch)" stroke="#3a3a3f" stroke-dasharray="3 3"/>`;
+              labels += `<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" fill="#6b6b70" font-size="10" letter-spacing="2">${esc(r.name.toUpperCase())}</text>`;
+              continue;
+            }
+            const info = r.climate ? this._roomInfo(r) : null;
+            const selected = sel && r.name === sel.name && r.climate;
+            const fill = !info ? "#1a1a1c" : info.status === "Under mål" ? "url(#gBlue)" : info.status === "Over mål" ? "url(#gOrange)" : "url(#gBeige)";
+            rects += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${selected ? "#6d8883" : "#7c7f86"}" stroke-width="${selected ? 3 : 4}" ${r.climate ? `data-a="room" data-v="${esc(r.name)}" style="cursor:pointer"` : ""}/>`;
+            if (r.part) continue;
+            const cx = x + w / 2, cy = y + h / 2;
+            if (info) {
+              const small = w < 110 || h < 110;
+              const tiny = w < 75;
+              const nm = tiny ? r.name.replace(/værelse/i, "v.") : r.name;
+              labels += `<g pointer-events="none"><text x="${cx}" y="${cy - (small ? 16 : 24)}" text-anchor="middle" fill="#e8e8ea" font-size="${tiny ? 8.5 : 10.5}" font-weight="700" letter-spacing="${tiny ? 0.8 : 1.8}">${esc(nm.toUpperCase())}</text>
+                <text x="${cx}" y="${cy + (small ? 6 : 12)}" text-anchor="middle" fill="#fff" font-size="${tiny ? 17 : small ? 22 : 32}" font-weight="700">${nf(info.cur, 1)}°</text>
+                <text x="${cx}" y="${cy + (small ? 22 : 34)}" text-anchor="middle" fill="#dedcc3" font-size="${tiny ? 9.5 : 11}">${info.heating ? "● " : ""}mål ${nf(info.tgt, 1)}°</text></g>`;
+            } else labels += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#6b6b70" font-size="10" letter-spacing="1.6" pointer-events="none">${esc(r.name.toUpperCase())}</text>`;
+          }
+          return `<div style="margin:${fi ? 16 : one ? 130 : 0}px 0 0 ${one ? 24 : 100}px"><div class="lbl" style="font-size:10.5px;margin-bottom:10px">${esc(f.name)}${fi === 0 ? ` <span style="text-transform:none;letter-spacing:0;color:#6b6b70">· tryk på et farvet rum</span>` : ""}</div>
+            <svg width="${fW}" height="${fH}" viewBox="-4 -4 ${fW + 8} ${fH + 8}" style="overflow:visible">
+            <defs><radialGradient id="gBeige"><stop offset="0" stop-color="#3b524d"/><stop offset="1" stop-color="#1d2826"/></radialGradient>
+            <radialGradient id="gOrange"><stop offset="0" stop-color="#5e3a3f"/><stop offset="1" stop-color="#2a1c1f"/></radialGradient>
+            <radialGradient id="gBlue"><stop offset="0" stop-color="#2f4a66"/><stop offset="1" stop-color="#1c2530"/></radialGradient>
+            <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#2c2c30" stroke-width="3"/></pattern></defs>
+            ${rects}${labels}</svg></div>`;
+        })
+        .join("");
+      const si = sel ? this._roomInfo(sel) : {};
+      const hist = sel ? this.data.roomHist[sel.name] || [] : [];
+      const all = rooms.map((r) => ({ r, i: this._roomInfo(r) })).filter((x) => x.i.cur != null);
+      const avg = all.length ? all.reduce((a, b) => a + b.i.cur, 0) / all.length : null;
+      const heatingRooms = all.filter((x) => x.i.heating);
+      const cold = all.slice().sort((a, b) => a.i.cur - b.i.cur)[0];
+      const warm = all.slice().sort((a, b) => b.i.cur - a.i.cur)[0];
+      return `
+      <div class="card" style="left:0;top:0;width:832px;height:648px;padding:16px 0">
+        <div style="position:absolute;right:28px;top:18px;display:flex;gap:16px;font-size:11.5px;color:#a7a7ad">
+          <span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#8fc0cb"></i> Under mål</span>
+          <span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#6d8883"></i> Ved mål</span>
+          <span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#885359"></i> Over mål</span></div>
+        ${plan}
+      </div>
+      <div class="card" style="left:841px;top:0;width:407px;height:404px">
+        <div class="between"><span class="lbl">Valgt rum</span><span class="pill">${si.heating ? "Varmer" : "Hviler"}</span></div>
+        <div style="font-size:24px;font-weight:700;margin-top:4px">${esc(sel?.name || "–")}</div>
+        <div class="muted" style="font-size:13px">${esc(sel?.desc || "")}</div>
+        <div class="row" style="align-items:flex-end;gap:10px;margin-top:2px"><span class="big" style="font-size:56px;line-height:1.05">${nf(si.cur, 1)}°</span><span style="color:#dedcc3;font-weight:600;font-size:14px;margin-bottom:14px">${esc(si.status || "")}</span></div>
+        <div class="tile between" style="margin-top:6px;padding:12px 14px"><div><div class="k">Måltemperatur</div><div style="font-size:23px;font-weight:700"><span style="color:#c9b866;font-size:14px">●</span> ${nf(si.tgt, 1)}°</div></div>
+          <div class="row" style="gap:10px"><button data-a="room_t" data-v="-0.5" class="btn" style="width:58px;height:58px;font-size:24px">−</button><button data-a="room_t" data-v="0.5" class="btn" style="width:58px;height:58px;font-size:24px">+</button></div></div>
+        <div class="between" style="margin-top:10px;font-size:13px"><span class="muted">Seneste døgn</span><span class="muted">${hist.length ? `min ${nf(Math.min(...hist.map((x) => x.v)), 1)}° · max ${nf(Math.max(...hist.map((x) => x.v)), 1)}°` : ""}</span></div>
+        ${this.vSpark(hist, si.tgt, 370, 64)}
+        <div class="between muted" style="font-size:11.5px;margin-top:2px"><span>-24 t</span><span>-12 t</span><span>nu</span></div>
+      </div>
+      <div class="card" style="left:841px;top:413px;width:407px;height:235px">
+        <div class="lbl">Hele huset</div>
+        <div class="hh" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+          <div class="tile"><div class="k">Gennemsnit</div><div class="v">${nf(avg, 1)}°</div><div class="k">${all.length} zoner</div></div>
+          <div class="tile"><div class="k">Varmer nu</div><div class="v"><span style="color:var(--accent)">${heatingRooms.length}</span> <small>/ ${all.length}</small></div><div class="k ellipsis">${esc(heatingRooms.map((x) => x.r.name).join(", ") || "Ingen")}</div></div>
+          <div class="tile"><div class="k">Koldeste</div><div class="v">${nf(cold?.i.cur, 1)}°</div><div class="k">${esc(cold?.r.name || "–")}</div></div>
+          <div class="tile"><div class="k">Varmeste</div><div class="v">${nf(warm?.i.cur, 1)}°</div><div class="k">${esc(warm?.r.name || "–")}</div></div>
+        </div>
+      </div>`;
+    }
+
+    vSpark(pts, target, w, h) {
+      if (!pts.length) return `<div style="height:${h}px" class="muted"></div>`;
+      const t1 = Date.now(), t0 = t1 - 24 * 3600000;
+      const vals = pts.map((p) => p.v).concat(target != null ? [target] : []);
+      const mn = Math.min(...vals) - 0.3, mx = Math.max(...vals) + 0.3;
+      const X = (t) => ((Math.max(t, t0) - t0) / (t1 - t0)) * w;
+      const Y = (v) => h - ((v - mn) / (mx - mn)) * (h - 6) - 3;
+      let d = "";
+      pts.forEach((p, i) => {
+        const x = X(p.t).toFixed(1), y = Y(p.v).toFixed(1);
+        d += i ? ` H${x} V${y}` : `M${x} ${y}`;
+      });
+      d += ` H${w}`;
+      const area = d + ` V${h} H${X(pts[0].t).toFixed(1)} Z`;
+      return `<svg width="100%" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="margin-top:6px">
+        <defs><linearGradient id="sp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dedcc3" stop-opacity=".35"/><stop offset="1" stop-color="#dedcc3" stop-opacity="0"/></linearGradient></defs>
+        <path d="${area}" fill="url(#sp)"/><path d="${d}" fill="none" stroke="#dedcc3" stroke-width="1.6"/>
+        ${target != null ? `<line x1="0" x2="${w}" y1="${Y(target)}" y2="${Y(target)}" stroke="#c9b866" stroke-dasharray="4 4" stroke-width="1"/>` : ""}</svg>`;
+    }
+
+    _elDate() {
+      const md = this.a(this.cfg.power.eloverblik_total, "metering_date") || this.a(this.cfg.power.eloverblik_hour_prefix + "0_1", "metering_date");
+      if (md) {
+        const d = new Date(md);
+        if (!isNaN(d)) return d;
+      }
+      return addDays(startOfDay(new Date()), -2);
+    }
+
+    pPower(now) {
+      const P = this.cfg.power;
+      const elDate = this._elDate();
+      const hours = Array.from({ length: 24 }, (_, i) => this.n(`${P.eloverblik_hour_prefix}${i}_${i + 1}`));
+      const total = this.n(P.eloverblik_total) ?? (hours.some((x) => x != null) ? hours.reduce((a, b) => a + (b || 0), 0) : null);
+      const prices = this.data.elHist || [];
+      const kr = hours.map((k, i) => (k != null && prices[i] != null ? k * prices[i] : null));
+      const krSum = kr.some((x) => x != null) ? kr.reduce((a, b) => a + (b || 0), 0) : null;
+      let peak = -1, peakV = -1;
+      hours.forEach((v, i) => v != null && v > peakV && ((peakV = v), (peak = i)));
+      const year = this.n(P.year_total);
+      const doy = Math.max(1, Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400000));
+      const perDay = year != null ? year / doy : null;
+      const ps = prices.filter((x) => x != null).sort((a, b) => a - b);
+      const q1 = ps[Math.floor(ps.length / 3)], q2 = ps[Math.floor((ps.length * 2) / 3)];
+      const maxK = Math.max(0.1, ...hours.map((x) => x || 0));
+      const bw = 100 / 24;
+      const dayTxt = `${cap(DAYS[elDate.getDay()])} ${elDate.getDate()}. ${MON3[elDate.getMonth()]}`;
+      let cons = `<div style="position:relative;height:150px;margin-top:10px">`;
+      hours.forEach((v, i) => {
+        if (v == null) return;
+        const p = prices[i];
+        const col = p == null ? "#5a5a60" : p <= q1 ? "#8db596" : p >= q2 ? "#b9737b" : "#c9b866";
+        const hh = Math.max(14, (v / maxK) * 110);
+        cons += `<div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:18px;height:${hh}px;background:${col};border-radius:4px"></div>
+          <div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:${hh + 22}px;text-align:center;font-size:12px;color:#bbb">${kr[i] != null ? nf(kr[i], kr[i] >= 2.95 ? 0 : 1) : nf(v, 1)}</div>`;
+        if (i % 3 === 0) cons += `<div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:0;text-align:center;font-size:11.5px;color:#8e8e93">${pad(i)}</div>`;
+      });
+      cons += `</div>`;
+      return `
+      <div class="card" style="left:0;top:0;width:411px;height:229px">${this.vPrice(now)}</div>
+      <div class="card" style="left:419px;top:0;width:411px;height:229px">
+        <div class="between"><span class="lbl">Seneste døgn</span><span class="muted" style="font-size:12.5px">Eloverblik</span></div>
+        <div style="font-size:13px;color:#ccc;margin-top:12px">${dayTxt}</div>
+        <div class="row" style="align-items:baseline;gap:8px"><span class="big" style="font-size:40px">${nf(total, 1)}</span><span class="muted" style="font-size:16px">kWh</span><span style="font-size:27px;font-weight:700;color:#c9b866;margin-left:12px">${krSum == null ? "" : nf(krSum, 0) + " kr"}</span></div>
+        <div style="font-size:13px;color:#ccc;margin-top:8px">Gns. pris betalt <b>${krSum != null && total ? nf(krSum / total, 2) + " kr/kWh" : "–"}</b></div>
+        <div style="font-size:13px;color:#ccc;margin-top:4px">Største forbrug kl. ${peak >= 0 ? `${pad(peak)}–${pad(peak + 1)}: <b>${nf(peakV, 1)} kWh</b>` : "–"}</div>
+        ${this.vSolar()}
+      </div>
+      <div class="card" style="left:837px;top:0;width:411px;height:229px">
+        <div class="between"><span class="lbl">${now.getFullYear()} indtil nu</span><span class="muted" style="font-size:12.5px">kWh</span></div>
+        <div class="row" style="align-items:baseline;gap:8px;margin-top:10px"><span class="big" style="font-size:40px">${nf(year, 0)}</span><span class="muted" style="font-size:16px">kWh</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px;margin-top:12px">
+          <div class="tile"><div class="v" style="font-size:17px">${nf(perDay, 1)}</div><div class="k" style="font-size:11.5px">kWh pr. døgn</div></div>
+          <div class="tile"><div class="v" style="font-size:17px">${nf(perDay != null ? perDay * 30.4 : null, 0)}</div><div class="k" style="font-size:11.5px">kWh pr. md.</div></div>
+          <div class="tile"><div class="v" style="font-size:17px">${nf(perDay != null ? perDay * 365 : null, 0)}</div><div class="k" style="font-size:11.5px">kWh/år (prognose)</div></div>
+        </div>
+      </div>
+      <div class="card" style="left:0;top:238px;width:1248px;height:190px"><div class="lbl">Elpris · i dag og i morgen</div><div style="margin-top:18px">${this.vPriceBars(now, 120)}</div></div>
+      <div class="card" style="left:0;top:437px;width:1248px;height:211px">
+        <div class="between"><span class="lbl">Forbrug pr. time · ${esc(dayTxt)}</span><span class="muted" style="font-size:12px">tal = kr for timen · højde = kWh · farve = elpris: grøn billig · gul · rød dyr</span></div>
+        ${cons}
+      </div>`;
+    }
+
+    vSolar() {
+      const S = this.cfg.solar || {};
+      if (!S.enabled) return "";
+      const pst = this.s(S.power);
+      let kw = this.n(S.power);
+      if (kw != null && !/kw/i.test(pst?.attributes?.unit_of_measurement || "")) kw = kw / 1000;
+      const today = this.n(S.today);
+      const exp = this.n(S.export);
+      if (kw == null && today == null && exp == null) return "";
+      return `<div style="position:absolute;left:18px;right:18px;bottom:14px;display:flex;align-items:center;gap:14px;font-size:13px;color:#ccc;border-top:1px solid #2c2c2e;padding-top:9px;white-space:nowrap">
+        <span style="color:#c9b866">☀ <b style="color:#eee">${esc(S.label || "Solceller")}</b></span>
+        <span>nu <b>${nf(kw, 1)} kW</b></span><span>i dag <b>${nf(today, 1)} kWh</b></span>${exp != null ? `<span>solgt <b>${nf(exp, 1)} kWh</b></span>` : ""}
+        ${exp == null ? `<span class="muted" style="margin-left:auto;font-size:11.5px">${esc(S.source || "")}</span>` : ""}</div>`;
+    }
+
+    pCal(now) {
+      const C = this.cfg.calendar;
+      const view = this.ui.calView || C.view || "plan";
+      const mem = this._members();
+      const hide = this.ui.calHide || [];
+      const evs = this.data.events.filter((e) => this._evVisible(e));
+      const evOn = (d) => evs.filter((e) => e.start < addDays(d, 1) && e.end > d && !(e.allDay && e.end <= d));
+      const sd = this.ui.calDay;
+      const H0 = C.day_start ?? 7, H1 = C.day_end ?? 22;
+      const chip = (e, fs = 12) =>
+        e.allDay
+          ? `<div class="ellipsis" style="font-size:${fs}px;background:${esc(e.color)}33;border-left:3px solid ${esc(e.color)};border-radius:4px;padding:1px 5px;margin-top:3px">${esc(e.title)}</div>`
+          : `<div class="ellipsis" style="font-size:${fs}px;margin-top:3px"><span style="color:${esc(e.color)}">●</span> ${hhmm(e.start)} ${esc(e.title)}</div>`;
+
+      // ---- titel + navigation
+      // "Uge" = de 7 dage fra den valgte dag (på en væg er det mere nyttigt end man–søn)
+      const weekStart = startOfDay(sd);
+      const wk = (d) => {
+        const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+        const dn = t.getUTCDay() || 7;
+        t.setUTCDate(t.getUTCDate() + 4 - dn);
+        return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7);
+      };
+      const m = this.ui.calMonth;
+      const half = sd.getDate() <= 15 ? 0 : 1;
+      const lastD = new Date(sd.getFullYear(), sd.getMonth() + 1, 0).getDate();
+      const title =
+        view === "plan"
+          ? `${cap(MONTHS[sd.getMonth()])} ${sd.getFullYear()} <span class="muted" style="font-weight:500;font-size:15px">· ${half ? `16.–${lastD}.` : "1.–15."}</span>`
+          : view === "month"
+          ? `${cap(MONTHS[m.getMonth()])} ${m.getFullYear()}`
+          : view === "week"
+          ? `${sameDay(weekStart, now) ? "Næste 7 dage" : `Uge ${wk(weekStart)}`} · ${weekStart.getDate()}. ${MON3[weekStart.getMonth()]} – ${addDays(weekStart, 6).getDate()}. ${MON3[addDays(weekStart, 6).getMonth()]}`
+          : `${cap(DAYS[sd.getDay()])} ${sd.getDate()}. ${MONTHS[sd.getMonth()]}`;
+      const seg = (k, t) => `<button data-a="calview" data-v="${k}" class="btn ${view === k ? "on" : ""}" style="height:34px;padding:0 14px;font-size:13.5px">${t}</button>`;
+      const chips = mem
+        .map((p) => {
+          const off = hide.includes(p.name);
+          return `<button data-a="calwho" data-v="${esc(p.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:15px;font-size:13px;font-weight:600;border:1.5px solid ${esc(p.color)};background:${off ? "transparent" : esc(p.color) + "33"};color:${off ? "#7a7a80" : "#eee"}"><span style="width:9px;height:9px;border-radius:50%;background:${off ? "transparent" : esc(p.color)};border:1.5px solid ${esc(p.color)}"></span>${esc(p.name)}</button>`;
+        })
+        .join("");
+      const head = `<div class="between"><div class="row" style="gap:10px"><span style="font-size:19px;font-weight:700">${title}</span></div>
+          <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
+          <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
+        <div class="row" style="gap:8px;margin-top:10px">${chips}</div>`;
+
+      // ---- tidsgitter (uge/dag)
+      const grid = (days, height) => {
+        const hours = H1 - H0, ph = height / hours;
+        const colW = 100 / days.length;
+        let allDayRow = "", body = "";
+        let maxAll = 0;
+        days.forEach((d, i) => {
+          const ad = evOn(d).filter((e) => e.allDay);
+          maxAll = Math.max(maxAll, Math.min(ad.length, 2));
+          allDayRow += `<div style="position:absolute;left:${i * colW}%;width:${colW}%;padding:0 3px">${ad.slice(0, 2).map((e) => chip(e, 11.5)).join("")}${ad.length > 2 ? `<div class="muted" style="font-size:11px">+${ad.length - 2}</div>` : ""}</div>`;
+          const timed = evOn(d).filter((e) => !e.allDay);
+          // simple kolonne-fordeling ved overlap
+          const lanes = [];
+          timed.forEach((e) => {
+            let l = lanes.findIndex((end) => end <= e.start);
+            if (l < 0) { lanes.push(e.end); l = lanes.length - 1; } else lanes[l] = e.end;
+            e._lane = l;
+          });
+          const nl = Math.max(1, lanes.length);
+          timed.forEach((e) => {
+            const s0 = Math.max(H0, e.start < d ? H0 : e.start.getHours() + e.start.getMinutes() / 60);
+            const e0 = Math.min(H1, e.end >= addDays(d, 1) ? H1 : e.end.getHours() + e.end.getMinutes() / 60);
+            if (e0 <= H0 || s0 >= H1) return;
+            const top = (s0 - H0) * ph, h = Math.max(20, (e0 - s0) * ph - 2);
+            const w = colW / nl;
+            body += `<button data-a="calday" data-v="${startOfDay(d).getTime()}" style="position:absolute;top:${top}px;left:calc(${i * colW + e._lane * w}% + 2px);width:calc(${w}% - 4px);height:${h}px;background:${esc(e.color)}38;border-left:3px solid ${esc(e.color)};border-radius:6px;padding:3px 6px;text-align:left;overflow:hidden">
+              <div class="ellipsis" style="font-size:12.5px;font-weight:600">${esc(e.title)}</div>${h > 34 ? `<div class="muted" style="font-size:11px">${hhmm(e.start)}–${hhmm(e.end)}${days.length === 1 && e.where ? " · " + esc(e.where) : ""}</div>` : ""}${days.length === 1 && h > 50 ? `<div style="font-size:11px;color:${esc(e.color)}">${esc(e.who)}</div>` : ""}</button>`;
+          });
+        });
+        let lines = "";
+        for (let hh = H0; hh <= H1; hh++) lines += `<div style="position:absolute;left:0;right:0;top:${(hh - H0) * ph}px;border-top:1px solid #2a2a2e"></div><div style="position:absolute;left:-40px;top:${(hh - H0) * ph - 7}px;width:34px;text-align:right;font-size:11px;color:#77777d">${hh < H1 ? pad(hh) : ""}</div>`;
+        const nowLine = days.some((d) => sameDay(d, now)) && now.getHours() >= H0 && now.getHours() < H1
+          ? `<div style="position:absolute;left:${days.findIndex((d) => sameDay(d, now)) * colW}%;width:${colW}%;top:${(now.getHours() + now.getMinutes() / 60 - H0) * ph}px;border-top:2px solid #b9737b"><span style="position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:#b9737b"></span></div>` : "";
+        const dayHead = days
+          .map((d, i) => {
+            const isT = sameDay(d, now), isS = sameDay(d, sd);
+            return `<button data-a="calday" data-v="${d.getTime()}" style="position:absolute;left:${i * colW}%;width:${colW}%;text-align:center;padding:2px 0;border-radius:8px;${isS && days.length > 1 ? "background:#1d2826;" : ""}"><span class="muted" style="font-size:12px">${DAYS[d.getDay()].slice(0, 3)}</span> <span style="${isT ? "display:inline-flex;width:26px;height:26px;border-radius:50%;background:#c9b866;color:#111;align-items:center;justify-content:center;" : ""}font-weight:700;font-size:15px">${d.getDate()}</span></button>`;
+          })
+          .join("");
+        const allH = maxAll ? maxAll * 21 + 6 : 0;
+        return `<div style="position:relative;margin:12px 0 0 40px;height:32px">${dayHead}</div>
+          ${allH ? `<div style="position:relative;margin-left:40px;height:${allH}px;border-bottom:1px solid #333">${allDayRow}</div>` : ""}
+          <div style="position:relative;margin:10px 0 0 40px;height:${height - allH}px">${lines.replace(/top:\d+(\.\d+)?px/g, (x) => x)}${nowLine}${body}</div>`;
+      };
+
+      if (view === "plan") return this.vPlan(now, head, evOn, half, lastD);
+      let main = "";
+      if (view === "month") {
+        const first = new Date(m.getFullYear(), m.getMonth(), 1);
+        const gridStart = addDays(first, -((first.getDay() + 6) % 7));
+        let cells = "";
+        for (let i = 0; i < 42; i++) {
+          const d = addDays(gridStart, i);
+          const inMonth = d.getMonth() === m.getMonth();
+          const isToday = sameDay(d, now), isSel = sameDay(d, sd);
+          const de = evOn(d), weekend = i % 7 >= 5;
+          cells += `<button data-a="calday" data-v="${d.getTime()}" class="mcell" style="text-align:left;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border-radius:10px;padding:5px 7px;height:72px;overflow:hidden;${inMonth ? `background:${weekend ? "#19191b" : "#212124"};` : ""}${isSel ? "border:1.5px solid #6d8883;background:#1d2826;" : ""}opacity:${inMonth ? 1 : 0.45}">
+            <div class="between" style="font-weight:700;font-size:15px">${isToday ? `<span style="display:inline-flex;width:23px;height:23px;border-radius:50%;background:#c9b866;color:#111;align-items:center;justify-content:center;font-size:13px">${d.getDate()}</span>` : d.getDate()}${de.length > 2 ? `<span class="muted" style="font-size:11px;font-weight:500">+${de.length - 2}</span>` : ""}</div>
+            ${de.slice(0, 2).map((e) => chip(e, 11.5)).join("")}</button>`;
+        }
+        main = `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px">${["man", "tir", "ons", "tor", "fre", "lør", "søn"].map((x) => `<div class="muted" style="font-size:12px;padding-left:8px">${x}</div>`).join("")}</div>
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:4px">${cells}</div>`;
+      } else if (view === "week") main = grid(Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), 430);
+      else main = grid([startOfDay(sd)], 430);
+
+      // ---- højre kolonne
+      const dayEvs = evOn(sd);
+      const coming = evs.filter((e) => e.start >= addDays(startOfDay(sd), 1)).slice(0, 6);
+      const evRow = (e) => `<div style="margin-top:8px;border-radius:10px;background:${esc(e.color)}22;padding:8px 12px;border-left:3px solid ${esc(e.color)}"><div class="between"><span class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(e.title)}</span><span style="font-size:11.5px;color:${esc(e.color)};flex:none;margin-left:8px">${esc(e.who || "")}</span></div><div class="muted" style="font-size:12.5px">${e.allDay ? "Hele dagen" : `${hhmm(e.start)}–${hhmm(e.end)}`}${e.where ? " · " + esc(e.where) : ""}</div></div>`;
+      return `
+      <div class="card" style="left:0;top:0;width:877px;height:648px">${head}${main}</div>
+      <div class="card" style="left:885px;top:0;width:363px;height:648px">
+        <div class="between"><span class="lbl">Valgt dag</span>${sameDay(sd, now) ? `<span class="pill warn">I dag</span>` : ""}</div>
+        <div style="font-size:21px;font-weight:700;margin-top:8px">${cap(DAYS[sd.getDay()])} ${sd.getDate()}. ${MONTHS[sd.getMonth()]}</div>
+        <div style="max-height:250px;overflow:hidden">${dayEvs.length ? dayEvs.slice(0, 4).map(evRow).join("") : `<div class="muted" style="margin-top:10px;font-size:14px">Ingen aftaler – en fri dag ☕</div>`}</div>
+        <div class="lbl" style="margin-top:14px">Kommende</div>
+        <div style="margin-top:2px">${coming
+          .map(
+            (e) => `<div class="row sep" style="gap:12px;padding:6px 0"><div style="width:34px;text-align:center;line-height:1.05;border-left:3px solid ${esc(e.color)}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10.5px">${MON3[e.start.getMonth()]}</div></div>
+          <div class="ellipsis" style="flex:1;font-weight:600;font-size:14px">${esc(e.title)}</div><div class="muted" style="font-size:12px">${e.allDay ? "" : hhmm(e.start)}</div></div>`
+          )
+          .join("")}</div>
+        <button data-a="dialog" data-v="event" class="btn" style="position:absolute;left:16px;right:16px;bottom:14px;height:50px;background:#2b3d39;border-color:#45605a;font-size:15px">${I.plus(16)} Ny aftale</button>
+      </div>`;
+    }
+
+    vPlan(now, head, evOn, half, lastD) {
+      const C = this.cfg.calendar;
+      const sd = this.ui.calDay;
+      const mem = this._members();
+      const hide = this.ui.calHide || [];
+      const famName = C.family || "Familie";
+      const order = (C.plan_columns || []).filter((n) => mem.some((m) => m.name === n));
+      const cols = (order.length ? order : mem.filter((m) => m.name !== famName).map((m) => m.name)).map((n) => mem.find((m) => m.name === n)).filter(Boolean);
+      const fam = mem.find((m) => m.name === famName);
+      const jobRe = new RegExp("^\\s*" + (C.job_prefix || "Job") + "\\b", "i");
+      const hol = dkHolidays(sd.getFullYear());
+      const bdays = (C.birthdays || []).map((b) => ({ ...b, d: new Date(b.date) })).filter((b) => !isNaN(b.d));
+      const from = half ? 16 : 1, to = half ? lastD : 15;
+      const rows = to - from + 1;
+      const RH = Math.floor(488 / rows);
+      const dayW = 200, margW = 150;
+      const allCols = (fam ? [fam] : []).concat(cols);
+      const txt = (e, d) => {
+        const multi = !e.allDay && !sameDay(e.start, addDays(e.end, e.end.getHours() || e.end.getMinutes() ? 0 : -1));
+        const cont = e.start < d;
+        const t = e.allDay ? "" : cont ? "" : `kl. ${e.start.getHours()}${e.start.getMinutes() ? "." + pad(e.start.getMinutes()) : ""} `;
+        let s = `${cont ? "↳ " : ""}${t}${esc(e.title)}`;
+        if (jobRe.test(e.title) && !e.allDay) s += ` <b>= ${halfH((e.end - e.start) / 3600000)} t</b>`;
+        return s;
+      };
+      const pill = (e, d, col) => {
+        const imp = /!/.test(e.title);
+        const isJob = jobRe.test(e.title);
+        const bg = imp ? "rgba(185,115,123,.5)" : e.allDay ? col + "40" : "transparent";
+        return `<span style="white-space:nowrap;${bg !== "transparent" ? `background:${bg};border-radius:4px;padding:0 5px;` : ""}${isJob ? "color:#cfcfd4;" : ""}">${txt(e, d)}</span>`;
+      };
+      let body = "";
+      let weekJob = {};
+      for (let i = 0; i < rows; i++) {
+        const d = new Date(sd.getFullYear(), sd.getMonth(), from + i);
+        const dow = d.getDay();
+        const weekend = dow === 0 || dow === 6;
+        const h = hol[`${d.getMonth()}-${d.getDate()}`];
+        const red = dow === 0 || h?.red;
+        const isT = sameDay(d, now);
+        const de = evOn(d);
+        const moon = moonOn(d);
+        // job-timer pr. uge og person
+        de.filter((e) => !e.allDay && jobRe.test(e.title) && sameDay(e.start, d)).forEach((e) => (weekJob[e.who] = (weekJob[e.who] || 0) + (e.end - e.start) / 3600000));
+        const famLayer = "";
+        const cells = allCols
+          .map((c) => {
+            const ce = hide.includes(c.name) ? [] : de.filter((e) => e.who === c.name);
+            // flerdagsaftaler: tekst første dag, derefter kun en klamme (farvet streg) som på papir
+            const bars = ce.filter((e) => e.allDay && (e.end - e.start) > 86400000 * 1.5 && e.start < d && !(d.getDate() === from));
+            const shown = ce.filter((e) => !bars.includes(e));
+            const barHtml = bars.length ? `<span style="position:absolute;left:3px;top:0;bottom:0;width:4px;background:${esc(c.color)};opacity:.75;border-radius:2px"></span>` : "";
+            const label = (e) => {
+              if (e.allDay && (e.end - e.start) > 86400000 * 1.5) {
+                const last = addDays(e.end, -1);
+                return `<span style="white-space:nowrap;background:${esc(c.color)}40;border-radius:4px;padding:0 5px">${esc(e.title)} <span style="opacity:.75;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span></span>`;
+              }
+              return pill(e, d, c.color);
+            };
+            return `<div class="ellipsis" style="position:relative;flex:${c === fam ? 1.15 : 1};min-width:0;border-left:1px solid #2e2e33;padding:0 8px 0 ${bars.length ? 12 : 8}px;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}${shown.map(label).join(" · ")}</div>`;
+          })
+          .join("");
+        const bd = bdays.filter((b) => b.d.getMonth() === d.getMonth() && b.d.getDate() === d.getDate());
+        const endOfWeek = dow === 0 || i === rows - 1;
+        let marg = bd.map((b) => `<span style="white-space:nowrap"><span style="display:inline-block;width:14px;height:10px;background:#c8102e;position:relative;vertical-align:-1px;margin-right:4px"><i style="position:absolute;left:4px;top:0;width:2px;height:10px;background:#fff"></i><i style="position:absolute;left:0;top:4px;width:14px;height:2px;background:#fff"></i></span>${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}</span>`).join(" ");
+        if (endOfWeek) {
+          const tot = Object.entries(weekJob).filter(([, v]) => v > 0);
+          if (tot.length) marg += ` ${tot.map(([w, v]) => `<span title="${esc(w)}" style="display:inline-block;border:1.5px solid ${esc((mem.find((m) => m.name === w) || {}).color || "#999")};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700">${halfH(v)} t</span>`).join(" ")}`;
+          weekJob = {};
+        }
+        body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "#1d2826" : weekend ? "#19191c" : "transparent"}">
+          <div style="width:${dayW}px;flex:none;display:flex;align-items:center;gap:8px;padding-left:6px;overflow:hidden">
+            <span style="width:22px;font-size:10.5px;color:#6b6b70">${dow === 1 ? isoWeek(d) : ""}</span>
+            <span style="width:24px;text-align:right;font-weight:700;font-size:16px;color:${red ? "#c2777f" : "#eee"}">${isT ? `<span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#c9b866;color:#111;align-items:center;justify-content:center;font-size:13.5px">${d.getDate()}</span>` : d.getDate()}</span>
+            <span style="font-size:11px;letter-spacing:.8px;color:${red ? "#c2777f" : "#9a9aa0"};text-transform:uppercase;width:28px">${DAYS[dow].slice(0, 3)}</span>
+            <span class="ellipsis" style="font-size:10.5px;color:#8e8e93;flex:1">${h ? esc(h.n) : ""}</span>
+            <span style="width:12px;display:flex">${moonIcon(moon)}</span></div>
+          ${cells}
+          <div style="width:${margW}px;flex:none;border-left:1px solid #2e2e33;padding:0 8px;display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:12px;font-weight:600;overflow:hidden">${marg}</div>
+          ${famLayer}
+        </button>`;
+      }
+      const colHead = `<div style="display:flex;margin-top:12px;height:26px;align-items:flex-end;padding-bottom:4px">
+        <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:11px;color:#77777d;letter-spacing:1px">UGE · DAG</div>
+        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1};padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}
+        <div style="width:${margW}px;flex:none;text-align:right;padding-right:8px;font-size:11px;color:#77777d;letter-spacing:1px">FØDSELSDAGE · TIMER</div></div>`;
+      return `<div class="card" style="left:0;top:0;width:1248px;height:648px">
+        <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn" style="position:absolute;right:0;top:44px;height:34px;padding:0 14px;background:#2b3d39;border-color:#45605a;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
+        ${colHead}<div style="border-bottom:1px solid #2e2e33">${body}</div></div>`;
+    }
+
+    pWeather(now) {
+      const W = this.cfg.weather;
+      const st = this.s(W.entity);
+      const a = st?.attributes || {};
+      const d0 = this.data.daily[0] || {};
+      const wind = this._wind(a.wind_speed, a.wind_speed_unit);
+      const gust = this._wind(a.wind_gust_speed, a.wind_speed_unit);
+      const hourly = this.data.hourly.filter((h) => new Date(h.datetime) >= new Date(now.getTime() - 3600000)).slice(0, 12);
+      const rainToday = d0.precipitation_probability;
+      const sun = this.s(W.sun);
+      const rise = sun?.attributes?.next_rising ? new Date(sun.attributes.next_rising) : null;
+      const set = sun?.attributes?.next_setting ? new Date(sun.attributes.next_setting) : null;
+      const moon = this.v(W.moon);
+      const isNight = sun?.state === "below_horizon";
+      const tile = (k, v, u, sub, extra = "") =>
+        `<div class="tile" style="height:88px;position:relative;padding:9px 14px"><div class="k">${k}</div><div style="font-size:24px;font-weight:700;line-height:1.3">${v}<span style="font-size:14px;color:#a7a7ad;font-weight:500"> ${u}</span></div><div class="k" style="font-size:12.5px">${sub}</div>${extra}</div>`;
+      return `
+      <div class="card" style="left:0;top:0;width:762px;height:336px">
+        <div class="between"><span class="lbl">${esc(W.location)} · lige nu</span>${rainToday != null ? `<span class="pill">Regn i dag ${nf(rainToday, 0)} %</span>` : ""}</div>
+        <div class="row" style="gap:18px;margin-top:4px">${wIcon(st?.state, 96, isNight)}<span class="big" style="font-size:70px">${nf(a.temperature, 0)}°</span>
+          <div><div style="font-size:22px;font-weight:600">${esc(COND[st?.state] || st?.state || "–")}</div><div class="muted" style="font-size:13.5px">Min ${nf(d0.templow, 0)}° · Max ${nf(d0.temperature, 0)}° · Vind ${nf(wind, 0)} m/s</div></div></div>
+        <div class="lbl" style="margin-top:10px;font-size:11px">Næste 12 timer</div>
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:6px;margin-top:8px;text-align:center">
+          ${hourly
+            .map((h) => {
+              const t = new Date(h.datetime);
+              const pp = h.precipitation_probability;
+              const mm = h.precipitation;
+              const pct = pp != null ? pp : mm != null ? Math.min(100, mm * 50) : 0;
+              return `<div><div class="muted" style="font-size:12px">${pad(t.getHours())}</div><div style="height:34px;display:flex;justify-content:center;margin-top:2px">${wIcon(h.condition, 32, t.getHours() < 7 || t.getHours() > 17)}</div>
+              <div style="font-weight:700;font-size:14px">${nf(h.temperature, 0)}°</div>
+              <div style="height:4px;border-radius:2px;background:#2e2e33;margin:6px 4px 0"><i style="display:block;height:100%;width:${pct}%;background:#abd6df;border-radius:2px"></i></div>
+              <div style="font-size:11.5px;margin-top:3px;color:${pct >= 50 ? "#fff" : "#8e8e93"}">${pp != null ? nf(pp, 0) + "%" : mm != null ? nf(mm, 1) + " mm" : ""}</div>
+              <div class="muted" style="font-size:11.5px">${nf(this._wind(h.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
+            })
+            .join("")}
+        </div>
+      </div>
+      <div class="card" style="left:771px;top:0;width:477px;height:336px">
+        <div class="lbl">Detaljer</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+          ${tile("Vind", nf(wind, 0), "m/s", `Fra ${bearingTxt(a.wind_bearing)}${gust != null ? ` · stød ${nf(gust, 0)}` : ""}`, `<span style="position:absolute;right:12px;top:12px;color:var(--accent)">${I.arrow(16, ((a.wind_bearing || 0) + 180) % 360)}</span>`)}
+          ${tile("Luftfugtighed", nf(a.humidity, 0), "%", a.dew_point != null ? `Dugpunkt ${nf(a.dew_point, 0)}°` : "")}
+          ${tile("Lufttryk", nf(a.pressure, 0), "hPa", a.pressure == null ? "" : a.pressure < 1000 ? "Lavtryk" : a.pressure > 1020 ? "Højtryk" : "Normalt")}
+          ${tile("UV-indeks", nf(a.uv_index ?? 0, 0), "", (a.uv_index ?? 0) < 3 ? "Lav" : (a.uv_index ?? 0) < 6 ? "Moderat" : "Høj")}
+          ${tile("Sol", rise ? hhmm(rise) : "–", "op", set ? `${hhmm(set)} ned` : "")}
+          ${tile("Måne", esc(MOON[moon] || moon || "–"), "", a.cloud_coverage != null ? `Skydække ${nf(a.cloud_coverage, 0)} %` : "")}
+        </div>
+      </div>
+      <div class="card" style="left:0;top:345px;width:1248px;height:303px">
+        <div class="lbl">Næste 6 dage</div>
+        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px">
+          ${this.data.daily
+            .slice(0, 6)
+            .map((d, i) => {
+              const t = new Date(d.datetime);
+              const lo = d.templow ?? 0, hi = d.temperature ?? 0;
+              const left = Math.max(0, Math.min(100, ((lo + 5) / 25) * 100));
+              const right = Math.max(left + 8, Math.min(100, ((hi + 5) / 25) * 100));
+              const pp = d.precipitation_probability;
+              return `<div class="tile" style="height:246px;text-align:center;${i === 0 ? "background:#2a1f1a" : ""}">
+                <div style="font-weight:700;font-size:15px;margin-top:6px;${i === 0 ? "color:var(--accent)" : ""}">${i === 0 ? "I dag" : cap(DAYS_SHORT[t.getDay()])}</div>
+                <div class="muted" style="font-size:12.5px">${t.getDate()}/${t.getMonth() + 1}</div>
+                <div style="height:56px;display:flex;justify-content:center;margin-top:12px">${wIcon(d.condition, 54)}</div>
+                <div class="muted" style="font-size:13.5px;margin-top:10px">${esc(COND[d.condition] || d.condition || "")}</div>
+                <div style="font-size:20px;font-weight:700;margin-top:4px">${nf(hi, 0)}° <span class="muted" style="font-size:15px;font-weight:500">${nf(lo, 0)}°</span></div>
+                <div style="height:5px;border-radius:3px;background:#2e2e33;margin:10px 14px 0;position:relative"><i style="position:absolute;left:${left}%;width:${right - left}%;height:100%;border-radius:3px;background:linear-gradient(90deg,#abd6df,#c9b866)"></i></div>
+                <div style="font-size:13px;font-weight:600;color:#abd6df;margin-top:12px">${pp != null ? nf(pp, 0) + " % regn" : d.precipitation != null ? nf(d.precipitation, 1) + " mm regn" : ""}</div>
+                <div class="muted" style="font-size:12.5px">${nf(this._wind(d.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
+            })
+            .join("")}
+        </div>
+      </div>`;
+    }
+
+    pMusic() {
+      const id = this.cfg.spotify.entity;
+      const mp = this.s(id);
+      const a = mp?.attributes || {};
+      const playing = mp?.state === "playing";
+      const dur = a.media_duration || 0;
+      let pos = a.media_position || 0;
+      if (playing && a.media_position_updated_at) pos += (Date.now() - new Date(a.media_position_updated_at)) / 1000;
+      const fmt = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+      const vol = Math.round((a.volume_level || 0) * 100);
+      const sources = (this.cfg.spotify.sources?.length ? this.cfg.spotify.sources : a.source_list) || [];
+      const tab = this.ui.musicTab;
+      const items = this.data.browse[tab] || [];
+      const per = 18;
+      const pages = Math.max(1, Math.ceil(items.length / per));
+      const pg = Math.min(this.ui.musicPage, pages - 1);
+      const tabBtn = (k, l) => `<button data-a="mtab" data-v="${k}" class="btn" style="height:38px;padding:0 16px;border-radius:19px;${tab === k ? "background:var(--accent);border-color:var(--accent)" : ""}">${l}</button>`;
+      return `
+      <div class="card" style="left:0;top:0;width:486px;height:648px">
+        <div class="between"><span class="lbl">${playing ? "Spiller" : mp?.state === "paused" ? "Pause" : "Pause"}</span>${a.source ? `<span class="pill">${esc(a.source)}</span>` : ""}</div>
+        <div style="width:236px;height:236px;margin:14px auto 0;border-radius:16px;background:#2a2a2e;display:flex;align-items:center;justify-content:center;color:#55555a;overflow:hidden">${
+          safeUrl(a.entity_picture) ? `<img src="${esc(a.entity_picture)}" style="width:100%;height:100%;object-fit:cover">` : I.note(64)
+        }</div>
+        <div class="ellipsis" style="font-size:21px;font-weight:700;margin-top:18px">${esc(a.media_title || "Intet afspilles")}</div>
+        <div class="muted ellipsis" style="font-size:14px">${esc(a.media_artist || "Vælg noget til højre")}</div>
+        <div class="bar" style="height:4px;margin-top:14px"><i style="width:${dur ? (pos / dur) * 100 : 0}%"></i></div>
+        <div class="between muted" style="font-size:12px;margin-top:4px"><span>${fmt(pos)}</span><span>${fmt(dur)}</span></div>
+        <div class="between" style="margin-top:8px">
+          <button data-a="mpx" data-v="shuffle" class="btn" style="width:46px;height:46px;border-radius:23px;${a.shuffle ? "color:var(--accent)" : ""}">${I.shuffle(18)}</button>
+          <button data-a="mp" data-v="media_previous_track" class="btn" style="width:46px;height:46px;border-radius:23px">${I.prev(18)}</button>
+          <button data-a="mp" data-v="media_play_pause" class="btn primary" style="width:64px;height:64px;border-radius:32px">${playing ? I.pause(24) : I.play(24)}</button>
+          <button data-a="mp" data-v="media_next_track" class="btn" style="width:46px;height:46px;border-radius:23px">${I.next(18)}</button>
+          <button data-a="mpx" data-v="repeat" class="btn" style="width:46px;height:46px;border-radius:23px;${a.repeat && a.repeat !== "off" ? "color:var(--accent)" : ""}">${I.repeat(18)}</button>
+        </div>
+        <div class="row" style="gap:5px;margin-top:20px;align-items:flex-end"><span class="muted" style="margin-right:6px">${I.vol(14)}</span>
+          ${Array.from({ length: 10 }, (_, i) => `<button data-a="vol" data-v="${(i + 1) / 10}" style="flex:1;height:${12 + i * 1.8}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? "#8fb3ad" : "#2e2e33"}"></button>`).join("")}
+          <span class="muted" style="font-size:12px;width:40px;text-align:right">${vol}%</span></div>
+        <div class="lbl" style="margin-top:22px;font-size:11px">Afspil på</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${sources
+          .slice(0, 8)
+          .map((s) => `<button data-a="src" data-v="${esc(s)}" class="pill" style="padding:8px 13px;${s === a.source ? "background:var(--accent);color:#fff" : ""}">${esc(s)}</button>`)
+          .join("")}</div>
+      </div>
+      <div class="card" style="left:495px;top:0;width:753px;height:648px">
+        <div class="between"><div class="row" style="gap:8px">${tabBtn("playlists", "Playlister")}${tabBtn("albums", "Album")}${tabBtn("recent", "Senest afspillet")}</div>
+          <div class="row" style="gap:8px"><span class="muted" style="font-size:13px">${pg + 1} / ${pages}</span><button data-a="mpage" data-v="-1" class="btn" style="width:38px;height:38px;border-radius:19px">‹</button><button data-a="mpage" data-v="1" class="btn" style="width:38px;height:38px;border-radius:19px">›</button></div></div>
+        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 12px;margin-top:14px">
+          ${
+            items.length
+              ? items
+                  .slice(pg * per, pg * per + per)
+                  .map(
+                    (it, i) => `<button data-a="playitem" data-v="${pg * per + i}" style="text-align:left;min-width:0">
+            <div style="position:relative;width:100%;aspect-ratio:1;border-radius:10px;background:#2a2a2e;overflow:hidden">${
+              safeUrl(it.thumbnail) ? `<img src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : ""
+            }<span style="position:absolute;right:6px;bottom:6px;width:30px;height:30px;border-radius:15px;background:#8fb3ad;display:flex;align-items:center;justify-content:center">${I.play(13)}</span></div>
+            <div class="ellipsis" style="font-weight:600;font-size:13.5px;margin-top:6px">${esc(it.title)}</div></button>`
+                  )
+                  .join("")
+              : `<div class="muted" style="grid-column:1/-1;font-size:14px">Henter fra Spotify … (kræver Spotify-integrationen)</div>`
+          }
+        </div>
+      </div>`;
+    }
+
+    pBall(now) {
+      const teams = this.cfg.football.teams || [];
+      const tab = this.ui.ballTab;
+      const tabBtn = (k, l, x) => `<button data-a="btab" data-v="${k}" class="btn" style="position:absolute;left:${x}px;top:0;width:411px;height:43px;${tab === k ? "background:var(--accent);border-color:var(--accent)" : ""}">${l}</button>`;
+      const logo = (u, s = 46) =>
+        safeUrl(u) ? `<img src="${esc(u)}" style="width:${s}px;height:${s}px;object-fit:contain">` : `<div style="width:${s}px;height:${s}px;border-radius:50%;background:#2a2a2e"></div>`;
+      const when = (d) => {
+        if (!d || isNaN(d)) return "";
+        const diff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
+        const day = diff === 0 ? "I dag" : diff === 1 ? "I morgen" : `${DAYS_SHORT[d.getDay()]} ${d.getDate()}. ${MON3[d.getMonth()]}`;
+        return `${day} · ${hhmm(d)}`;
+      };
+      const cols = teams.slice(0, 3).map((t, i) => {
+        const x = i * 418;
+        const s = this.s(t.sensor);
+        const a = s?.attributes || {};
+        const date = a.date ? new Date(a.date) : null;
+        const home = a.team_homeaway !== "away";
+        const L = home ? { n: a.team_name || t.name, l: a.team_logo, sc: a.team_score } : { n: a.opponent_name, l: a.opponent_logo, sc: a.opponent_score };
+        const R = home ? { n: a.opponent_name, l: a.opponent_logo, sc: a.opponent_score } : { n: a.team_name || t.name, l: a.team_logo, sc: a.team_score };
+        const live = s?.state === "IN";
+        const post = s?.state === "POST";
+        const fx = this.data.fixtures[t.name] || [];
+        const future = fx.filter((f) => f.start > now).slice(tab === "next" ? 1 : 0, 6);
+        const past = fx.filter((f) => f.start <= now).slice(-5).reverse();
+        const top = `<div class="card" style="left:${x}px;top:53px;width:411px;height:228px">
+          <div class="lbl">${live ? "Live nu" : post ? "Seneste kamp" : "Næste kamp"}</div>
+          <div class="between" style="margin-top:12px"><span class="pill" style="font-weight:600;color:#fff">${esc(a.league || t.name)}</span><span class="muted" style="font-size:13px">${live ? esc(a.clock || "Live") : when(date)}</span></div>
+          <div class="row" style="justify-content:space-around;margin-top:12px;text-align:center">
+            <div style="width:130px;display:flex;flex-direction:column;align-items:center">${logo(L.l)}<div style="font-weight:700;margin-top:8px;font-size:15px" class="ellipsis">${esc(L.n || "–")}</div></div>
+            <div style="font-size:${live || post ? 28 : 18}px;font-weight:700;color:${live || post ? "#fff" : "#8e8e93"}">${live || post ? `${esc(L.sc ?? 0)} – ${esc(R.sc ?? 0)}` : "vs"}</div>
+            <div style="width:130px;display:flex;flex-direction:column;align-items:center">${logo(R.l)}<div style="font-weight:700;margin-top:8px;font-size:15px" class="ellipsis">${esc(R.n || "–")}</div></div></div>
+          <div class="tile row" style="gap:10px;margin-top:16px;height:40px;padding:0 14px;font-weight:600;font-size:14.5px">${I.tv(16)} ${esc(a.tv_network || "Ukendt kanal")}</div></div>`;
+        let list = "";
+        if (tab === "table") {
+          list = `<div class="tile" style="margin-top:12px"><div class="k">Placering</div><div class="v">${esc(a.team_rank ?? "–")}</div><div class="k" style="margin-top:8px">Form / rekord</div><div class="v" style="font-size:16px">${esc(a.team_record || "–")}</div></div>
+            <div class="muted" style="font-size:12.5px;margin-top:10px">Fuld tabel kræver en kilde med stilling – sig til, så kobler vi den på.</div>`;
+        } else {
+          const arr = tab === "next" ? future : past;
+          list = arr.length
+            ? arr
+                .map(
+                  (f) => `<div class="sep" style="padding:8px 0"><div class="between"><b class="ellipsis" style="font-size:14px;max-width:230px">${esc(f.title)}</b><b style="font-size:13px">${esc(f.loc || "")}</b></div>
+                    <div class="between muted" style="font-size:12.5px"><span>${DAYS_SHORT[f.start.getDay()]} ${f.start.getDate()}. ${MON3[f.start.getMonth()]} · ${hhmm(f.start)}</span><span class="ellipsis" style="max-width:170px">${esc(f.desc.split("\n")[0] || "")}</span></div></div>`
+                )
+                .join("")
+            : `<div class="muted" style="font-size:13px;margin-top:10px">${t.fixtures ? "Ingen kampe fundet" : "Tilføj en kampkalender (fixtures) for at se listen"}</div>`;
+        }
+        return (
+          top +
+          `<div class="card" style="left:${x}px;top:290px;width:411px;height:${tab === "table" ? 200 : 326}px"><div class="lbl">${tab === "next" ? "Kommende kampe" : tab === "last" ? "Seneste resultater" : "Stilling"}</div><div style="margin-top:6px">${list}</div></div>`
+        );
+      });
+      return `${tabBtn("next", "Kommende kampe", 0)}${tabBtn("last", "Seneste resultater", 418)}${tabBtn("table", "Stilling", 836)}${cols.join("")}`;
+    }
+
+    pHouse(now) {
+      const H = this.cfg.house || {};
+      const ago = (t) => {
+        const m = Math.round((now - new Date(t)) / 60000);
+        return m < 1 ? "lige nu" : m < 60 ? `${m} min siden` : m < 1440 ? `${Math.round(m / 60)} t siden` : `${Math.round(m / 1440)} d siden`;
+      };
+      const tick = Math.floor(Date.now() / 10000);
+      const cams = (H.cameras || []).filter((c) => this.s(c.entity));
+      const big = this.ui.cam && cams.find((c) => c.entity === this.ui.cam);
+      const camImg = (c, h) => {
+        const st = this.s(c.entity);
+        const pic = st?.attributes?.entity_picture;
+        const off = !pic || st.state === "unavailable";
+        return `<button data-a="cam" data-v="${esc(c.entity)}" style="position:relative;display:block;width:100%;height:${h}px;border-radius:12px;overflow:hidden;background:#111">
+          ${off ? `<div class="muted" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px">Kamera offline</div>` : `<img src="${esc(pic.startsWith("data:") ? pic : pic + (pic.includes("?") ? "&" : "?") + "_=" + tick)}" style="width:100%;height:100%;object-fit:cover">`}
+          <span style="position:absolute;left:10px;bottom:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600">${esc(c.name)}</span>
+          ${c.source ? `<span style="position:absolute;right:10px;top:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;font-size:11.5px;color:${c.source === "Arlo" ? "#9fd3c7" : "#8fb8f0"}">${esc(c.source)}</span>` : ""}</button>`;
+      };
+      let camHtml;
+      if (!cams.length) camHtml = `<div class="muted" style="margin-top:14px;font-size:14px">Ingen kameraer endnu. Tilføj UniFi Protect og Arlo, og ret navnene under <b>house.cameras</b>.</div>`;
+      else if (big) camHtml = `<div style="margin-top:12px">${camImg(big, 560)}</div>`;
+      else {
+        const n = Math.min(cams.length, 6), cols = n === 1 ? 1 : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols);
+        const h = Math.floor((560 - (rows - 1) * 10) / rows);
+        camHtml = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:10px;margin-top:12px">${cams.slice(0, 6).map((c) => camImg(c, h)).join("")}</div>`;
+      }
+      // personer
+      const ppl = (H.people && H.people.length ? H.people : Object.keys(this._hass.states).filter((k) => k.startsWith("person."))).map((id) => this.s(id)).filter(Boolean);
+      const pplHtml = ppl.length
+        ? ppl
+            .map((st) => {
+              const home = st.state === "home";
+              const nm = st.attributes.friendly_name || st.entity_id;
+              const pic = st.attributes.entity_picture;
+              return `<div style="text-align:center;width:70px;opacity:${home ? 1 : 0.5}">
+                <div style="width:52px;height:52px;margin:0 auto;border-radius:50%;border:2px solid ${home ? "#8db596" : "#48484d"};background:#2a2a2e center/cover ${pic ? `url('${esc(pic)}')` : ""};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px">${pic ? "" : esc(nm[0] || "?")}</div>
+                <div class="ellipsis" style="font-size:13px;font-weight:600;margin-top:4px">${esc(nm.split(" ")[0])}</div>
+                <div style="font-size:11.5px;color:${home ? "#8db596" : "#8e8e93"}">${home ? "Hjemme" : st.state === "not_home" ? "Ude" : esc(st.state)}</div></div>`;
+            })
+            .join("")
+        : `<div class="muted" style="font-size:13.5px">Tilføj personer i Home Assistant, og knyt telefonerne fra UniFi til dem</div>`;
+      // apparater
+      const OP = { run: "Kører", running: "Kører", finished: "Færdig", ready: "Klar", inactive: "Slukket", off: "Slukket", delayedstart: "Udskudt start", pause: "Pause", actionrequired: "Kræver handling", error: "Fejl", aborting: "Afbryder" };
+      const apps = (H.appliances || []).filter((a) => this.s(a.state));
+      const appHtml = apps.length
+        ? apps
+            .map((a) => {
+              const raw = String(this.v(a.state) || "").toLowerCase().replace(/^.*\./, "").replace(/[_ ]/g, "");
+              const txt = OP[raw] || this.v(a.state);
+              const run = raw === "run" || raw === "running";
+              const fin = this.v(a.finish);
+              const fd = fin && !isNaN(new Date(fin)) ? new Date(fin) : null;
+              const prog = this.n(a.progress);
+              const col = run ? "#c9b866" : raw === "finished" ? "#8db596" : raw === "error" || raw === "actionrequired" ? "#b9737b" : "#8e8e93";
+              return `<div class="sep" style="padding:9px 0"><div class="between"><b style="font-size:14.5px">${esc(a.name)}</b><span style="font-size:13px;font-weight:600;color:${col}">${esc(txt)}${run && fd ? ` · færdig ${hhmm(fd)}` : ""}</span></div>
+                ${run && prog != null ? `<div class="bar" style="margin-top:7px"><i style="width:${Math.max(3, Math.min(100, prog))}%"></i></div>` : ""}</div>`;
+            })
+            .join("")
+        : `<div class="muted" style="font-size:13.5px;margin-top:6px">Tilføj Home Connect for at se opvasker, vaskemaskine og ovn</div>`;
+      // bevægelse
+      const mot = (H.motion || []).map((m) => ({ ...m, st: this.s(m.entity) })).filter((m) => m.st).sort((a, b) => new Date(b.st.last_changed) - new Date(a.st.last_changed));
+      const motHtml = mot.length
+        ? mot
+            .slice(0, 4)
+            .map((m) => `<div class="between sep" style="padding:8px 0;font-size:14px"><span><span style="color:${m.st.state === "on" ? "#b9737b" : "#5a5a60"}">●</span> ${esc(m.name)}</span><span class="muted">${m.st.state === "on" ? "bevægelse nu" : ago(m.st.last_changed)}</span></div>`)
+            .join("")
+        : `<div class="muted" style="font-size:13.5px;margin-top:6px">Kommer fra UniFi Protect og Arlo</div>`;
+      return `
+      <div class="card" style="left:0;top:0;width:827px;height:648px">
+        <div class="between"><span class="lbl">Kameraer</span>${big ? `<button data-a="cam" data-v="" class="pill">← Alle kameraer</button>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
+        ${camHtml}
+      </div>
+      <div class="card" style="left:835px;top:0;width:413px;height:150px">
+        <div class="lbl">Hvem er hjemme</div>
+        <div class="row" style="gap:10px;margin-top:12px;overflow:hidden">${pplHtml}</div>
+      </div>
+      <div class="card" style="left:835px;top:158px;width:413px;height:236px">
+        <div class="between"><span class="lbl">Seneste bevægelse</span><span class="muted" style="font-size:12.5px">Protect · Arlo</span></div>
+        <div style="margin-top:4px">${motHtml}</div>
+      </div>
+      <div class="card" style="left:835px;top:402px;width:413px;height:246px">
+        <div class="between"><span class="lbl">Hvidevarer</span><span class="muted" style="font-size:12.5px">Home Connect</span></div>
+        <div style="margin-top:4px">${appHtml}</div>
+      </div>`;
+    }
+
+    pMap(now) {
+      const N = this.cfg.neighborhood || {};
+      const people = this.data.sheetPeople?.length ? this.data.sheetPeople : N.people || [];
+      const houses = (N.houses || []).filter((h) => h.lat && h.lon);
+      const byNo = (no) => people.filter((p) => String(p.no) === String(no));
+      if (!this.ui.house) this.ui.house = String(N.home || houses[0]?.no || "");
+      const sel = houses.find((h) => String(h.no) === this.ui.house) || houses[0];
+      // Kort: satellit-fliser (Esri World Imagery), beregnet så alle huse er med
+      const MW = 800, MH = 648;
+      const z = N.zoom || 19;
+      let map = `<div class="muted" style="padding:20px">Ingen huse med koordinater i opsætningen</div>`;
+      if (houses.length) {
+        const pts = houses.map((h) => ({ h, ...merc(h.lat, h.lon, z) }));
+        const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
+        const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
+        const scale = Math.min(1.6, Math.min((MW - 160) / Math.max(1, maxX - minX), (MH - 140) / Math.max(1, maxY - minY)));
+        const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        // synligt område i fliserne (før skalering)
+        const vw = MW / scale, vh = MH / scale;
+        const x0 = cx - vw / 2, y0 = cy - vh / 2;
+        let tiles = "";
+        for (let tx = Math.floor(x0 / 256); tx <= Math.floor((x0 + vw) / 256); tx++)
+          for (let ty = Math.floor(y0 / 256); ty <= Math.floor((y0 + vh) / 256); ty++)
+            tiles += `<img data-tile loading="lazy" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}" style="position:absolute;left:${(tx * 256 - x0) * scale}px;top:${(ty * 256 - y0) * scale}px;width:${256 * scale + 1}px;height:${256 * scale + 1}px" alt="">`;
+        const markers = pts
+          .map((p) => {
+            const x = (p.x - x0) * scale, y = (p.y - y0) * scale;
+            const home = String(p.h.no) === String(N.home);
+            const on = sel && p.h.no === sel.no;
+            const names = [...new Set(byNo(p.h.no).map((q) => q.last.split(" ").pop()))].filter(Boolean).join(" / ");
+            const left = x < MW / 2;
+            return `<button data-a="house" data-v="${esc(p.h.no)}" style="position:absolute;left:${x}px;top:${y}px;transform:translate(-50%,-50%);z-index:${on ? 3 : 2}">
+              <div style="width:${on ? 40 : 32}px;height:${on ? 40 : 32}px;border-radius:50%;background:${home ? "#8fb3ad" : on ? "#f4f4f5" : "rgba(20,20,22,.85)"};color:${on && !home ? "#111" : "#fff"};border:2px solid ${home ? "#dedcc3" : on ? "#8fb3ad" : "rgba(255,255,255,.75)"};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${on ? 15 : 13}px;box-shadow:0 3px 10px rgba(0,0,0,.5)">${esc(p.h.no)}</div>
+              ${names ? `<div style="position:absolute;top:50%;${left ? "right" : "left"}:${on ? 46 : 38}px;transform:translateY(-50%);white-space:nowrap;background:rgba(14,14,15,.78);padding:3px 9px;border-radius:8px;font-size:12.5px;font-weight:600;${home ? "color:#dedcc3" : ""}">${esc(names)}</div>` : ""}
+            </button>`;
+          })
+          .join("");
+        // Simpel vej-tegning under satellitbilledet (ses hvis billederne ikke kan hentes)
+        const sorted = pts.slice().sort((a, b) => a.y - b.y);
+        const P = (p) => [(p.x - x0) * scale, (p.y - y0) * scale];
+        const [nx, ny] = P(sorted[0]), [sx2, sy2] = P(sorted[sorted.length - 1]);
+        const midX = pts.reduce((a, p) => a + (p.x - x0) * scale, 0) / pts.length;
+        const road = `<svg width="${MW}" height="${MH}" style="position:absolute;inset:0"><path d="M${midX} ${Math.max(0, ny - 60)} L${midX} ${sy2 + 10}" stroke="#3a3d3a" stroke-width="34" stroke-linecap="round" fill="none"/><circle cx="${midX}" cy="${sy2 + 10}" r="34" fill="#3a3d3a"/>${pts
+          .map((p) => {
+            const [x, y] = P(p);
+            const w = 70, h = 46, dx = x < midX ? -w + 22 : -22;
+            return `<rect x="${x + dx}" y="${y - h / 2}" width="${w}" height="${h}" rx="6" fill="#2a2f29" stroke="#3b423a"/>`;
+          })
+          .join("")}</svg>`;
+        void nx; void sx2;
+        map = `<div style="position:absolute;inset:0;overflow:hidden;border-radius:16px;background:#1f241e">${road}
+          <div style="position:absolute;inset:0;filter:brightness(.72) saturate(.85) contrast(1.05)">${tiles}</div>
+          <div style="position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.45) 100%)"></div>
+          ${markers}
+          <div class="lbl" style="position:absolute;left:18px;top:16px;color:#eee;text-shadow:0 1px 4px #000">${esc(N.street || "")} · ${houses.length} huse</div>
+          <div style="position:absolute;right:10px;bottom:6px;font-size:9.5px;color:rgba(255,255,255,.55)">Billeder © Esri, Maxar, Earthstar Geographics</div></div>`;
+      }
+      // Valgt hus
+      const res = sel ? byNo(sel.no) : [];
+      const age = (b) => {
+        if (!b) return null;
+        let a = now.getFullYear() - b.y;
+        if (now.getMonth() < b.m || (now.getMonth() === b.m && now.getDate() < b.d)) a--;
+        return a;
+      };
+      const resHtml = res.length
+        ? res
+            .map((q) => {
+              const b = parseBirthday(q.birthday);
+              const a = age(b);
+              return `<div class="row sep" style="gap:12px;padding:9px 0">
+                <div style="width:38px;height:38px;border-radius:50%;background:#2e2e33;display:flex;align-items:center;justify-content:center;font-weight:700;color:#dedcc3;flex:none">${esc((q.first[0] || "") + (q.last[0] || ""))}</div>
+                <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:15px">${esc(q.first)} ${esc(q.last)}</div>
+                <div class="muted ellipsis" style="font-size:12.5px">${b ? `${b.d}. ${MONTHS[b.m]}${a != null && a < 120 ? ` · ${a} år` : ""}` : ""}${N.show_contacts && q.phone ? ` · ${esc(q.phone)}` : ""}</div></div></div>`;
+            })
+            .join("")
+        : `<div class="muted" style="font-size:14px;margin-top:8px">Ingen beboere i listen</div>`;
+      // Kommende fødselsdage i vænget
+      const t0 = startOfDay(now);
+      const bdays = people
+        .map((q) => {
+          const b = parseBirthday(q.birthday);
+          if (!b) return null;
+          let next = new Date(now.getFullYear(), b.m, b.d);
+          if (b.m === 1 && b.d === 29 && next.getMonth() !== 1) next = new Date(now.getFullYear(), 1, 28);
+          if (next < t0) next = new Date(now.getFullYear() + 1, b.m, b.d);
+          return { q, next, turns: next.getFullYear() - b.y, days: Math.round((next - t0) / 86400000) };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.days - b.days)
+        .slice(0, 4);
+      const homes = new Set(people.map((p) => String(p.no))).size;
+      return `
+      <div class="card" style="left:0;top:0;width:${MW}px;height:${MH}px;padding:0">${map}</div>
+      <div class="card" style="left:809px;top:0;width:439px;height:330px">
+        <div class="between"><span class="lbl">Valgt hus</span>${sel && String(sel.no) === String(N.home) ? `<span class="pill accent">Os</span>` : ""}</div>
+        <div style="font-size:22px;font-weight:700;margin-top:6px">${esc(N.street || "")} ${esc(sel?.no || "")}</div>
+        <div style="margin-top:4px;max-height:236px;overflow:hidden">${resHtml}</div>
+      </div>
+      <div class="card" style="left:809px;top:339px;width:439px;height:309px">
+        <div class="between"><span class="lbl">Fødselsdage i vænget</span><span class="muted" style="font-size:12.5px">${homes} husstande · ${people.length} beboere</span></div>
+        <div style="margin-top:6px">${bdays
+          .map(
+            (x) => `<button data-a="house" data-v="${esc(x.q.no)}" class="row sep" style="gap:14px;padding:8px 0;width:100%;text-align:left">
+          <div style="width:40px;text-align:center;line-height:1.05;flex:none"><div style="font-weight:700;font-size:17px">${x.next.getDate()}</div><div class="muted" style="font-size:11px">${MON3[x.next.getMonth()]}</div></div>
+          <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(x.q.first)} ${esc(x.q.last)}</div><div class="muted" style="font-size:12.5px">Nr. ${esc(x.q.no)}${x.turns < 120 ? ` · bliver ${x.turns}` : ""}</div></div>
+          <span class="pill ${x.days === 0 ? "yellow" : x.days <= 7 ? "accent" : ""}">${x.days === 0 ? "I dag 🎉" : x.days === 1 ? "I morgen" : `om ${x.days} d`}</span></button>`
+          )
+          .join("")}</div>
+      </div>`;
+    }
+
+    // ---------------------------------------------------------------- overlays
+    vSaver(now) {
+      const st = this.s(this.cfg.weather.entity);
+      const ev = this._todayAllDay(now) || this._upcoming(now, 1)[0];
+      const bat = this.n(this.ce("battery"));
+      const h = now.getHours();
+      const { night_start: ns, night_end: ne } = this.cfg.screensaver;
+      const night = ns > ne ? h >= ns || h < ne : h >= ns && h < ne;
+      // Flyt hele indholdet lidt hvert minut (mod indbrænding)
+      const m = Math.floor(now.getTime() / 60000);
+      const dx = ((m * 7) % 25) - 12;
+      const dy = ((m * 11) % 21) - 10;
+      const greet = h < 5 ? "God nat" : h < 10 ? "God morgen" : h < 12 ? "God formiddag" : h < 18 ? "God eftermiddag" : "God aften";
+      const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}" style="width:44px;height:44px;border-radius:12px;object-fit:cover">` : I.logo(44);
+      let evTxt = "";
+      if (ev) {
+        const today = ev.start <= now;
+        const day = today ? "I dag" : sameDay(ev.start, addDays(now, 1)) ? "I morgen" : `${cap(DAYS[ev.start.getDay()])} ${ev.start.getDate()}. ${MON3[ev.start.getMonth()]}`;
+        evTxt = `${day} · ${ev.allDay ? "hele dagen" : hhmm(ev.start)}`;
+      }
+      const card = (icon, title, sub) => `<div style="flex:1;height:80px;border-radius:16px;background:#121213;border:1px solid #242426;display:flex;align-items:center;gap:16px;padding:0 20px">
+        ${icon}<div style="min-width:0"><div class="ellipsis" style="font-size:19px;font-weight:600">${title}</div><div class="ellipsis" style="font-size:14px;color:#8e8e93">${sub}</div></div></div>`;
+      const evDate = ev ? (ev.start <= now ? now : ev.start) : null;
+      return `<div class="saver" style="opacity:${night ? 0.35 : 1}"><div style="position:absolute;inset:0;transform:translate(${dx}px,${dy}px);transition:transform 2s ease">
+        <div class="row" style="position:absolute;left:48px;top:40px;gap:14px">${logo}<div><div style="font-size:13px;color:#a7a7ad">${esc(this.cfg.title)}</div><div style="font-size:20px;font-weight:700;line-height:1.1">${greet}</div></div></div>
+        <div style="position:absolute;left:0;right:0;top:222px;text-align:center">
+          <div style="font-size:190px;font-weight:300;letter-spacing:-4px;line-height:1;color:#f4f4f6">${pad(h)}<span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#c9b866;margin:0 4px 6px"></span>${pad(now.getMinutes())}</div>
+          <div style="font-size:24px;color:#a7a7ad;margin-top:30px">${cap(DAYS[now.getDay()])} ${now.getDate()}. ${MONTHS[now.getMonth()]}</div></div>
+        <div style="position:absolute;left:48px;right:48px;top:617px;display:flex;gap:12px">
+          ${st ? card(wIcon(st.state, 44), `${nf(st.attributes.temperature, 0)}° ${esc(COND[st.state] || st.state)}`, `${esc(this.cfg.weather.location)} lige nu`) : ""}
+          ${ev ? card(`<div style="width:40px;height:40px;border-radius:10px;background:#24302d;color:#8fb3ad;font-size:19px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none">${evDate.getDate()}</div>`, esc(ev.title), evTxt) : card(`<div style="width:40px;height:40px;border-radius:10px;background:#24302d;flex:none"></div>`, "Ingen aftaler", "Kalenderen er tom")}
+          ${bat != null ? card(`<div style="width:40px;height:40px;border-radius:10px;background:#3a2f12;color:#c9b866;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none">${nf(bat, 0)}%</div>`, `Bilen ${nf(bat, 0)} %`, esc(this.cfg.car.name)) : ""}
+        </div>
+        <div style="position:absolute;left:0;right:0;top:718px;text-align:center;font-size:13px;letter-spacing:1px;color:#6b6b70">Tryk for at åbne</div>
+      </div></div>`;
+    }
+
+    vEventDialog() {
+      const d = this.ui.calDay;
+      const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const mem = this._members();
+      const def = this.cfg.calendar.default_create;
+      return `<div class="overlay"><form class="dialog" data-f="event" style="width:560px">
+        <div class="between"><h3>Ny aftale</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        <input name="title" placeholder="Hvad skal der ske?" required>
+        <div class="muted" style="font-size:12.5px;margin:2px 0 6px">Hvem</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">${mem
+          .map(
+            (p, i) => `<label style="cursor:pointer"><input type="radio" name="cal" value="${esc(p.calendar)}" ${p.calendar === def || (!def && i === 0) ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:17px;border:1.5px solid ${esc(p.color)};font-size:14px;font-weight:600;--c:${esc(p.color)}"><i style="width:10px;height:10px;border-radius:50%;background:${esc(p.color)}"></i>${esc(p.name)}</span></label>`
+          )
+          .join("")}</div>
+        <div class="row"><input name="date" type="date" value="${iso}" required><input name="time" type="time" placeholder="Fra"><input name="tend" type="time" placeholder="Til"></div>
+        <div class="muted" style="font-size:12px;margin:-4px 0 8px">Uden klokkeslæt bliver det en heldagsaftale. Uden sluttid varer den en time.</div>
+        <input name="where" placeholder="Sted (valgfrit)">
+        <div class="row" style="margin-top:6px"><button type="button" data-a="close" class="btn" style="flex:1">Annuller</button><button type="submit" class="btn primary" style="flex:1">Opret</button></div>
+      </form></div>`;
+    }
+
+    vLights() {
+      const L = this.cfg.lights || {};
+      const ids = (L.entities && L.entities.length ? L.entities : Object.keys(this._hass.states).filter((k) => k.startsWith("light."))).filter((id) => this.s(id));
+      const rows = ids
+        .map((id) => {
+          const st = this.s(id);
+          const on = st.state === "on";
+          const pct = on && st.attributes.brightness != null ? Math.round((st.attributes.brightness / 255) * 100) : null;
+          const nm = st.attributes.friendly_name || id;
+          return `<div class="row sep" style="gap:10px;padding:9px 0">
+            <button type="button" data-a="toggle" data-e="${esc(id)}" style="width:44px;height:44px;border-radius:50%;background:${on ? "#c9b866" : "#2a2a2e"};color:${on ? "#2a2410" : "#8e8e93"};display:flex;align-items:center;justify-content:center">${I.lights(20)}</button>
+            <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:15px">${esc(nm)}</div><div class="muted" style="font-size:12.5px">${on ? (pct != null ? pct + " %" : "Tændt") : st.state === "unavailable" ? "Ikke forbundet" : "Slukket"}</div></div>
+            <button type="button" data-a="dim" data-e="${esc(id)}" data-v="-25" class="btn" style="width:46px">−</button>
+            <button type="button" data-a="dim" data-e="${esc(id)}" data-v="25" class="btn" style="width:46px">+</button></div>`;
+        })
+        .join("");
+      return `<div class="overlay"><div class="dialog" style="max-height:620px;overflow:auto">
+        <div class="between"><h3>${esc(L.label || "Lys")}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        ${rows || `<div class="muted">Ingen lys fundet endnu. WiZ-pærerne dukker op under Indstillinger › Enheder og tjenester, så snart Home Assistant kører.</div>`}
+        ${rows ? `<button type="button" data-a="lights_off" class="btn" style="width:100%;height:46px;margin-top:12px">Sluk alt lys</button>` : ""}
+      </div></div>`;
+    }
+
+    vShopping() {
+      const items = this.data.todo;
+      return `<div class="overlay"><form class="dialog" data-f="todo" style="max-height:600px;overflow:auto">
+        <div class="between"><h3>Indkøbsliste</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        <div class="row" style="gap:8px"><input name="item" placeholder="Tilføj vare …" style="margin:0"><button type="submit" class="btn primary" style="width:60px">${I.plus(16)}</button></div>
+        <div style="margin-top:10px">${
+          items.length
+            ? items
+                .map(
+                  (it) => `<button type="button" data-a="todo_toggle" data-v="${esc(it.uid)}" class="row sep" style="gap:12px;width:100%;padding:10px 0;text-align:left;${it.status === "completed" ? "opacity:.45;text-decoration:line-through" : ""}">
+            <span style="width:22px;height:22px;border-radius:6px;border:2px solid #555;display:flex;align-items:center;justify-content:center;color:var(--accent)">${it.status === "completed" ? I.check(14) : ""}</span>${esc(it.summary)}</button>`
+                )
+                .join("")
+            : `<div class="muted">Listen er tom</div>`
+        }</div></form></div>`;
+    }
+
+    // ----------------------------------------------------------------- actions
+    async _click(e) {
+      const el = e.composedPath().find((x) => x.dataset && x.dataset.a);
+      if (!el) return;
+      const { a, v, e: ent } = el.dataset;
+      const car = (k) => this.ce(k);
+      switch (a) {
+        case "cam":
+          this.ui.cam = v || null;
+          break;
+        case "page":
+          this.page = v;
+          history.replaceState(null, "", "#" + v);
+          break;
+        case "room":
+          this.ui.room = v;
+          if (this.page !== "heat") this.page = "heat";
+          break;
+        case "room_t": {
+          const r = this._rooms().find((x) => x.name === this.ui.room);
+          const t = parseFloat(this.a(r?.climate, "temperature"));
+          if (r && !isNaN(t)) this.call("climate", "set_temperature", { entity_id: r.climate, temperature: Math.round((t + +v) * 2) / 2 });
+          break;
+        }
+        case "mp":
+          this.call("media_player", v, { entity_id: this.cfg.spotify.entity });
+          break;
+        case "mpx": {
+          const id = this.cfg.spotify.entity;
+          if (v === "shuffle") this.call("media_player", "shuffle_set", { entity_id: id, shuffle: !this.a(id, "shuffle") });
+          else {
+            const order = ["off", "all", "one"];
+            const cur = this.a(id, "repeat") || "off";
+            this.call("media_player", "repeat_set", { entity_id: id, repeat: order[(order.indexOf(cur) + 1) % 3] });
+          }
+          break;
+        }
+        case "vol":
+          this.call("media_player", "volume_set", { entity_id: this.cfg.spotify.entity, volume_level: +v });
+          break;
+        case "src":
+          this.call("media_player", "select_source", { entity_id: this.cfg.spotify.entity, source: v });
+          break;
+        case "mtab":
+          this.ui.musicTab = v;
+          this.ui.musicPage = 0;
+          break;
+        case "mpage": {
+          const n = Math.max(1, Math.ceil((this.data.browse[this.ui.musicTab] || []).length / 18));
+          this.ui.musicPage = (this.ui.musicPage + +v + n) % n;
+          break;
+        }
+        case "playitem": {
+          const it = (this.data.browse[this.ui.musicTab] || [])[+v];
+          if (it) this.call("media_player", "play_media", { entity_id: this.cfg.spotify.entity, media_content_id: it.media_content_id, media_content_type: it.media_content_type });
+          break;
+        }
+        case "car_clim": {
+          const id = car("climate");
+          this.call("climate", this.v(id) === "off" ? "turn_on" : "turn_off", { entity_id: id });
+          break;
+        }
+        case "car_temp": {
+          const id = car("climate");
+          const t = parseFloat(this.a(id, "temperature"));
+          if (!isNaN(t)) this.call("climate", "set_temperature", { entity_id: id, temperature: Math.round((t + +v) * 2) / 2 });
+          break;
+        }
+        case "car_seat": {
+          const id = car("seat_fl");
+          const opts = this.a(id, "options") || ["off", "low", "medium", "high"];
+          const cur = this.v(id);
+          this.call("select", "select_option", { entity_id: id, option: cur === opts[0] ? opts[opts.length - 1] : opts[0] });
+          break;
+        }
+        case "car_lock": {
+          const id = car("lock");
+          this.call("lock", this.v(id) === "locked" ? "unlock" : "lock", { entity_id: id });
+          break;
+        }
+        case "sel":
+          this.call("select", "select_option", { entity_id: ent, option: v });
+          break;
+        case "num": {
+          const cur = this.n(ent);
+          const mn = this.a(ent, "min") ?? -Infinity, mx = this.a(ent, "max") ?? Infinity;
+          if (cur != null) this.call("number", "set_value", { entity_id: ent, value: Math.max(mn, Math.min(mx, cur + +v)) });
+          break;
+        }
+        case "toggle":
+          this.call("homeassistant", "toggle", { entity_id: ent });
+          break;
+        case "press":
+          this.call("button", "press", { entity_id: ent });
+          break;
+        case "lights_off":
+          this.call("light", "turn_off", { entity_id: "all" });
+          break;
+        case "calm":
+          this.ui.calMonth = new Date(this.ui.calMonth.getFullYear(), this.ui.calMonth.getMonth() + +v, 1);
+          this._loadEvents().then(() => this._schedule());
+          break;
+        case "house":
+          this.ui.house = v;
+          if (this.page !== "map") this.page = "map";
+          break;
+        case "calday":
+          this.ui.calDay = new Date(+v);
+          break;
+        case "calplan":
+          this.ui.calDay = new Date(+v);
+          this.ui.calView = "day";
+          break;
+        case "calview":
+          this.ui.calView = v;
+          if (v === "month") this.ui.calMonth = new Date(this.ui.calDay.getFullYear(), this.ui.calDay.getMonth(), 1);
+          break;
+        case "calwho": {
+          const h = this.ui.calHide || [];
+          this.ui.calHide = h.includes(v) ? h.filter((x) => x !== v) : [...h, v];
+          break;
+        }
+        case "caltoday":
+          this.ui.calDay = startOfDay(new Date());
+          this.ui.calMonth = new Date(this.ui.calDay.getFullYear(), this.ui.calDay.getMonth(), 1);
+          this._loadEvents().then(() => this._schedule());
+          break;
+        case "calnav": {
+          const view = this.ui.calView || this.cfg.calendar.view || "week";
+          if (view === "plan") {
+            const d0 = this.ui.calDay, h = d0.getDate() <= 15 ? 0 : 1;
+            const idx = d0.getFullYear() * 24 + d0.getMonth() * 2 + h + +v;
+            const y = Math.floor(idx / 24), mo = Math.floor((idx % 24) / 2), hh = idx % 2;
+            this.ui.calDay = new Date(y, mo, hh ? 16 : 1);
+            this.ui.calMonth = new Date(y, mo, 1);
+          } else if (view === "month") {
+            this.ui.calMonth = new Date(this.ui.calMonth.getFullYear(), this.ui.calMonth.getMonth() + +v, 1);
+            this.ui.calDay = new Date(this.ui.calMonth);
+          } else {
+            this.ui.calDay = addDays(this.ui.calDay, (view === "week" ? 7 : 1) * +v);
+            const mm = new Date(this.ui.calDay.getFullYear(), this.ui.calDay.getMonth(), 1);
+            if (mm.getTime() !== this.ui.calMonth.getTime()) this.ui.calMonth = mm;
+          }
+          this._loadEvents().then(() => this._schedule());
+          break;
+        }
+        case "dialog":
+          this.ui.dialog = v;
+          if (v === "shopping") this._loadTodo().then(() => this._schedule());
+          break;
+        case "close":
+          this.ui.dialog = null;
+          break;
+        case "dim": {
+          const st = this.s(ent);
+          const cur = st?.state === "on" ? Math.round(((st.attributes.brightness ?? 255) / 255) * 100) : 0;
+          const nxt = Math.max(0, Math.min(100, cur + Number(v)));
+          if (nxt === 0) this.call("light", "turn_off", { entity_id: ent });
+          else this.call("light", "turn_on", { entity_id: ent, brightness_pct: nxt });
+          break;
+        }
+        case "todo_toggle": {
+          const it = this.data.todo.find((x) => x.uid === v);
+          if (it) {
+            await this.call("todo", "update_item", { entity_id: this.cfg.shopping.entity, item: it.uid, status: it.status === "completed" ? "needs_action" : "completed" });
+            await this._loadTodo();
+          }
+          break;
+        }
+        case "recipes":
+          if (safeUrl(this.cfg.shopping.recipes_url)) window.open(this.cfg.shopping.recipes_url, "_blank");
+          else this._toast("Sæt shopping.recipes_url i opsætningen");
+          break;
+      }
+      this._render();
+    }
+
+    async _submit(form) {
+      const f = form.dataset.f;
+      const fd = new FormData(form);
+      if (f === "event") {
+        const title = fd.get("title");
+        const date = fd.get("date");
+        const time = fd.get("time");
+        const data = { entity_id: fd.get("cal") || this.cfg.calendar.default_create, summary: title };
+        if ((fd.get("where") || "").trim()) data.location = fd.get("where").trim();
+        if (time) {
+          const s = new Date(`${date}T${time}`);
+          const tend = fd.get("tend");
+          let en = tend ? new Date(`${date}T${tend}`) : new Date(s.getTime() + 60 * 60000);
+          if (en <= s) en = new Date(s.getTime() + 60 * 60000);
+          const loc = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+          data.start_date_time = loc(s);
+          data.end_date_time = loc(en);
+        } else {
+          const s = new Date(`${date}T00:00:00`);
+          const en = addDays(s, 1);
+          data.start_date = date;
+          data.end_date = `${en.getFullYear()}-${pad(en.getMonth() + 1)}-${pad(en.getDate())}`;
+        }
+        this.ui.dialog = null;
+        this.shadowRoot.activeElement?.blur?.();
+        await this.call("calendar", "create_event", data);
+        await this._loadEvents();
+      } else if (f === "todo") {
+        const item = (fd.get("item") || "").trim();
+        if (item) {
+          await this.call("todo", "add_item", { entity_id: this.cfg.shopping.entity, item });
+          await this._loadTodo();
+        }
+        this.shadowRoot.activeElement?.blur?.();
+      }
+      this._render();
+    }
+  }
+
+  if (!customElements.get("familie-skaerm")) customElements.define("familie-skaerm", FamilieSkaerm);
+  console.info(`%c FAMILIESKÆRM %c v${VERSION} `, "background:#8fb3ad;color:#fff;font-weight:700", "background:#222;color:#fff");
+})();
