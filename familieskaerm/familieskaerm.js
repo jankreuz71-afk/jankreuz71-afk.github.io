@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.9.0";
+  const VERSION = "0.10.0";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -116,6 +116,10 @@
     spotify: { entity: "media_player.spotify", sources: [] }, // tom = brug source_list
 
     shopping: { entity: "todo.shopping_list", recipes_url: null },
+
+    // Netto via Salling Group API (nøglen ligger i secrets.yaml, kaldene sker i Home Assistant).
+    // madspild = rest-sensor med første Netto i postnummeret, suggest = rest_command til varesøgning.
+    netto: { madspild: "sensor.netto_madspild", suggest: "salling_produktforslag" },
 
     // Lys (WiZ m.fl.). Tryk på Lys-kortet på Overblik åbner styringen.
     // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
@@ -595,7 +599,7 @@
       this.cfg = DEFAULTS;
       this.page = (location.hash || "").replace("#", "") || "home";
       if (!PAGES.find((p) => p[0] === this.page)) this.page = "home";
-      this.data = { daily: [], hourly: [], events: [], todo: [], browse: {}, elHist: null, roomHist: {}, fixtures: {} };
+      this.data = { daily: [], hourly: [], events: [], todo: [], browse: {}, elHist: null, roomHist: {}, fixtures: {}, sugg: null, suggQ: "" };
       this.ui = { room: null, calMonth: startOfDay(new Date()), calDay: startOfDay(new Date()), musicTab: "playlists", musicPage: 0, ballTab: "next", dialog: null, calView: null, calHide: [] };
       this.lastTouch = Date.now();
       this.saver = false;
@@ -890,6 +894,47 @@
     a(id, k) {
       return this.s(id)?.attributes?.[k];
     }
+    // Netto madspild: [{ desc, img, newP, oldP, pct, stock, unit, end }]
+    netto() {
+      const id = this.cfg.netto?.madspild;
+      const cl = this.a(id, "clearances");
+      if (!Array.isArray(cl)) return null;
+      return cl
+        .map((c) => ({
+          desc: c?.product?.description || "Vare",
+          img: c?.product?.image || null,
+          newP: c?.offer?.newPrice,
+          oldP: c?.offer?.originalPrice,
+          pct: c?.offer?.percentDiscount,
+          stock: c?.offer?.stock,
+          unit: c?.offer?.stockUnit,
+          end: c?.offer?.endTime,
+        }))
+        .sort((x, y) => (y.pct || 0) - (x.pct || 0));
+    }
+    nettoStore() {
+      const st = this.a(this.cfg.netto?.madspild, "store");
+      return st?.name || "Netto";
+    }
+    async _suggest(q) {
+      const svc = this.cfg.netto?.suggest;
+      q = (q || "").trim();
+      if (!svc || q.length < 2) return;
+      this.data.suggQ = q;
+      this.data.sugg = "loading";
+      this._render();
+      try {
+        const r = await this._hass.callWS({ type: "call_service", domain: "rest_command", service: svc, service_data: { query: q }, return_response: true });
+        const c = r?.response?.content;
+        const arr = Array.isArray(c) ? c : c?.suggestions || c?.products || [];
+        this.data.sugg = arr.slice(0, 8).map((x) => ({ title: x.title || x.name || x.description || "", price: x.price ?? null, img: x.img || x.image || null })).filter((x) => x.title);
+      } catch (e) {
+        this.data.sugg = [];
+        this._toast("Varesøgning virker ikke endnu – mangler salling_token i secrets.yaml?");
+      }
+      this._render();
+    }
+
     call(domain, service, data) {
       return this._hass.callService(domain, service, data).catch((e) => this._toast(e.message || "Fejl"));
     }
@@ -984,6 +1029,7 @@
       if (this.saver) html = this.vSaver(now);
       else if (this.ui.dialog === "event") html = this.vEventDialog();
       else if (this.ui.dialog === "shopping") html = this.vShopping();
+      else if (this.ui.dialog === "netto") html = this.vNetto();
       else if (this.ui.dialog === "lights") html = this.vLights();
       ov.innerHTML = html;
       toasts.forEach((t) => ov.appendChild(t));
@@ -1202,6 +1248,7 @@
       const playing = mp?.state === "playing";
       const lightsOn = Object.keys(this._hass.states).filter((k) => k.startsWith("light.") && this._hass.states[k].state === "on").length;
       const todo = this.data.todo.filter((i) => i.status === "needs_action").length;
+      const nettoN = this.netto()?.length || 0;
       const C1 = 0, C2 = 419, C3 = 837, W = 411;
       return `
       <div class="card" style="left:${C1}px;top:0;width:${W}px;height:408px;border-color:#3b524d">
@@ -1265,7 +1312,9 @@
         <div style="position:relative;padding:18px">
           <div class="lbl" style="color:#ddd">Madhjørnet</div>
           <div style="font-size:26px;font-weight:700;margin-top:18px">Hvad skal vi have?</div>
-          <div style="font-size:13px;color:#ddd">${todo ? `${todo} ting på indkøbslisten` : "Indkøbslisten er tom"}</div>
+          <div style="font-size:13px;color:#ddd">${todo ? `${todo} ting på indkøbslisten` : "Indkøbslisten er tom"}${
+            nettoN ? ` · <button data-a="dialog" data-v="netto" style="color:#9fd3a8;font-weight:600;font-size:13px">${nettoN} madspild-tilbud i ${esc(this.nettoStore())} ›</button>` : ""
+          }</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
             <button data-a="dialog" data-v="shopping" class="btn" style="height:46px;border-radius:23px;background:rgba(40,40,44,.85);color:#fff">${I.cart(18).replace("currentColor", "#fff")} Indkøbsliste</button>
             <button data-a="recipes" class="btn" style="height:46px;border-radius:23px;background:#f4f4f5;color:#111">${I.chef(18)} Opskrifter</button>
@@ -2289,7 +2338,8 @@
       const items = this.data.todo;
       return `<div class="overlay"><form class="dialog" data-f="todo" style="max-height:600px;overflow:auto">
         <div class="between"><h3>Indkøbsliste</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
-        <div class="row" style="gap:8px"><input name="item" placeholder="Tilføj vare …" style="margin:0"><button type="submit" class="btn primary" style="width:60px">${I.plus(16)}</button></div>
+        <div class="row" style="gap:8px"><input name="item" placeholder="Tilføj vare …" value="${esc(this.data.suggQ || "")}" style="margin:0"><button type="button" data-a="suggest" class="btn" style="width:auto;padding:0 14px;white-space:nowrap">Find vare</button><button type="submit" class="btn primary" style="width:60px">${I.plus(16)}</button></div>
+        ${this.vSugg()}
         <div style="margin-top:10px">${
           items.length
             ? items
@@ -2300,6 +2350,42 @@
                 .join("")
             : `<div class="muted">Listen er tom</div>`
         }</div></form></div>`;
+    }
+
+    vSugg() {
+      const sg = this.data.sugg;
+      if (!sg) return "";
+      if (sg === "loading") return `<div class="muted" style="margin-top:10px">Søger …</div>`;
+      if (!sg.length) return `<div class="muted" style="margin-top:10px">Ingen forslag</div>`;
+      return `<div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px">${sg
+        .map(
+          (x) => `<button type="button" data-a="todo_add" data-v="${esc(x.title)}" class="row" style="gap:8px;padding:8px;border-radius:10px;background:#26262a;text-align:left;font-size:13px">
+          ${safeUrl(x.img) ? `<img src="${esc(x.img)}" style="width:34px;height:34px;object-fit:contain;border-radius:6px;background:#fff">` : ""}
+          <span style="flex:1">${esc(x.title)}${x.price != null ? `<br><span class="muted">${nf(x.price, 2)} kr</span>` : ""}</span>${I.plus(14)}</button>`
+        )
+        .join("")}</div>`;
+    }
+
+    vNetto() {
+      const list = this.netto() || [];
+      return `<div class="overlay"><div class="dialog" style="width:640px;max-height:600px;overflow:auto">
+        <div class="between"><h3>Madspild · ${esc(this.nettoStore())}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        <div class="muted" style="font-size:12.5px;margin-bottom:8px">Nedsatte varer tæt på udløb. Lageret er et skøn. Tryk + for at sætte på indkøbslisten.</div>
+        ${
+          list.length
+            ? list
+                .map(
+                  (x) => `<div class="row sep" style="gap:12px;padding:8px 0">
+            ${safeUrl(x.img) ? `<img src="${esc(x.img)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff">` : `<span style="width:44px"></span>`}
+            <div style="flex:1;font-size:14px">${esc(x.desc)}<div class="muted" style="font-size:12.5px">${x.stock != null ? `${nf(x.stock, 0)} ${esc(x.unit === "kg" ? "kg" : "stk")} tilbage` : ""}</div></div>
+            <div style="text-align:right;font-size:14px"><b style="color:#9fd3a8">${x.newP != null ? nf(x.newP, 2) + " kr" : ""}</b>
+              <div class="muted" style="font-size:12px;text-decoration:line-through">${x.oldP != null ? nf(x.oldP, 2) + " kr" : ""}</div></div>
+            <span style="width:44px;text-align:center;font-weight:700;color:var(--accent)">${x.pct != null ? "−" + nf(x.pct, 0) + "%" : ""}</span>
+            <button type="button" data-a="todo_add" data-v="${esc(x.desc)}" class="btn" style="width:42px">${I.plus(16)}</button></div>`
+                )
+                .join("")
+            : `<div class="muted">Ingen madspild-varer lige nu</div>`
+        }</div></div>`;
     }
 
     // ----------------------------------------------------------------- actions
@@ -2471,6 +2557,19 @@
           }
           break;
         }
+        case "suggest": {
+          const inp = this.shadowRoot.querySelector('form[data-f="todo"] input[name="item"]');
+          inp?.blur?.();
+          await this._suggest(inp?.value);
+          return;
+        }
+        case "todo_add":
+          if (v) {
+            await this.call("todo", "add_item", { entity_id: this.cfg.shopping.entity, item: v });
+            await this._loadTodo();
+            this._toast(`${v} er sat på indkøbslisten`);
+          }
+          break;
         case "recipes":
           if (safeUrl(this.cfg.shopping.recipes_url)) window.open(this.cfg.shopping.recipes_url, "_blank");
           else this._toast("Sæt shopping.recipes_url i opsætningen");
@@ -2512,6 +2611,8 @@
           await this.call("todo", "add_item", { entity_id: this.cfg.shopping.entity, item });
           await this._loadTodo();
         }
+        this.data.sugg = null;
+        this.data.suggQ = "";
         this.shadowRoot.activeElement?.blur?.();
       }
       this._render();
