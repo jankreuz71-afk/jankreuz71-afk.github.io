@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.15.1";
+  const VERSION = "0.16.0";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -165,14 +165,39 @@
       houses: [],
     },
 
-    football: {
-      teams: [
-        // TeamTracker-sensor + (valgfrit) en kampkalender (fx Remote Calendar med ICS fra fixtur.es)
-        // Standard (TJEK): OB (lokalholdet), FC København og Arsenal – ret til jeres hold
-        { name: "OB", sensor: "sensor.ob", fixtures: null },
-        { name: "FC København", sensor: "sensor.fc_kobenhavn", fixtures: null },
-        { name: "Arsenal", sensor: "sensor.arsenal", fixtures: null },
+    sport: {
+      // Fodbold hentes direkte fra ESPN (gratis, ingen opsætning). espn = holdets ESPN-id.
+      football: [
+        { name: "Arsenal", espn: 359 },
+        { name: "FC København", espn: 909 },
+        { name: "Danmark", espn: 479 },
       ],
+      // Håndbold hentes via rest_command.fs_sportsdb (TheSportsDB, gratis nøgle: næste + seneste kamp pr. hold).
+      handball: [
+        { name: "Aalborg", sdb: 141549 },
+        { name: "GOG", sdb: 142777 },
+        { name: "Danmark", key: "Danmark håndbold" },
+      ],
+      // Faste kampe uden gratis datakilde (fx håndboldlandsholdet ved VM 2027, gruppe G i Kiel)
+      fixtures: [
+        { team: "Danmark håndbold", date: "2027-01-15T20:30:00+01:00", home: "Danmark", away: "USA", comp: "VM 2027" },
+        { team: "Danmark håndbold", date: "2027-01-17T20:30:00+01:00", home: "Angola", away: "Danmark", comp: "VM 2027" },
+        { team: "Danmark håndbold", date: "2027-01-19T20:30:00+01:00", home: "Danmark", away: "Slovenien", comp: "VM 2027" },
+      ],
+      // TV-kanal pr. turnering (danske rettigheder). Kan overskrives pr. kamp med tv: i fixtures.
+      tv: {
+        "Premier League": "Viaplay",
+        "Danish Superliga": "TV 2 Sport / Viaplay",
+        "UEFA Champions League": "Viaplay",
+        "UEFA Europa League": "Disney+",
+        "UEFA Conference League": "Disney+",
+        "UEFA Nations League": "Kanal 5 / Max",
+        "European Championship Qualifying": "Kanal 5 / Max",
+        "World Cup Qualifying": "Kanal 5 / Max",
+        "Danish Mens Handball League": "TV 2 Sport",
+        "EHF Champions League": "Viaplay",
+        "VM 2027": "TV 2 / DR",
+      },
     },
   };
 
@@ -209,7 +234,7 @@
     ["cal", "Kalender"],
     ["weather", "Vejr"],
     ["music", "Spotify"],
-    ["ball", "Fodbold"],
+    ["ball", "Sport"],
     ["map", "Vænget"],
     ["house", "Kameraer"],
   ];
@@ -608,6 +633,10 @@
   ];
   const WDAYS = [["mon", "Ma"], ["tue", "Ti"], ["wed", "On"], ["thu", "To"], ["fri", "Fr"], ["sat", "Lø"], ["sun", "Sø"]];
   const moodGlow = (m) => (m.off ? "#5a5a60" : m.k <= 2400 ? "#e9b464" : m.k <= 3000 ? "#efcd86" : "#f3ead2");
+  const DK_COMP = { "Danish Superliga": "Superligaen", "English Premier League": "Premier League", "UEFA Champions League": "Champions League", "UEFA Europa League": "Europa League", "UEFA Conference League": "Conference League", "English FA Cup": "FA Cup", "English Carabao Cup": "Liga Cup", "Danish Cup": "Pokalturneringen", "UEFA Nations League": "Nations League", "UEFA European Championship Qualifying": "EM-kvalifikation", "FIFA World Cup Qualifying - UEFA": "VM-kvalifikation", "International Friendly": "Landskamp", "Club Friendly": "Træningskamp", "Danish Mens Handball League": "HTH Go Ligaen", "EHF Champions League": "Champions League" };
+  const DK_TEAM = { Denmark: "Danmark", "F.C. København": "FC København", "Bosnia-Herzegovina": "Bosnien", Portugal: "Portugal", Norway: "Norge", Sweden: "Sverige", Germany: "Tyskland", England: "England", Spain: "Spanien", France: "Frankrig", Italy: "Italien", Netherlands: "Holland", Scotland: "Skotland", Slovenia: "Slovenien" };
+  const FLAG = { Danmark: "🇩🇰", USA: "🇺🇸", Angola: "🇦🇴", Slovenien: "🇸🇮", Norge: "🇳🇴", Sverige: "🇸🇪", Tyskland: "🇩🇪", Frankrig: "🇫🇷", Spanien: "🇪🇸", Bosnien: "🇧🇦", Portugal: "🇵🇹" };
+  const shortTeam = (n) => String(n || "").replace(/ Håndbold$| Handball$| HK$/, "").replace(/^Aalborg$/, "Aalborg");
   const CAR_LOCAL = "/local/familieskaerm/tesla.svg";
   // ---------------------------------------------------------------------------
   // Styling
@@ -819,7 +848,7 @@
     }
 
     async _loadSlow() {
-      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadElHist(), this._loadFixtures(), this._loadBrowse(), this._loadSheet()]);
+      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadElHist(), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
       this._schedule();
     }
 
@@ -918,22 +947,84 @@
       } catch (err) {}
     }
 
-    async _loadFixtures() {
-      const h = this._hass;
-      const start = addDays(new Date(), -60);
-      const end = addDays(new Date(), 120);
-      for (const t of this.cfg.football.teams || []) {
-        if (!t.fixtures) continue;
-        try {
-          const evs = await h.callApi("GET", `calendars/${t.fixtures}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
-          this.data.fixtures[t.name] = (evs || []).map((e) => ({
-            title: e.summary || "",
-            start: e.start?.date ? new Date(e.start.date + "T00:00:00") : new Date(e.start.dateTime),
-            desc: e.description || "",
-            loc: e.location || "",
-          }));
-        } catch (err) {}
+    async _sdb(path) {
+      // TheSportsDB via Home Assistant (rest_command.fs_sportsdb) – caches 50 min (gratis nøgle: 30 kald/min)
+      const key = "fs_sdb_" + path;
+      let c = null;
+      try {
+        c = JSON.parse(localStorage.getItem(key) || "null");
+      } catch (e) {}
+      if (c && Date.now() - c.t < 50 * 60000) return c.d;
+      try {
+        const r = await this._hass.callWS({ type: "call_service", domain: "rest_command", service: "fs_sportsdb", service_data: { path }, return_response: true });
+        const res = r?.response;
+        if (res?.status === 200 && res.content && typeof res.content === "object") {
+          localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: res.content }));
+          return res.content;
+        }
+      } catch (e) {}
+      return c?.d || null;
+    }
+
+    async _loadSport() {
+      const S = this.cfg.sport || {};
+      const tvMap = S.tv || {};
+      const tvFor = (comp) => {
+        const k = Object.keys(tvMap).find((x) => comp && String(comp).toLowerCase().includes(x.toLowerCase()));
+        return k ? tvMap[k] : "";
+      };
+      const out = [];
+      const E = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/";
+      this.data.sportTeams = this.data.sportTeams || {};
+      await Promise.all(
+        (S.football || []).map(async (t) => {
+          if (!t.espn) return;
+          for (const fx of [true, false]) {
+            try {
+              const d = await (await fetch(E + t.espn + "/schedule" + (fx ? "?fixture=true" : ""))).json();
+              if (d.team) this.data.sportTeams[t.key || t.name] = { logo: d.team.logo || d.team.logos?.[0]?.href || "", standing: d.team.standingSummary || "" };
+              for (const ev of d.events || []) {
+                const c = ev.competitions?.[0];
+                if (!c) continue;
+                const side = (h) => {
+                  const x = c.competitors.find((y) => y.homeAway === h) || {};
+                  const n = x.team?.displayName || "";
+                  return { n: DK_TEAM[n] || x.team?.shortDisplayName || n, logo: x.team?.logos?.[0]?.href || x.team?.logo || "", sc: x.score?.displayValue ?? (typeof x.score === "string" ? x.score : null) };
+                };
+                const comp = ev.league?.name || "";
+                out.push({ id: "e" + ev.id, sport: "fod", team: t.key || t.name, date: new Date(ev.date), comp: DK_COMP[comp] || comp, home: side("home"), away: side("away"), state: c.status?.type?.state || (fx ? "pre" : "post"), clock: c.status?.type?.shortDetail || "", tv: tvFor(comp) });
+              }
+            } catch (e) {}
+          }
+        })
+      );
+      const hasSdb = !!this._hass.services?.rest_command?.fs_sportsdb;
+      for (const t of S.handball || []) {
+        if (!t.sdb || !hasSdb) continue;
+        for (const p of ["eventsnext", "eventslast"]) {
+          const d = await this._sdb(`${p}.php?id=${t.sdb}`);
+          for (const e of d?.events || d?.results || []) {
+            const ts = e.strTimestamp ? new Date(/Z$|[+-]\d\d:?\d\d$/.test(e.strTimestamp) ? e.strTimestamp : e.strTimestamp + "Z") : new Date(`${e.dateEvent}T${(e.strTime || "00:00:00").slice(0, 8)}Z`);
+            const done = e.intHomeScore !== null && e.intHomeScore !== undefined && e.intHomeScore !== "";
+            out.push({ id: "s" + e.idEvent, sport: "hånd", team: t.key || t.name, date: ts, comp: DK_COMP[e.strLeague] || e.strLeague || "", home: { n: shortTeam(e.strHomeTeam), logo: e.strHomeTeamBadge || "", sc: done ? e.intHomeScore : null }, away: { n: shortTeam(e.strAwayTeam), logo: e.strAwayTeamBadge || "", sc: done ? e.intAwayScore : null }, state: done ? "post" : "pre", tv: e.strTVStation || tvFor(e.strLeague) });
+            const mine = [e.strHomeTeam, e.strAwayTeam].find((n) => shortTeam(n).toLowerCase().includes(String(t.name).toLowerCase()));
+            if (mine) {
+              const b = mine === e.strHomeTeam ? e.strHomeTeamBadge : e.strAwayTeamBadge;
+              if (b) this.data.sportTeams[t.key || t.name] = { ...(this.data.sportTeams[t.key || t.name] || {}), logo: b };
+            }
+          }
+        }
       }
+      const now = Date.now();
+      for (const f of S.fixtures || []) {
+        const d = new Date(f.date);
+        if (isNaN(d)) continue;
+        out.push({ id: "m" + f.team + f.date, sport: f.sport || "hånd", team: f.team, date: d, comp: f.comp || "", home: { n: f.home, logo: "", sc: f.home_score ?? null }, away: { n: f.away, logo: "", sc: f.away_score ?? null }, state: d.getTime() + 2 * 3600000 < now ? "post" : d.getTime() < now ? "in" : "pre", tv: f.tv || tvFor(f.comp) });
+      }
+      const seen = new Set();
+      this.data.sport = out.filter((e) => !isNaN(e.date) && !seen.has(e.id) && seen.add(e.id)).sort((x, y) => x.date - y.date);
+      this.data.sportNoSdb = !hasSdb && (S.handball || []).some((t) => t.sdb);
+      this._schedule();
     }
 
     async _loadBrowse() {
@@ -2170,59 +2261,83 @@
     }
 
     pBall(now) {
-      const teams = this.cfg.football.teams || [];
-      const tab = this.ui.ballTab;
-      const tabBtn = (k, l, x) => `<button data-a="btab" data-v="${k}" class="btn" style="position:absolute;left:${x}px;top:0;width:411px;height:43px;${tab === k ? "background:var(--accent);border-color:var(--accent)" : ""}">${l}</button>`;
-      const logo = (u, s = 46) =>
-        safeUrl(u) ? `<img src="${esc(u)}" style="width:${s}px;height:${s}px;object-fit:contain">` : `<div style="width:${s}px;height:${s}px;border-radius:50%;background:#2a2a2e"></div>`;
+      const S = this.cfg.sport || {};
+      const all = this.data.sport || [];
+      const teams = [...(S.football || []).map((t) => ({ ...t, sport: "fod" })), ...(S.handball || []).map((t) => ({ ...t, sport: "hånd" }))];
+      const emo = (sp) => (sp === "hånd" ? "🤾" : "⚽");
+      const logo = (o, sz) => {
+        if (safeUrl(o.logo)) return `<img src="${esc(o.logo)}" style="width:${sz}px;height:${sz}px;object-fit:contain;flex:none">`;
+        if (FLAG[o.n]) return `<span style="font-size:${Math.round(sz * 0.8)}px;line-height:${sz}px;width:${sz}px;text-align:center;flex:none">${FLAG[o.n]}</span>`;
+        return `<span style="width:${sz}px;height:${sz}px;border-radius:50%;background:#2a2a2e;display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(sz * 0.36)}px;font-weight:700;color:#c7c7cc;flex:none">${esc(String(o.n || "?").slice(0, 3).toUpperCase())}</span>`;
+      };
       const when = (d) => {
-        if (!d || isNaN(d)) return "";
         const diff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
         const day = diff === 0 ? "I dag" : diff === 1 ? "I morgen" : `${DAYS_SHORT[d.getDay()]} ${d.getDate()}. ${MON3[d.getMonth()]}`;
         return `${day} · ${hhmm(d)}`;
       };
-      const cols = teams.slice(0, 3).map((t, i) => {
-        const x = i * 418;
-        const s = this.s(t.sensor);
-        const a = s?.attributes || {};
-        const date = a.date ? new Date(a.date) : null;
-        const home = a.team_homeaway !== "away";
-        const L = home ? { n: a.team_name || t.name, l: a.team_logo, sc: a.team_score } : { n: a.opponent_name, l: a.opponent_logo, sc: a.opponent_score };
-        const R = home ? { n: a.opponent_name, l: a.opponent_logo, sc: a.opponent_score } : { n: a.team_name || t.name, l: a.team_logo, sc: a.team_score };
-        const live = s?.state === "IN";
-        const post = s?.state === "POST";
-        const fx = this.data.fixtures[t.name] || [];
-        const future = fx.filter((f) => f.start > now).slice(tab === "next" ? 1 : 0, 6);
-        const past = fx.filter((f) => f.start <= now).slice(-5).reverse();
-        const top = `<div class="card" style="left:${x}px;top:53px;width:411px;height:228px">
-          <div class="lbl">${live ? "Live nu" : post ? "Seneste kamp" : "Næste kamp"}</div>
-          <div class="between" style="margin-top:12px"><span class="pill" style="font-weight:600;color:#fff">${esc(a.league || t.name)}</span><span class="muted" style="font-size:13px">${live ? esc(a.clock || "Live") : when(date)}</span></div>
-          <div class="row" style="justify-content:space-around;margin-top:12px;text-align:center">
-            <div style="width:130px;display:flex;flex-direction:column;align-items:center">${logo(L.l)}<div style="font-weight:700;margin-top:8px;font-size:15px" class="ellipsis">${esc(L.n || "–")}</div></div>
-            <div style="font-size:${live || post ? 28 : 18}px;font-weight:700;color:${live || post ? "#fff" : "#8e8e93"}">${live || post ? `${esc(L.sc ?? 0)} – ${esc(R.sc ?? 0)}` : "vs"}</div>
-            <div style="width:130px;display:flex;flex-direction:column;align-items:center">${logo(R.l)}<div style="font-weight:700;margin-top:8px;font-size:15px" class="ellipsis">${esc(R.n || "–")}</div></div></div>
-          <div class="tile row" style="gap:10px;margin-top:16px;height:40px;padding:0 14px;font-weight:600;font-size:14.5px">${I.tv(16)} ${esc(a.tv_network || "Ukendt kanal")}</div></div>`;
-        let list = "";
-        if (tab === "table") {
-          list = `<div class="tile" style="margin-top:12px"><div class="k">Placering</div><div class="v">${esc(a.team_rank ?? "–")}</div><div class="k" style="margin-top:8px">Form / rekord</div><div class="v" style="font-size:16px">${esc(a.team_record || "–")}</div></div>
-            <div class="muted" style="font-size:12.5px;margin-top:10px">Fuld tabel kræver en kilde med stilling – sig til, så kobler vi den på.</div>`;
-        } else {
-          const arr = tab === "next" ? future : past;
-          list = arr.length
-            ? arr
-                .map(
-                  (f) => `<div class="sep" style="padding:8px 0"><div class="between"><b class="ellipsis" style="font-size:14px;max-width:230px">${esc(f.title)}</b><b style="font-size:13px">${esc(f.loc || "")}</b></div>
-                    <div class="between muted" style="font-size:12.5px"><span>${DAYS_SHORT[f.start.getDay()]} ${f.start.getDate()}. ${MON3[f.start.getMonth()]} · ${hhmm(f.start)}</span><span class="ellipsis" style="max-width:170px">${esc(f.desc.split("\n")[0] || "")}</span></div></div>`
-                )
-                .join("")
-            : `<div class="muted" style="font-size:13px;margin-top:10px">${t.fixtures ? "Ingen kampe fundet" : "Tilføj en kampkalender (fixtures) for at se listen"}</div>`;
-        }
-        return (
-          top +
-          `<div class="card" style="left:${x}px;top:290px;width:411px;height:${tab === "table" ? 200 : 326}px"><div class="lbl">${tab === "next" ? "Kommende kampe" : tab === "last" ? "Seneste resultater" : "Stilling"}</div><div style="margin-top:6px">${list}</div></div>`
-        );
-      });
-      return `${tabBtn("next", "Kommende kampe", 0)}${tabBtn("last", "Seneste resultater", 418)}${tabBtn("table", "Stilling", 836)}${cols.join("")}`;
+      const tvPill = (tv, big) =>
+        `<span class="row" style="gap:6px;display:inline-flex;align-items:center;max-width:100%;background:rgba(201,184,102,.14);color:#d8c97a;border-radius:8px;padding:${big ? "6px 10px" : "3px 8px"};font-size:${big ? 13 : 12}px;font-weight:600;white-space:nowrap;overflow:hidden">${I.tv(big ? 14 : 12)}<span class="ellipsis">${esc(tv || "TV ukendt")}</span></span>`;
+      const isMine = (side, t) => String(side.n || "").toLowerCase().includes(String(t.name).toLowerCase()) || (t.name === "FC København" && /k(ø|o)benhavn/i.test(side.n));
+      const res = (e, t) => {
+        const h = +e.home.sc, a = +e.away.sc;
+        const mineHome = t ? isMine(e.home, t) : true;
+        const my = mineHome ? h : a, ot = mineHome ? a : h;
+        return my > ot ? "#8db596" : my < ot ? "#b9737b" : "#c9b866";
+      };
+      const standing = (s) => {
+        const m = String(s || "").match(/^(\d+)\w* in (.+)$/);
+        return m ? `${m[1]}. plads · ${DK_COMP[m[2]] || m[2]}` : s || "";
+      };
+      const n = Math.max(1, teams.length);
+      const gap = 8, cw = Math.floor((1247 - gap * (n - 1)) / n);
+      const cards = teams
+        .map((t, i) => {
+          const key = t.key || t.name;
+          const evs = all.filter((e) => e.team === key);
+          const live = evs.find((e) => e.state === "in");
+          const next = live || evs.find((e) => e.state === "pre" && e.date > now - 3 * 3600000);
+          const last = [...evs].reverse().find((e) => e.state === "post" && e.home.sc !== null && e.home.sc !== undefined);
+          const info = (this.data.sportTeams || {})[key] || {};
+          const head = { n: t.name, logo: info.logo || "" };
+          let body;
+          if (next) {
+            const scored = next.state === "in" && next.home.sc != null;
+            body = `<div class="lbl" style="margin-top:14px">${live ? '<span style="color:#b9737b">● Live</span>' : "Næste kamp"}</div>
+              <div style="font-size:13.5px;color:#d8c97a;margin-top:3px;font-weight:600">${live ? esc(next.clock || "I gang") : when(next.date)}</div>
+              <div class="muted ellipsis" style="font-size:12px;margin-top:2px">${esc(next.comp)}</div>
+              <div class="row" style="justify-content:space-between;align-items:center;margin-top:12px">${logo(next.home, 40)}<span style="font-size:${scored ? 22 : 15}px;font-weight:700;color:${scored ? "#fff" : "#8e8e93"}">${scored ? `${esc(next.home.sc)}–${esc(next.away.sc)}` : "vs"}</span>${logo(next.away, 40)}</div>
+              <div class="between" style="margin-top:6px;font-size:12.5px;font-weight:600;gap:6px"><span class="ellipsis" style="max-width:48%">${esc(next.home.n)}</span><span class="ellipsis" style="max-width:48%;text-align:right">${esc(next.away.n)}</span></div>
+              <div style="margin-top:12px">${tvPill(next.tv, true)}</div>`;
+          } else {
+            body = `<div class="muted" style="font-size:13px;margin-top:18px">${t.sdb && this.data.sportNoSdb ? "Mangler rest_command.fs_sportsdb i Home Assistant" : this.data.sport ? "Ingen kommende kampe" : "Henter kampe …"}</div>`;
+          }
+          const lastHtml = last
+            ? `<div style="position:absolute;left:14px;right:14px;bottom:12px;font-size:12px" class="muted ellipsis">Sidst: <b style="color:${res(last, t)}">${esc(last.home.sc)}–${esc(last.away.sc)}</b> ${esc(isMine(last.home, t) ? "mod " + last.away.n : "mod " + last.home.n)}</div>`
+            : "";
+          return `<div class="card" style="left:${i * (cw + gap)}px;top:0;width:${cw}px;height:300px;padding:14px">
+            <div class="between"><span class="row" style="gap:8px;min-width:0">${logo(head, 26)}<b class="ellipsis" style="font-size:15px">${esc(t.name)}</b></span><span style="font-size:15px">${emo(t.sport)}</span></div>
+            <div class="muted ellipsis" style="font-size:11.5px;margin-top:4px;min-height:14px">${esc(standing(info.standing))}</div>
+            ${body}${lastHtml}</div>`;
+        })
+        .join("");
+      const upcoming = all.filter((e) => e.state !== "post" && e.date > now - 3 * 3600000).slice(0, 7);
+      const row = (e) => `<div class="sep row" style="gap:12px;padding:8px 0;align-items:center">
+          <div style="width:118px;flex:none"><div style="font-size:13.5px;font-weight:600;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "● Live nu" : when(e.date).split(" · ")[0]}</div><div class="muted" style="font-size:12px">${e.state === "in" ? esc(e.clock) : "kl. " + hhmm(e.date)}</div></div>
+          <span style="font-size:16px;flex:none">${emo(e.sport)}</span>
+          <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${logo(e.home, 24)}<b class="ellipsis" style="font-size:14px">${esc(e.home.n)} – ${esc(e.away.n)}</b>${logo(e.away, 24)}</div>
+          <div class="muted ellipsis" style="width:150px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
+          <div style="width:170px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
+      const results = all.filter((e) => e.state === "post" && e.home.sc !== null && e.home.sc !== undefined).slice(-7).reverse();
+      const rrow = (e) => {
+        const t = teams.find((x) => (x.key || x.name) === e.team);
+        return `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><span class="row ellipsis" style="gap:6px;font-size:13.5px;font-weight:600;min-width:0"><span style="flex:none">${emo(e.sport)}</span><span class="ellipsis">${esc(e.home.n)} – ${esc(e.away.n)}</span></span><b style="flex:none;color:${res(e, t)};font-size:14px">${esc(e.home.sc)}–${esc(e.away.sc)}</b></div>
+          <div class="muted ellipsis" style="font-size:11.5px">${DAYS_SHORT[e.date.getDay()]} ${e.date.getDate()}. ${MON3[e.date.getMonth()]} · ${esc(e.comp)}</div></div>`;
+      };
+      return `${cards}
+        <div class="card" style="left:0;top:308px;width:828px;height:308px"><div class="between"><div class="lbl">Kommende kampe · hvor ser du dem</div><span class="muted" style="font-size:11.5px">TV ud fra danske rettigheder</span></div>
+          <div style="margin-top:4px">${upcoming.length ? upcoming.map(row).join("") : `<div class="muted" style="font-size:13px;margin-top:10px">${this.data.sport ? "Ingen kommende kampe" : "Henter kampe …"}</div>`}</div></div>
+        <div class="card" style="left:836px;top:308px;width:411px;height:308px"><div class="lbl">Seneste resultater</div>
+          <div style="margin-top:4px">${results.map(rrow).join("") || `<div class="muted" style="font-size:13px;margin-top:10px">Ingen resultater endnu</div>`}</div></div>`;
     }
 
     pHouse(now) {
