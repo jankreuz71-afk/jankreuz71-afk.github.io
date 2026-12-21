@@ -326,7 +326,7 @@
     ["🏫", "skole|forældremøde|skolefest|gymnasie|studie"], ["🧸", "børnehave|vuggestue|dagpleje|sfo"],
     ["💼", "møde|job|arbejde|vagt|kursus|konference|messe"], ["🏦", "bank|skat|revisor|advokat"],
     ["🔧", "værksted|syn|dækskift|dæk|håndværker|vvs|elektriker"], ["🧹", "rengøring|vinduespudser|oprydning"], ["🛒", "indkøb|handle"],
-    ["🌱", "have|haven|græs|plæne"], ["🌿", "afspadsering|fri|fridag"], ["🏠", "besøg|gæster|overnatning"], ["📦", "flytning|flytte"],
+    ["🌱", "have|haven|græs|plæne"], ["🌿", "afspadsering*|fri|fridag"], ["🏠", "besøg|gæster|overnatning"], ["📦", "flytning|flytte"],
     ["💈", "barber"], ["💅", "negle|manicure"], ["🛍️", "shopping"],
   ].map(([ic, w]) => [ic, new RegExp("(^|[^a-zæøåé])(" + w.split("|").map((x) => (x.endsWith("*") ? x.slice(0, -1) : x + "(en|et|er|erne|ne|e|n|s)?(?![a-zæøåé])")).join("|") + ")", "i")]);
   const evIcons = (e) => {
