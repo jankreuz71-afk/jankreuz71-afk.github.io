@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.47";
+  const VERSION = "0.48";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -416,9 +416,9 @@
       { h: 3.5, a: 19.25, b: 21.3, k: "door" }, { v: 21.63, a: 1.11, b: 2.12, k: "door" },   // bad 1 (bænk/skydedør), bad 1 → soveværelse
       { h: 3.5, a: 21.57, b: 22.58, k: "door" },                                         // soveværelse
       { v: 10.7, a: 3.55, b: 4.95, k: "open" }, { h: 4.8, a: 11.0, b: 11.96, k: "door" }, // bryggers → gang, bad 2
-      { v: 12.98, a: 3.55, b: 4.95, k: "open" }, { v: 19.11, a: 3.55, b: 6.23, k: "open" },
+      { v: 12.98, a: 3.55, b: 4.95, k: "open" }, { v: 19.11, a: 3.55, b: 7.85, k: "open" },
     ];
-    const extraWalls = [{ h: 2.25, a: 19.06, b: 20.27, t: 0.1, k: "wall" }];
+    const extraWalls = [{ h: 2.25, a: 19.06, b: 20.27, t: 0.1, k: "wall" }, { v: 19.79, a: 7.15, b: 7.85, t: 0.32, k: "wall" }]; // tyk vægstump ved alrummet forlænget (brugeren), tynd væg mellem alrum og stue findes ikke
     const furniture = [
       { x: 1.0, y: 0.75, w: 4.6, d: 1.3, h: 0.35, c: "#3d4446" },            // bådtrailer
       // Alumacraft 145 (aluminiumsjolle ca. 4,4 × 1,73 m), stævn mod porten/gavlen, Mercury 40 hk på agterspejlet
@@ -461,21 +461,12 @@
       { x: 15.28, y: 4.89, w: 1.0, d: 3.24, h: 0.04, z: 0.86, c: "#222527" },  // sort bordplade
       { x: 15.5, y: 6.9, w: 0.55, d: 0.45, h: 0.01, z: 0.9, c: "#0d0f10" },    // vask
       { x: 12.1, y: 5.1, w: 0.9, d: 0.65, h: 0.02, c: "#4a5458" }, { x: 12.1, y: 5.73, w: 0.9, d: 0.04, h: 1.1, c: "rgba(171,214,223,.35)" }, // bruser
-      { x: 17.25, y: 6.4, w: 0.95, d: 2.2, h: 0.74, c: "#c9a77a" },          // spisebord, lyst træ, på langs væk fra vinduerne
-      ...[6.55, 7.25, 7.95].flatMap((y) => [{ x: 16.8, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }, { x: 18.23, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }]), // Wishbone-stole
-      // stue (fotos): beige hjørnesofa m. chaiselong og puf, lænestol m. skammel, kradsetræ, TV på væggen m. soundbar
+      { x: 16.95, y: 6.4, w: 0.95, d: 2.2, h: 0.74, c: "#c9a77a" },          // spisebord, lyst træ, på langs væk fra vinduerne
+      ...[6.55, 7.25, 7.95].flatMap((y) => [{ x: 16.5, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }, { x: 17.93, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }]), // Wishbone-stole
+      // stue (brugeren: for meget rod): kun den beige hjørnesofa m. chaiselong
       { x: 22.8, y: 3.75, w: 2.5, d: 0.95, h: 0.42, c: "#b9ad99" }, { x: 22.8, y: 4.7, w: 0.95, d: 1.6, h: 0.42, c: "#b9ad99" },   // hjørnesofa (fri af døren til soveværelset)
       { x: 22.8, y: 3.75, w: 2.5, d: 0.22, h: 0.8, c: "#a99d89" }, { x: 22.8, y: 3.75, w: 0.22, d: 2.55, h: 0.8, c: "#a99d89" },
       { x: 25.3, y: 3.75, w: 0.95, d: 1.75, h: 0.42, c: "#b9ad99" }, { x: 25.3, y: 3.75, w: 0.95, d: 0.22, h: 0.8, c: "#a99d89" }, // chaiselong
-      { x: 25.4, y: 5.6, w: 0.7, d: 0.55, h: 0.4, c: "#b9ad99" },                                                                 // puf
-      { x: 23.1, y: 4.05, w: 0.45, d: 0.4, h: 0.15, z: 0.42, c: "#5b6b5c" }, { x: 24.4, y: 4.05, w: 0.5, d: 0.4, h: 0.15, z: 0.42, c: "#7f9a8a" }, // puder
-      { x: 24.0, y: 4.95, w: 1.1, d: 0.65, h: 0.42, c: "#c9a77a" },                                                                // sofabord
-      { x: 23.95, y: 6.0, w: 0.8, d: 0.85, h: 0.5, c: "#c8c2b6" }, { x: 23.95, y: 6.6, w: 0.8, d: 0.25, h: 1.05, c: "#bdb7aa" },   // lænestol
-      { x: 24.95, y: 6.25, w: 0.45, d: 0.45, h: 0.38, c: "#c8c2b6" }, { x: 23.35, y: 6.55, w: 0.4, d: 0.32, h: 0.48, c: "#c9a46a" }, // skammel, træsidebord
-      { x: 22.15, y: 6.35, w: 0.45, d: 0.45, h: 0.06, c: "#cdbb93" }, { x: 22.3, y: 6.5, w: 0.15, d: 0.15, h: 1.1, c: "#d8c69c" },  // kradsetræ
-      { x: 22.45, y: 7.68, w: 1.6, d: 0.06, h: 0.9, z: 0.35, c: "#0d0f10" }, { x: 22.75, y: 7.6, w: 1.0, d: 0.08, h: 0.08, z: 0.3, c: "#e6e8e8" }, // TV + soundbar
-      { x: 23.0, y: 7.05, w: 0.5, d: 0.5, h: 0.22, c: "#2c3133" },                                                                // kattehule
-      { x: 24.95, y: 6.85, w: 0.45, d: 0.45, h: 0.45, c: "#1c1f20" }, { x: 25.5, y: 6.95, w: 0.4, d: 0.4, h: 0.55, c: "#c9a77a" }, // sort Wishbone-stol, rundt bord
       // udestue (fotos): langt egetræsbord m. Wishbone-stole, lys daybed langs husmuren, Daikin på gulvet, oliventræ i bed
       { x: 21.4, y: 9.55, w: 3.7, d: 0.95, h: 0.74, c: "#c9a77a" },
       ...[21.6, 22.3, 23.0, 23.7, 24.4].flatMap((x) => [{ x, y: 9.05, w: 0.45, d: 0.42, h: 0.45, c: "#b8925e" }, { x, y: 10.58, w: 0.45, d: 0.42, h: 0.45, c: "#b8925e" }]),
@@ -2370,7 +2361,7 @@
       const C = this.cfg.calendar;
       const view = this.ui.calView || C.view || "plan";
       const mem = this._members();
-      const hide = this.ui.calHide || [];
+      const hide = []; // filtre fjernet (brugeren: blev ikke brugt)
       const evs = this.data.events.filter((e) => this._evVisible(e));
       const evOn = (d) => evs.filter((e) => e.start < addDays(d, 1) && e.end > d && !(e.allDay && e.end <= d));
       const sd = this.ui.calDay;
@@ -2410,7 +2401,7 @@
       const head = `<div class="between"><div class="row" style="gap:10px"><span style="font-size:19px;font-weight:700">${title}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px">${chips}${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;margin-left:6px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px">${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -2502,7 +2493,7 @@
       const C = this.cfg.calendar;
       const sd = this.ui.calDay;
       const mem = this._members();
-      const hide = this.ui.calHide || [];
+      const hide = []; // filtre fjernet (brugeren: blev ikke brugt)
       const famName = C.family === undefined ? "Familie" : C.family;
       // plan_columns: navne (= medlemmer) eller objekter { name, from: [medlemmer], color, birthdays: true, hours: true }
       const pal = ["#8fc0cb", "#c9b866", "#d8a36a", "#c77d8b", "#8fb3ad", "#dedcc3"];
@@ -3725,19 +3716,71 @@
         return out;
       };
       const n = Math.max(0, Math.min(6, this.cfg.lights?.cats ?? 3));
+      // hyggepladser (m, z = højde): senge, sofa, daybeds. Ude: græsplænen syd for bryggers/alrum.
+      const COZY = (this.cfg.lights?.cat_spots || [[13.4, 1.75, 0.58], [23.3, 1.4, 0.61], [23.9, 4.25, 0.42], [25.75, 4.7, 0.42], [23.4, 6.0, 0.42], [18.5, 1.9, 0.45], [8.25, 1.7, 0.42], [23.5, 8.4, 0.42]]).map((q) => ({ x: q[0], y: q[1], z: q[2] || 0 }));
+      const DOOR = { in: [9.3, 7.35], d: [9.3, 7.85], out: [9.3, 8.45] };
+      const OUT = [{ x: 2.2, y: 8.5, w: 10.0, h: 3.6 }, { x: 12.4, y: 10.0, w: 7.6, h: 2.2 }];
+      const isOut = (c) => c.y > 7.85 + 0.05 && !roomAt(c.x, c.y);
+      const outSpot = () => { const o = OUT[Math.random() < 0.7 ? 0 : 1]; return [rnd(o.x + 0.3, o.x + o.w - 0.3), rnd(o.y + 0.3, o.y + o.h - 0.3)]; };
+      const wet = /rain|pour|snow|hail|lightning/.test(G.cond || "");
+      const go = (c, to, mode) => {
+        const from = [c.x, c.y], fo = isOut(c), to_ = !roomAt(to[0], to[1]);
+        let p;
+        if (fo && to_) p = [to];
+        else if (fo) p = [DOOR.out, DOOR.d, DOOR.in, ...route(DOOR.in, to)];
+        else if (to_) p = [...route(from, DOOR.in), DOOR.d, DOOR.out, to];
+        else p = route(from, to);
+        c.path = p; c.mode = mode || "walk"; c.z = 0;
+      };
       if (!this._cats || this._cats.length !== n) {
         // 2 voksne + 1 killing (lights.kittens = antal killinger, sidst i rækken)
         const cols = ["#d27a32", "#c46a26", "#de8a40", "#cf7633", "#b9632a", "#e08f4a"], kits = this.cfg.lights?.kittens ?? 1;
-        this._cats = [...Array(n)].map((_, i) => { const s = spot(); return { x: s.p[0], y: s.p[1], path: [], mode: "sit", until: t + rnd(1, 5), ang: rnd(0, 6.28), ph: rnd(0, 6), col: cols[i], kit: i >= n - kits }; });
+        this._cats = [...Array(n)].map((_, i) => { const s = spot(); return { x: s.p[0], y: s.p[1], z: 0, path: [], mode: "sit", until: t + rnd(1, 5), ang: rnd(0, 6.28), ph: rnd(0, 6), col: cols[i], kit: i >= n - kits }; });
+        const ms = spot(); this._mouse = { x: ms.p[0], y: ms.p[1], vx: 0, vy: 0, ang: 0 };
       }
-      if (g.childElementCount !== n) g.innerHTML = this._cats.map((c, i) => `<g data-cat="${i}">${this._catSprite(c.col, i, c.kit)}</g>`).join("");
-      const pr = G.pr;
+      const g2 = this.shadowRoot.getElementById("fscats2") || g;
+      if (!this._catEls || !this._catEls[0]?.isConnected) {
+        g.innerHTML = `<g id="fsmouse"><ellipse rx="3.2" ry="2" fill="#8d9192"/><circle cx="3" r="1.4" fill="#9a9e9f"/><circle cx="3.4" cy="-1.3" r=".8" fill="#c99"/><circle cx="3.4" cy="1.3" r=".8" fill="#c99"/><path d="M-3 0 q-3 2 -6 0" stroke="#7a7e80" stroke-width=".6" fill="none"/></g>`;
+        this._catEls = this._cats.map((c, i) => { const w = document.createElementNS("http://www.w3.org/2000/svg", "g"); w.innerHTML = `<g class="body">${this._catSprite(c.col, i, c.kit)}</g><text class="zz" x="6" y="-10" font-size="9" font-weight="700" fill="#dfe6f2" style="display:none">z</text>`; g.appendChild(w); return w; });
+      }
+      const pr = G.pr, M = this._mouse;
+      // legetøjsmus glider og bremser
+      if (M.vx || M.vy) {
+        M.x += M.vx * dt; M.y += M.vy * dt; const f = Math.max(0, 1 - dt * 2.2); M.vx *= f; M.vy *= f;
+        const r = roomAt(M.x, M.y) || M.r;
+        if (r) { M.r = r; if (M.x < r.x + 0.2 || M.x > r.x + r.w - 0.2) { M.vx = -M.vx; M.x = Math.max(r.x + 0.2, Math.min(r.x + r.w - 0.2, M.x)); } if (M.y < r.y + 0.2 || M.y > r.y + r.h - 0.2) { M.vy = -M.vy; M.y = Math.max(r.y + 0.2, Math.min(r.y + r.h - 0.2, M.y)); } }
+        M.ang += dt * Math.hypot(M.vx, M.vy) * 3;
+        if (Math.hypot(M.vx, M.vy) < 0.03) { M.vx = M.vy = 0; }
+      }
+      const decide = (c) => {
+        const others = this._cats.filter((o) => o !== c), r = Math.random(), sleepy = G.night ? 0.45 : 0.22;
+        const play = c.kit ? 0.45 : 0.2;
+        if (r < sleepy && !c.kit || r < sleepy * 0.6) { const z = COZY[Math.floor(Math.random() * COZY.length)]; go(c, [z.x + rnd(-0.2, 0.2), z.y + rnd(-0.2, 0.2)]); c.next = { mode: "sleep", z: z.z }; return; }
+        if (r < sleepy + play * 0.5) { go(c, [M.x, M.y], "stalk"); c.hunt = 2 + Math.floor(rnd(0, 4)); return; }
+        if (others.length && r < sleepy + play) { // drille: snig hen til en anden og slås for sjov
+          const o = others[Math.floor(Math.random() * others.length)];
+          if (!isOut(o) && !isOut(c)) { go(c, [o.x - 0.25, o.y], "run"); c.tease = o; return; }
+        }
+        if (!c.kit && !G.night && !wet && r < sleepy + play + 0.2 && !isOut(c)) { go(c, outSpot()); c.outLeft = 2 + Math.floor(rnd(0, 3)); return; }
+        if (isOut(c)) { if (c.outLeft > 0) { c.outLeft--; go(c, outSpot(), Math.random() < 0.25 ? "run" : "walk"); if (Math.random() < 0.35) c.next = { mode: "sit", dur: rnd(4, 10) }; } else { const s = spot(); go(c, s.p); } return; }
+        const s = spot(Math.random() < 0.35 ? roomAt(c.x, c.y) : null); go(c, s.p);
+      };
       this._cats.forEach((c, i) => {
-        if (c.mode === "walk" || c.mode === "run") {
+        if (G.night && isOut(c) && !c.path.length) { const s = spot(); go(c, s.p); }
+        if (c.mode === "walk" || c.mode === "run" || c.mode === "stalk") {
+          if (c.mode === "stalk") c.path[c.path.length - 1] = [M.x, M.y];
           const tg = c.path[0];
-          if (!tg) { const r = Math.random(), sleepy = G.night ? 0.6 : 0.3; c.mode = r < sleepy ? "sleep" : "sit"; c.until = t + (c.mode === "sleep" ? rnd(15, 45) : rnd(2, 8)); }
-          else {
-            const dx = tg[0] - c.x, dy = tg[1] - c.y, dist = Math.hypot(dx, dy), sp = (c.mode === "run" ? 2.0 : 0.65) * (c.kit ? 1.15 : 1);
+          if (c.mode === "stalk" && Math.hypot(M.x - c.x, M.y - c.y) < 0.18) { // slå til musen
+            const a = rnd(0, 6.28), v = rnd(1.4, 2.6); M.vx = Math.cos(a) * v; M.vy = Math.sin(a) * v; M.r = roomAt(M.x, M.y) || M.r;
+            c.hunt = (c.hunt || 1) - 1; c.mode = "pounce"; c.until = t + rnd(0.6, 1.4); c.path = [];
+          } else if (!tg) {
+            if (c.tease && !c.tease.path.length && Math.hypot(c.tease.x - c.x, c.tease.y - c.y) < 0.6) { const o = c.tease; o.mode = c.mode = "tussle"; o.until = c.until = t + rnd(1.8, 3.2); o.z = 0; o.foe = c; c.foe = o; c.tease = null; }
+            else if (c.next) { c.mode = c.next.mode; c.z = c.next.z || 0; c.until = t + (c.next.dur || (c.mode === "sleep" ? rnd(25, 70) : rnd(2, 6))); c.next = null; }
+            else { c.tease = null; c.mode = "sit"; c.until = t + rnd(2, 7); }
+          } else {
+            const dx = tg[0] - c.x, dy = tg[1] - c.y, dist = Math.hypot(dx, dy);
+            const near = c.mode === "stalk" && Math.hypot(M.x - c.x, M.y - c.y) < 0.9;
+            const sp = (c.mode === "run" ? 2.0 : c.mode === "stalk" ? (near ? 2.6 : 0.4) : 0.65) * (c.kit ? 1.15 : 1);
             if (dist < 0.06) c.path.shift();
             else {
               const k = Math.min(1, (sp * dt) / dist);
@@ -3746,30 +3789,37 @@
               const want = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]);
               let da = want - c.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
               c.ang += da * Math.min(1, dt * 9);
-              c.ph += dt * (c.mode === "run" ? 16 : 7);
+              c.ph += dt * (c.mode === "run" || near ? 16 : c.mode === "stalk" ? 4 : 7);
             }
           }
         } else if (t > c.until) {
-          const others = this._cats.filter((o) => o !== c);
-          if (others.length && Math.random() < (c.kit ? 0.55 : 0.25)) {
-            const o = others[Math.floor(Math.random() * others.length)];
-            c.path = route([c.x, c.y], [o.x + rnd(-0.3, 0.3), o.y + rnd(-0.3, 0.3)]); c.mode = "run";
-            if (o.mode !== "walk" && o.mode !== "run") { const s = spot(); o.path = route([o.x, o.y], s.p); o.mode = "run"; }
-          } else { const s = spot(Math.random() < 0.35 ? roomAt(c.x, c.y) : null); c.path = route([c.x, c.y], s.p); c.mode = "walk"; }
-        } else c.ph += dt * (c.mode === "sleep" ? 0.8 : 2);
-        const el = g.children[i];
+          if (c.mode === "pounce" && c.hunt > 0 && !M.vx === false || c.mode === "pounce" && c.hunt > 0) { go(c, [M.x, M.y], "stalk"); }
+          else if (c.mode === "tussle" && c.foe) { const o = c.foe; c.foe = o.foe = null; if (Math.random() < 0.5) { const s = spot(roomAt(o.x, o.y)); go(o, s.p, "run"); go(c, s.p, "run"); } else { o.mode = "sit"; o.until = t + rnd(1, 3); decide(c); } }
+          else if (c.mode !== "tussle") decide(c);
+        } else c.ph += dt * (c.mode === "sleep" ? 0.8 : c.mode === "tussle" ? 14 : 2);
+        const el = this._catEls[i];
         if (!el) return;
-        const asleep = c.mode === "sleep";
-        if (el._m !== asleep) { el._m = asleep; el.querySelector(".walk").style.display = asleep ? "none" : ""; el.querySelector(".sleep").style.display = asleep ? "" : "none"; }
-        const bob = asleep ? 1 + Math.sin(c.ph) * 0.03 : 1, sp = pr.p(c.x, c.y), k = (pr.s / 27) * bob * (c.kit ? 0.62 : 1);
-        el.setAttribute("transform", `translate(${sp[0].toFixed(1)},${sp[1].toFixed(1)}) rotate(${((c.ang * 180) / Math.PI).toFixed(1)}) scale(${k.toFixed(3)},${(k * 0.82).toFixed(3)})`);
-        if (!asleep) {
-          el.querySelector(".tail").setAttribute("transform", `rotate(${(Math.sin(c.ph) * (c.mode === "sit" ? 12 : 22)).toFixed(1)} -8.5 0)`);
-          const st = c.mode === "walk" || c.mode === "run" ? Math.sin(c.ph * 1.3) * 1.6 : 0;
-          el.querySelector(".lf").setAttribute("transform", `translate(${st.toFixed(2)},0)`);
-          el.querySelector(".rf").setAttribute("transform", `translate(${(-st).toFixed(2)},0)`);
+        const up = (c.z || 0) > 0.05, par = up ? g2 : g;
+        if (el.parentNode !== par) par.appendChild(el);
+        const asleep = c.mode === "sleep", body = el.firstChild, zz = el.lastChild;
+        if (el._m !== asleep) { el._m = asleep; body.querySelector(".walk").style.display = asleep ? "none" : ""; body.querySelector(".sleep").style.display = asleep ? "" : "none"; zz.style.display = asleep ? "" : "none"; }
+        let ang = c.ang, sx = 1, sy = 0.82, hop = 0;
+        if (c.mode === "tussle" && c.foe) { const a0 = pr.p(c.x, c.y), a1 = pr.p(c.foe.x, c.foe.y); ang = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]) + Math.sin(c.ph) * 0.5; hop = Math.abs(Math.sin(c.ph * 0.5)) * 3; }
+        if (c.mode === "stalk") { sx = 1.08; sy = 0.7; }
+        if (c.mode === "pounce") { sx = 1.15; hop = Math.max(0, Math.sin((c.until - t) * 4)) * 4; }
+        const bob = asleep ? 1 + Math.sin(c.ph) * 0.03 : 1, sp = pr.p(c.x, c.y, c.z || 0), k = (pr.s / 27) * bob * (c.kit ? 0.62 : 1);
+        el.setAttribute("transform", `translate(${sp[0].toFixed(1)},${(sp[1] - hop).toFixed(1)})`);
+        body.setAttribute("transform", `rotate(${((ang * 180) / Math.PI).toFixed(1)}) scale(${(k * sx).toFixed(3)},${(k * sy).toFixed(3)})`);
+        if (asleep) { const f = (t * 0.5 + i * 0.3) % 1; zz.setAttribute("transform", `translate(${(f * 6).toFixed(1)},${(-f * 12).toFixed(1)})`); zz.setAttribute("opacity", (1 - f).toFixed(2)); zz.textContent = f < 0.5 ? "z" : "Z"; }
+        else {
+          body.querySelector(".tail").setAttribute("transform", `rotate(${(Math.sin(c.ph) * (c.mode === "sit" ? 12 : c.mode === "stalk" ? 30 : 22)).toFixed(1)} -8.5 0)`);
+          const st = c.mode === "walk" || c.mode === "run" || c.mode === "stalk" || c.mode === "tussle" ? Math.sin(c.ph * 1.3) * 1.6 : 0;
+          body.querySelector(".lf").setAttribute("transform", `translate(${st.toFixed(2)},0)`);
+          body.querySelector(".rf").setAttribute("transform", `translate(${(-st).toFixed(2)},0)`);
         }
       });
+      const me = this.shadowRoot.getElementById("fsmouse");
+      if (me) { const mp = pr.p(M.x, M.y), mk = pr.s / 27; me.setAttribute("transform", `translate(${mp[0].toFixed(1)},${mp[1].toFixed(1)}) rotate(${((M.ang * 180) / Math.PI).toFixed(0)}) scale(${mk.toFixed(3)},${(mk * 0.82).toFixed(3)})`); }
     }
     _lightPlan(ids, rowOf, moodBtns, planRows, planForm) {
       const L = this.cfg.lights || {};
@@ -3941,7 +3991,7 @@
       // rumnavne
       const RN = L.room_names || {};
       const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); const nm = String(RN[r.name] || r.name).toUpperCase(); const fs = Math.max(6, Math.min(r.w * s < 70 ? 8 : 10, (r.w * s * 0.92) / (nm.length * 0.78))); return `<text x="${c[0].toFixed(1)}" y="${(c[1] + 4).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(223,230,228,.5)"}" font-size="${fs.toFixed(1)}" font-weight="600" letter-spacing="${fs < 8 ? 0.6 : 1.3}" pointer-events="none">${esc(nm)}</text>`; }).join("");
-      this._catGeo = { pr, night, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
+      this._catEls = null; this._catGeo = { pr, night, cond, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
       const on = ids.filter((id) => this.v(id) === "on").length;
       const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">💡 ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
       // Højre panel
@@ -3984,7 +4034,7 @@
             <g pointer-events="none">${ground}</g>${shadow}
             <g data-pr="1">${floors}</g>${tints}${glows}
             <g id="fscats" pointer-events="none"></g>
-            <g pointer-events="none">${prisms.map((x) => x.svg).join("")}</g>
+            <g pointer-events="none">${prisms.map((x) => x.svg).join("")}</g><g id="fscats2" pointer-events="none"></g>
             ${labels}${weather}${lamps}</svg>
           ${unpl}
           ${!ids.length ? `<div class="muted" style="position:absolute;left:18px;bottom:14px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant.</div>` : ""}</div>
