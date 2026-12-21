@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.28";
+  const VERSION = "0.30";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -341,7 +341,8 @@
     for (const [ic, re] of EV_ICONS) if (re.test(t) && !out.includes(ic)) out.push(ic);
     return out.slice(0, 3).join("");
   };
-  const evT = (e) => { const ic = evIcons(e); return (ic ? `<span style="margin-right:4px">${ic}</span>` : "") + esc(e.title); };
+  const CAR_W = `<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path fill="#f4f4f6" d="M4.6 10.4 6.2 6A2.2 2.2 0 0 1 8.3 4.6h7.4A2.2 2.2 0 0 1 17.8 6l1.6 4.4A2 2 0 0 1 21 12.4V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1V18h-7v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-4.6a2 2 0 0 1 1.6-2zM6.8 10.2h10.4l-1.2-3.4a.8.8 0 0 0-.8-.5H8.8a.8.8 0 0 0-.8.5zM6.5 15.3a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm11 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/></svg>`;
+  const evT = (e) => { const ic = evIcons(e).replace("🚗", CAR_W); return (ic ? `<span style="margin-right:4px">${ic}</span>` : "") + esc(e.title); };
   // Temperaturfarver: koldt = dæmpet blå, varmt = dæmpet rød; t 0..1 graduerer hen over knapperne
   const tempCol = (t) => {
     const a = [111, 146, 163], b = [154, 103, 108];
@@ -353,6 +354,19 @@
       ? `background:rgb(${r},${g},${b}) !important;border-color:rgb(${r},${g},${b}) !important;color:#fff !important`
       : `background:rgba(${r},${g},${b},.2) !important;border-color:rgba(${r},${g},${b},.75) !important;color:rgb(${Math.min(255, r + 70)},${Math.min(255, g + 70)},${Math.min(255, b + 70)}) !important;opacity:.75`;
   };
+  // Vagter: planlagt tid gemmes i beskrivelsen ("Planlagt 7.00–15.00"), faktisk tid = aftalens start/slut
+  const tShort = (x) => `${x.getHours()}.${pad(x.getMinutes())}`;
+  const shiftPlan = (e) => {
+    const m = /Planlagt\s+(\d{1,2})[.:](\d{2})\s*[–-]\s*(\d{1,2})[.:](\d{2})/i.exec(e.desc || "");
+    if (!m) return { ps: e.start, pe: e.end, edited: false };
+    const ps = new Date(e.start); ps.setHours(+m[1], +m[2], 0, 0);
+    const pe = new Date(e.start); pe.setHours(+m[3], +m[4], 0, 0);
+    if (pe <= ps) pe.setDate(pe.getDate() + 1);
+    return { ps, pe, edited: true };
+  };
+  const shiftDiff = (e) => { const p = shiftPlan(e); return Math.round(((e.end - e.start) - (p.pe - p.ps)) / 60000); };
+  const fmtDiff = (m) => { if (!m) return "±0"; const a = Math.abs(m), h = Math.floor(a / 60), r = a % 60; return (m > 0 ? "+" : "−") + (h ? h + " t" + (r ? " " + r + " m" : "") : r + " m"); };
+  const diffPill = (m, small) => m ? `<span style="display:inline-block;margin-left:6px;border-radius:9px;padding:0 6px;line-height:${small ? 16 : 18}px;font-size:${small ? 11 : 12}px;font-weight:700;background:${m > 0 ? "rgba(183,174,102,.22);color:#e3d68e;border:1px solid #b7ae66" : "rgba(111,146,163,.22);color:#a9c8d6;border:1px solid #6f92a3"}">${fmtDiff(m)}</span>` : "";
   const nf = (n, d = 1) =>
     n == null || isNaN(n) ? "–" : Number(n).toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d });
   const pad = (n) => String(n).padStart(2, "0");
@@ -993,7 +1007,7 @@
             const allDay = !!e.start?.date;
             const s = allDay ? new Date(e.start.date + "T00:00:00") : new Date(e.start.dateTime);
             const en = allDay ? new Date(e.end.date + "T00:00:00") : new Date(e.end.dateTime);
-            out.push({ title: e.summary || "", start: s, end: en, allDay, cal, who: mem.name, color: mem.color || "#6d8883", where: e.location || "" });
+            out.push({ title: e.summary || "", start: s, end: en, allDay, cal, who: mem.name, color: mem.color || "#6d8883", where: e.location || "", uid: e.uid, rid: e.recurrence_id, desc: e.description || "" });
           }
         } catch (err) {
           console.warn("Familieskærm: kalender", cal, err);
@@ -1508,6 +1522,8 @@
       let html = "";
       if (this.saver) html = this.vSaver(now);
       else if (this.ui.dialog === "event") html = this.vEventDialog();
+      else if (this.ui.dialog === "shift") html = this.vShiftDialog();
+      else if (this.ui.dialog === "timesheet") html = this.vTimesheet();
       else if (this.ui.dialog === "shopping") html = this.vShopping();
       else if (this.ui.dialog === "netto") html = this.vNetto();
       else if (this.ui.dialog === "lights") html = this.vLights();
@@ -2168,7 +2184,7 @@
       const head = `<div class="between"><div class="row" style="gap:10px"><span style="font-size:19px;font-weight:700">${title}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px">${chips}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px">${chips}${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;margin-left:6px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -2301,7 +2317,7 @@
         return `<span style="white-space:nowrap;${bg !== "transparent" ? `background:${bg};border-radius:4px;padding:0 5px;` : ""}${isJob ? "color:#cfcfd4;" : ""}">${txt(e, d)}</span>`;
       };
       let body = "";
-      let weekJob = [];
+      let weekJob = [], weekDiff = [];
       for (let i = 0; i < rows; i++) {
         const d = new Date(sd.getFullYear(), sd.getMonth(), from + i);
         const dow = d.getDay();
@@ -2312,7 +2328,7 @@
         const de = evOn(d);
         const moon = moonOn(d);
         // job-timer pr. uge og person
-        allCols.forEach((c, ci) => { if (c.hours) de.filter((e) => !e.allDay && c.from.includes(e.who) && sameDay(e.start, d)).forEach((e) => (weekJob[ci] = (weekJob[ci] || 0) + (e.end - e.start) / 3600000)); });
+        allCols.forEach((c, ci) => { if (c.hours) de.filter((e) => !e.allDay && c.from.includes(e.who) && sameDay(e.start, d)).forEach((e) => { weekJob[ci] = (weekJob[ci] || 0) + (e.end - e.start) / 3600000; weekDiff[ci] = (weekDiff[ci] || 0) + shiftDiff(e); }); });
         const bd = bdays.filter((b) => b.d.getMonth() === d.getMonth() && b.d.getDate() === d.getDate());
         const endOfWeek = dow === 0 || i === rows - 1;
         const flag = `<span style="display:inline-block;width:14px;height:10px;background:#c8102e;position:relative;vertical-align:-1px;margin-right:4px"><i style="position:absolute;left:4px;top:0;width:2px;height:10px;background:#fff"></i><i style="position:absolute;left:0;top:4px;width:14px;height:2px;background:#fff"></i></span>`;
@@ -2330,9 +2346,10 @@
                 return `<span style="white-space:nowrap;background:${esc(c.color)}40;border-radius:4px;padding:0 5px">${evT(e)} <span style="opacity:.75;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span></span>`;
               }
               if (c.hours && !e.allDay) {
-                const tt = (x) => `${x.getHours()}.${pad(x.getMinutes())}`;
                 const cont = e.start < d;
-                return `<span style="white-space:nowrap">${c.icon || "🧒"} ${cont ? "↳ " : tt(e.start)}–${tt(e.end)}</span>`;
+                const key = `${e.cal}|${e.uid || ""}|${e.start.getTime()}`;
+                (this._shifts = this._shifts || {})[key] = e;
+                return `<span data-a="shift" data-v="${esc(key)}" style="white-space:nowrap;cursor:pointer;border-bottom:1px dashed ${esc(c.color)}80">${c.icon || "🧒"} ${cont ? "↳ " : tShort(e.start)}–${tShort(e.end)}</span>${cont ? "" : diffPill(shiftDiff(e), true)}`;
               }
               return pill(e, d, c.color);
             };
@@ -2345,10 +2362,11 @@
             if (c.birthdays) items = bd.map((b) => `<span style="white-space:nowrap">${flag}${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}</span>`).concat(items);
             let badge = "";
             if (c.hours && endOfWeek && weekJob[ci] > 0) {
-              badge = `<span style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700;background:#141416">${halfH(weekJob[ci])} t/uge</span>`;
+              badge = `<span style="position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;background:#141416"><span style="border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700">${halfH(weekJob[ci])} t/uge</span>${diffPill(weekDiff[ci] || 0, true)}</span>`;
               weekJob[ci] = 0;
+              weekDiff[ci] = 0;
             }
-            return `<div class="ellipsis" style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;box-sizing:border-box;min-width:0;border-left:1px solid #2e2e33;padding:0 ${badge ? 74 : 8}px 0 ${bars.length ? 12 : 8}px;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}${items.join(" · ")}${badge}</div>`;
+            return `<div class="ellipsis" style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;box-sizing:border-box;min-width:0;border-left:1px solid #2e2e33;padding:0 ${badge ? (badge.includes("t ") || badge.includes(" m<") ? 140 : 74) : 8}px 0 ${bars.length ? 12 : 8}px;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}${items.join(" · ")}${badge}</div>`;
           })
           .join("");
         body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "#1d2826" : weekend ? "#19191c" : "transparent"}">
@@ -3154,6 +3172,91 @@
       </div></div>`;
     }
 
+    // Gem faktisk mødt/gået på én vagt (kun denne forekomst); planlagt tid bevares i beskrivelsen
+    async _saveShift(ev, ns, ne) {
+      const pl = shiftPlan(ev);
+      const iso = (x) => { const o = -x.getTimezoneOffset(); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}:00${o >= 0 ? "+" : "-"}${pad(Math.floor(Math.abs(o) / 60))}:${pad(Math.abs(o) % 60)}`; };
+      const rest = (ev.desc || "").replace(/Planlagt\s+\d{1,2}[.:]\d{2}\s*[–-]\s*\d{1,2}[.:]\d{2}\s*/i, "").trim();
+      const desc = `Planlagt ${tShort(pl.ps)}–${tShort(pl.pe)}${rest ? "\n" + rest : ""}`;
+      const msg = { type: "calendar/event/update", entity_id: ev.cal, uid: ev.uid, event: { summary: ev.title, dtstart: iso(ns), dtend: iso(ne), description: desc } };
+      if (ev.rid) msg.recurrence_id = ev.rid;
+      try {
+        await this._hass.callWS(msg);
+        const m = Math.round(((ne - ns) - (pl.pe - pl.ps)) / 60000);
+        this._toast(`Vagt gemt · ${m ? fmtDiff(m) : "som planlagt"}`);
+      } catch (e) {
+        this._toast("Kunne ikke gemme vagten: " + (e.message || e.code || "fejl"));
+      }
+      await this._loadEvents();
+      if (this.ui.tsName) this._loadTimesheet();
+      this._render();
+    }
+    vShiftDialog() {
+      const ev = (this._shifts || {})[this.ui.shiftKey];
+      if (!ev) return "";
+      const pl = shiftPlan(ev);
+      const hm = (x) => `${pad(x.getHours())}:${pad(x.getMinutes())}`;
+      const m = shiftDiff(ev);
+      return `<div class="overlay"><form class="dialog" data-f="shift" style="width:520px">
+        <div class="between"><h3>🧒 Vagt ${cap(DAYS[ev.start.getDay()])} ${ev.start.getDate()}. ${MONTHS[ev.start.getMonth()]}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        <div class="muted" style="font-size:14px;margin-bottom:12px">Planlagt <b style="color:#eee">${tShort(pl.ps)}–${tShort(pl.pe)}</b> · ${halfH((pl.pe - pl.ps) / 3600000)} t${pl.edited ? ` · rettet ${diffPill(m)}` : ""}</div>
+        <div class="row" style="gap:12px"><label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Mødt</div><input name="s" type="time" value="${hm(ev.start)}" required></label>
+        <label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Gået</div><input name="e" type="time" value="${hm(ev.end)}" required></label></div>
+        <div class="muted" style="font-size:12px;margin:4px 0 10px">Over- og undertid regnes ud fra den planlagte vagt og lægges ind i ugen og i timeoversigten.</div>
+        <div class="row" style="margin-top:6px;gap:8px"><button type="button" data-a="close" class="btn" style="flex:1">Annuller</button>${pl.edited ? `<button type="button" data-a="shiftreset" class="btn" style="flex:1">Som planlagt</button>` : ""}<button type="submit" class="btn primary" style="flex:1">Gem</button></div>
+      </form></div>`;
+    }
+    async _loadTimesheet() {
+      const C = this.cfg.calendar;
+      const col = (C.plan_columns || []).find((c) => c && c.name === this.ui.tsName) || {};
+      const names = col.from || [col.name];
+      const cals = this._members().filter((m) => names.includes(m.name)).map((m) => m.calendar);
+      const mo = this.ui.tsMonth;
+      const y0 = new Date(mo.getFullYear(), 0, 1);
+      const end = new Date(mo.getFullYear(), mo.getMonth() + 1, 1);
+      const out = [];
+      for (const cal of cals) {
+        try {
+          const evs = await this._hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(y0.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+          for (const e of evs || []) {
+            if (e.start?.date) continue;
+            out.push({ title: e.summary || "", start: new Date(e.start.dateTime), end: new Date(e.end.dateTime), cal, uid: e.uid, rid: e.recurrence_id, desc: e.description || "" });
+          }
+        } catch (err) {}
+      }
+      out.sort((a, b) => a.start - b.start);
+      this.data.ts = { key: `${this.ui.tsName}|${mo.getTime()}`, evs: out };
+      this._render();
+    }
+    vTimesheet() {
+      const mo = this.ui.tsMonth;
+      const ts = this.data.ts;
+      const ready = ts && ts.key === `${this.ui.tsName}|${mo.getTime()}`;
+      const evs = ready ? ts.evs : [];
+      const now = new Date();
+      const inMonth = evs.filter((e) => e.start.getMonth() === mo.getMonth() && e.start.getFullYear() === mo.getFullYear());
+      const sum = (list) => list.reduce((a, e) => { const p = shiftPlan(e); a.p += (p.pe - p.ps) / 3600000; a.f += (e.end - e.start) / 3600000; a.d += shiftDiff(e); return a; }, { p: 0, f: 0, d: 0 });
+      const weeks = {};
+      inMonth.forEach((e) => { const w = isoWeek(e.start); (weeks[w] = weeks[w] || []).push(e); });
+      const hcell = (h) => `${halfH(h)} t`;
+      const row = (label, t, bold) => `<div class="row sep" style="padding:8px 4px;font-size:14px;${bold ? "font-weight:700" : ""}"><span style="flex:1.3">${label}</span><span style="flex:1;text-align:right">${hcell(t.p)}</span><span style="flex:1;text-align:right">${hcell(t.f)}</span><span style="flex:1.2;text-align:right">${t.d ? diffPill(t.d) : `<span class="muted">±0</span>`}</span></div>`;
+      const mTot = sum(inMonth);
+      const ytd = sum(evs.filter((e) => e.start <= now));
+      const devs = inMonth.filter((e) => shiftDiff(e));
+      return `<div class="overlay"><div class="dialog" style="width:760px;max-height:620px;overflow:auto">
+        <div class="between"><h3>🧒 Timer · ${esc(this.ui.tsName || "")}</h3><div class="row" style="gap:6px"><button data-a="tsnav" data-v="-1" class="btn" style="width:40px;height:34px">‹</button><b style="min-width:130px;text-align:center">${cap(MONTHS[mo.getMonth()])} ${mo.getFullYear()}</b><button data-a="tsnav" data-v="1" class="btn" style="width:40px;height:34px">›</button><button data-a="close" class="muted" style="font-size:22px;margin-left:8px">×</button></div></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 14px">
+          <div class="tile"><div class="k">Planlagt i ${MONTHS[mo.getMonth()]}</div><div class="v">${hcell(mTot.p)}</div></div>
+          <div class="tile"><div class="k">Faktisk i ${MONTHS[mo.getMonth()]}</div><div class="v">${hcell(mTot.f)}</div></div>
+          <div class="tile"><div class="k">Saldo i år (til i dag)</div><div class="v" style="color:${ytd.d > 0 ? "#e3d68e" : ytd.d < 0 ? "#a9c8d6" : "#eee"}">${fmtDiff(ytd.d)}</div></div></div>
+        ${!ready ? `<div class="muted">Henter vagter …</div>` : `
+        <div class="row" style="padding:0 4px 6px;font-size:11.5px;letter-spacing:1px;color:#8e8e93"><span style="flex:1.3">UGE</span><span style="flex:1;text-align:right">PLANLAGT</span><span style="flex:1;text-align:right">FAKTISK</span><span style="flex:1.2;text-align:right">OVER / UNDER</span></div>
+        ${Object.keys(weeks).map((w) => row(`Uge ${w}`, sum(weeks[w]))).join("")}
+        ${row(cap(MONTHS[mo.getMonth()]) + " i alt", mTot, true)}
+        <div class="lbl" style="margin-top:16px">Rettede vagter</div>
+        ${devs.length ? devs.map((e) => { const p = shiftPlan(e); return `<div class="row sep" style="padding:7px 4px;font-size:13.5px"><span style="flex:1.3">${cap(DAYS[e.start.getDay()]).slice(0, 3)} ${e.start.getDate()}/${e.start.getMonth() + 1}</span><span style="flex:2" class="muted">planlagt ${tShort(p.ps)}–${tShort(p.pe)} · mødt ${tShort(e.start)}–${tShort(e.end)}</span><span style="flex:1.2;text-align:right">${diffPill(shiftDiff(e))}</span></div>`; }).join("") : `<div class="muted" style="font-size:13.5px;margin-top:6px">Ingen rettelser i ${MONTHS[mo.getMonth()]} endnu. Tryk på en vagt i kalenderen for at rette mødt/gået.</div>`}`}
+      </div></div>`;
+    }
     vEventDialog() {
       const d = this.ui.calDay;
       const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -3170,6 +3273,11 @@
           .join("")}</div>
         <div class="row"><input name="date" type="date" value="${iso}" required><input name="time" type="time" placeholder="Fra"><input name="tend" type="time" placeholder="Til"></div>
         <div class="muted" style="font-size:12px;margin:-4px 0 8px">Uden klokkeslæt bliver det en heldagsaftale. Uden sluttid varer den en time.</div>
+        <div class="row" style="gap:8px;align-items:center"><span class="muted" style="font-size:12.5px;width:64px">Gentag</span>
+          <select name="rep" style="flex:1.4;margin:0">${[["", "Ingen gentagelse"], ["FREQ=DAILY", "Hver dag"], ["FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "Hverdage (man–fre)"], ["FREQ=WEEKLY", "Hver uge"], ["FREQ=WEEKLY;INTERVAL=2", "Hver 2. uge"], ["FREQ=MONTHLY", "Hver måned (samme dato)"], ["MONTHLY_POS", "Hver måned (fx 2. tirsdag)"], ["FREQ=YEARLY", "Hvert år"]].map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
+          <select name="repend" style="flex:1;margin:0"><option value="">Uden slut</option><option value="count">Antal gange …</option><option value="until">Indtil dato …</option></select></div>
+        <div class="row" style="gap:8px;margin-top:6px"><span style="width:64px"></span><input name="repn" type="number" min="1" max="500" placeholder="Antal gange" style="flex:1;margin:0"><input name="repuntil" type="date" style="flex:1;margin:0"></div>
+        <div class="muted" style="font-size:12px;margin:2px 0 8px 72px">Udfyld antal eller slutdato kun hvis gentagelsen skal stoppe.</div>
         <input name="where" placeholder="Sted (valgfrit)">
         <div class="row" style="margin-top:6px"><button type="button" data-a="close" class="btn" style="flex:1">Annuller</button><button type="submit" class="btn primary" style="flex:1">Opret</button></div>
       </form></div>`;
@@ -3482,6 +3590,25 @@
         case "calday":
           this.ui.calDay = new Date(+v);
           break;
+        case "shift":
+          this.ui.shiftKey = v;
+          this.ui.dialog = "shift";
+          break;
+        case "shiftreset": {
+          const ev = (this._shifts || {})[this.ui.shiftKey];
+          if (ev) { const pl = shiftPlan(ev); this.ui.dialog = null; this._saveShift(ev, pl.ps, pl.pe); }
+          break;
+        }
+        case "timesheet":
+          this.ui.tsName = v;
+          this.ui.tsMonth = this.ui.tsMonth || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+          this.ui.dialog = "timesheet";
+          this._loadTimesheet();
+          break;
+        case "tsnav":
+          this.ui.tsMonth = new Date(this.ui.tsMonth.getFullYear(), this.ui.tsMonth.getMonth() + +v, 1);
+          this._loadTimesheet();
+          break;
         case "calplan":
           this.ui.calDay = new Date(+v);
           this.ui.calView = "day";
@@ -3630,8 +3757,40 @@
         }
         this.ui.dialog = null;
         this.shadowRoot.activeElement?.blur?.();
-        await this.call("calendar", "create_event", data);
+        let rep = fd.get("rep") || "";
+        if (rep) {
+          const sd0 = new Date(`${date}T${time || "00:00"}`);
+          if (rep === "MONTHLY_POS") {
+            const n = Math.ceil(sd0.getDate() / 7);
+            rep = `FREQ=MONTHLY;BYDAY=${n >= 5 ? -1 : n}${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][sd0.getDay()]}`;
+          }
+          const n = parseInt(fd.get("repn"), 10), u = fd.get("repuntil");
+          if (n > 0) rep += `;COUNT=${n}`;
+          else if (u) rep += `;UNTIL=${u.replace(/-/g, "")}${time ? "T235959" : ""}`;
+          const iso = (x) => { const o = -x.getTimezoneOffset(); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}:00${o >= 0 ? "+" : "-"}${pad(Math.floor(Math.abs(o) / 60))}:${pad(Math.abs(o) % 60)}`; };
+          const ev = { summary: title, rrule: rep };
+          if (data.location) ev.location = data.location;
+          if (time) { ev.dtstart = iso(new Date(data.start_date_time.replace(" ", "T"))); ev.dtend = iso(new Date(data.end_date_time.replace(" ", "T"))); }
+          else { ev.dtstart = data.start_date; ev.dtend = data.end_date; }
+          try {
+            await this._hass.callWS({ type: "calendar/event/create", entity_id: data.entity_id, event: ev });
+            this._toast("Gentagen aftale oprettet");
+          } catch (e) {
+            this._toast("Kunne ikke oprette: " + (e.message || e.code || "fejl"));
+          }
+        } else await this.call("calendar", "create_event", data);
         await this._loadEvents();
+      } else if (f === "shift") {
+        const ev = (this._shifts || {})[this.ui.shiftKey];
+        if (ev) {
+          const day = new Date(ev.start);
+          const at = (hm) => { const [h, m] = String(hm).split(":").map(Number); const x = new Date(day); x.setHours(h, m || 0, 0, 0); return x; };
+          const ns = at(fd.get("s")), ne0 = at(fd.get("e"));
+          const ne = ne0 <= ns ? addDays(ne0, 1) : ne0;
+          this.ui.dialog = null;
+          this.shadowRoot.activeElement?.blur?.();
+          await this._saveShift(ev, ns, ne);
+        }
       } else if (f === "wizplan") {
         await this._wizPlanSave(fd);
         this.shadowRoot.activeElement?.blur?.();
