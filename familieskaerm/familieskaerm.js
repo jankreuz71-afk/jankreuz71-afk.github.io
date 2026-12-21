@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.17.0";
+  const VERSION = "0.17.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -662,7 +662,7 @@
   const DK_TEAM = { Denmark: "Danmark", "F.C. København": "FC København", "Bosnia-Herzegovina": "Bosnien", Portugal: "Portugal", Norway: "Norge", Sweden: "Sverige", Germany: "Tyskland", England: "England", Spain: "Spanien", France: "Frankrig", Italy: "Italien", Netherlands: "Holland", Scotland: "Skotland", Slovenia: "Slovenien" };
   const FLAG = { Danmark: "🇩🇰", USA: "🇺🇸", Angola: "🇦🇴", Slovenien: "🇸🇮", Norge: "🇳🇴", Sverige: "🇸🇪", Tyskland: "🇩🇪", Frankrig: "🇫🇷", Spanien: "🇪🇸", Bosnien: "🇧🇦", Portugal: "🇵🇹" };
   const shortTeam = (n) => String(n || "").replace(/ Håndbold$| Handball$| HK$/, "").replace(/^Aalborg$/, "Aalborg");
-  const dartName = (n) => String(n || "").replace(/^Paddy Power World Darts Championship/, "VM i dart").replace(/^BetMGM Premier League Night/, "Premier League Darts, aften").replace(/^Winmau World Masters/, "World Masters").replace(/Round (\d)/, "runde $1").replace(/Day (\d+)/, "dag $1").replace(/Quarter[- ]Finals?/i, "kvartfinaler").replace(/Semi[- ]Finals?/i, "semifinaler").replace(/\bFinal\b/, "finale").replace(/\s+/g, " ").replace(/ (runde|dag|kvartfinaler|semifinaler|finale)/, " · $1");
+  const dartName = (n) => String(n || "").replace(/^Paddy Power World Darts Championship/, "VM i dart").replace(/^BetMGM Premier League Night/, "Premier League Darts, aften").replace(/^Winmau World Masters/, "World Masters").replace(/Round (\d)/, "runde $1").replace(/ ?Day (\d+)/, ", dag $1").replace(/Quarter[- ]Finals?/i, "kvartfinaler").replace(/Semi[- ]Finals?/i, "semifinaler").replace(/\bFinal\b/, "finale").replace(/\s+/g, " ").replace(/ (runde|dag|kvartfinaler|semifinaler|finale)/, " · $1");
   const CAR_LOCAL = "/local/familieskaerm/tesla.svg";
   // ---------------------------------------------------------------------------
   // Styling
@@ -1045,8 +1045,8 @@
       if (D.league && hasSdb) {
         const d = await this._sdb(`eventsnextleague.php?id=${D.league}`);
         for (const e of d?.events || []) {
-          const ts = e.strTimestamp ? new Date(/Z$|[+-]\d\d:?\d\d$/.test(e.strTimestamp) ? e.strTimestamp : e.strTimestamp + "Z") : new Date(`${e.dateEvent}T${(e.strTime || "00:00:00").slice(0, 8)}Z`);
-          out.push({ id: "d" + e.idEvent, sport: "dart", team: "Dart", date: ts, comp: e.strVenue || "PDC", title: dartName(e.strEvent), home: { n: "" }, away: { n: "" }, state: "pre", tv: D.tv || "" });
+          const ts = !e.strTime || /^00:00/.test(e.strTime) ? new Date(`${e.dateEvent}T12:00:00`) : e.strTimestamp ? new Date(/Z$|[+-]\d\d:?\d\d$/.test(e.strTimestamp) ? e.strTimestamp : e.strTimestamp + "Z") : new Date(`${e.dateEvent}T${e.strTime.slice(0, 8)}Z`);
+          out.push({ id: "d" + e.idEvent, sport: "dart", team: "Dart", date: ts, noTime: !e.strTime || /^00:00/.test(e.strTime), comp: e.strVenue || "PDC", title: dartName(e.strEvent), home: { n: "" }, away: { n: "" }, state: "pre", tv: D.tv || "" });
         }
       }
       const now = Date.now();
@@ -2339,7 +2339,7 @@
             sub = D.player ? `${esc(D.player)}${star(D.player)}` : "";
             body = next
               ? `<div class="lbl" style="margin-top:14px">Næste session</div>
-                 <div style="font-size:13px;color:#d8c97a;margin-top:3px;font-weight:600">${when(next.date)}</div>
+                 <div style="font-size:13px;color:#d8c97a;margin-top:3px;font-weight:600">${next.noTime ? dayTxt(next.date) : when(next.date)}</div>
                  <div style="font-size:13.5px;font-weight:700;margin-top:10px;line-height:1.3;max-height:54px;overflow:hidden">${esc(next.title)}</div>
                  <div class="muted ellipsis" style="font-size:11.5px;margin-top:3px">${esc(next.comp)}</div>
                  <div style="margin-top:12px">${tvPill(next.tv, true)}</div>`
@@ -2360,17 +2360,17 @@
           }
           const fav = isFav(t.name) || (t.sport === "dart" && D.player && isFav(D.player));
           return `<div class="card" style="left:${i * (cw + gap)}px;top:0;width:${cw}px;height:300px;padding:12px;${fav ? "box-shadow:inset 0 0 0 1.5px rgba(216,201,122,.45)" : ""}">
-            <div class="between" style="gap:4px"><span class="row" style="gap:6px;min-width:0">${logo(head, 22)}<b class="ellipsis" style="font-size:14px">${esc(t.name)}</b>${t.sport === "dart" ? "" : star(t.name)}</span><span style="font-size:13px;flex:none">${emo(t.sport)}</span></div>
+            <div class="between" style="gap:4px"><span class="row" style="gap:6px;min-width:0">${logo(head, 22)}<b class="ellipsis" style="font-size:13.5px">${esc(t.name)}</b>${t.sport === "dart" ? "" : star(t.name)}</span></div>
             <div class="muted ellipsis" style="font-size:11px;margin-top:4px;min-height:14px">${sub}</div>
             ${body}</div>`;
         })
         .join("");
       const row = (e) => {
         const name = e.title
-          ? `<b class="ellipsis" style="font-size:14px">${esc(e.title)}${star(D.player)}</b>`
+          ? `<b class="ellipsis" style="font-size:14px">${esc(e.title)}</b>`
           : `${logo(e.home, 24)}<b class="ellipsis" style="font-size:14px">${esc(e.home.n)}${star(e.home.n)} – ${esc(e.away.n)}${star(e.away.n)}</b>${logo(e.away, 24)}`;
         return `<div class="sep row" style="gap:12px;padding:8px 0;align-items:center">
-          <div style="width:112px;flex:none"><div style="font-size:13.5px;font-weight:600;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "● Live nu" : dayTxt(e.date)}</div><div class="muted" style="font-size:12px">kl. ${hhmm(e.date)}</div></div>
+          <div style="width:112px;flex:none"><div style="font-size:13.5px;font-weight:600;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "● Live nu" : dayTxt(e.date)}</div><div class="muted" style="font-size:12px">${e.noTime ? "tid følger" : "kl. " + hhmm(e.date)}</div></div>
           <span style="font-size:16px;flex:none">${emo(e.sport)}</span>
           <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${name}</div>
           <div class="muted ellipsis" style="width:140px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
