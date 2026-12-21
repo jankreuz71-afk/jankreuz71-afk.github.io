@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.17.2";
+  const VERSION = "0.18.0";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -177,14 +177,21 @@
       football: [
         { name: "Liverpool", espn: 364 },
         { name: "Real Madrid", espn: 86 },
+        { name: "Arsenal", espn: 359 },
+        { name: "Manchester City", espn: 382 },
+        { name: "Manchester United", espn: 360 },
+        { name: "Chelsea", espn: 363 },
+        { name: "Tottenham Hotspur", espn: 367 },
+        { name: "Newcastle United", espn: 361 },
+        { name: "Aston Villa", espn: 362 },
+        { name: "Barcelona", espn: 83 },
         { name: "FC København", espn: 909 },
         { name: "Danmark", espn: 479 },
       ],
-      // Håndbold via rest_command.fs_sportsdb (TheSportsDB, gratis nøgle: næste kamp pr. hold)
-      handball: [
-        { name: "GOG", sdb: 142777 },
-        { name: "Aalborg", sdb: 141549 },
-        { name: "Danmark", key: "Danmark håndbold" },
+      // Håndbold via rest_command.fs_sportsdb (TheSportsDB, gratis nøgle): alle kampe i ligaerne herunder
+      handball_leagues: [
+        { id: 5135, rounds: 3 }, // HTH Go Ligaen (herrer): næste 3 runder
+        { id: 4980, rounds: 0 }, // EHF Champions League: næste kamp
       ],
       // Faste kampe uden gratis datakilde (håndboldlandsholdet ved VM 2027, gruppe G i Kiel)
       fixtures: [
@@ -194,8 +201,9 @@
       ],
       // Dart (PDC): næste session hentes fra TheSportsDB (liga 4554); store turneringer står her
       darts: {
-        player: "Luke Littler",
         league: 4554,
+        // PDC top 20 (Order of Merit før VM 2026/27 – ret efter behov)
+        top20: ["Luke Littler", "Gian van Veen", "Gerwyn Price", "Luke Humphries", "Jonny Clayton", "Michael van Gerwen", "Ross Smith", "James Wade", "Nathan Aspinall", "Stephen Bunting", "Josh Rock", "Danny Noppert", "Gary Anderson", "Ryan Searle", "Wessel Nijman", "Chris Dobey", "Jermaine Wattimena", "Luke Woodhouse", "Martin Schindler", "Damon Heta"],
         tv: "Viaplay",
         majors: [
           { name: "VM i dart", from: "2026-12-11", to: "2027-01-03", place: "Alexandra Palace, London" },
@@ -1018,7 +1026,7 @@
                 const side = (h) => {
                   const x = c.competitors.find((y) => y.homeAway === h) || {};
                   const n = x.team?.displayName || "";
-                  return { n: DK_TEAM[n] || x.team?.shortDisplayName || n, logo: x.team?.logos?.[0]?.href || x.team?.logo || "", sc: x.score?.displayValue ?? (typeof x.score === "string" ? x.score : null) };
+                  return { n: DK_TEAM[n] || n, sh: DK_TEAM[n] || x.team?.shortDisplayName || n, logo: x.team?.logos?.[0]?.href || x.team?.logo || "", sc: x.score?.displayValue ?? (typeof x.score === "string" ? x.score : null) };
                 };
                 const comp = ev.league?.name || "";
                 out.push({ id: "e" + ev.id, sport: "fod", team: t.key || t.name, date: new Date(ev.date), comp: DK_COMP[comp] || comp, home: side("home"), away: side("away"), state: c.status?.type?.state || (fx ? "pre" : "post"), clock: c.status?.type?.shortDetail || "", tv: tvFor(comp) });
@@ -1028,18 +1036,23 @@
         })
       );
       const hasSdb = !!this._hass.services?.rest_command?.fs_sportsdb;
-      for (const t of S.handball || []) {
-        if (!t.sdb || !hasSdb) continue;
-        for (const p of ["eventsnext"]) {
-          const d = await this._sdb(`${p}.php?id=${t.sdb}`);
-          for (const e of d?.events || d?.results || []) {
-            const ts = e.strTimestamp ? new Date(/Z$|[+-]\d\d:?\d\d$/.test(e.strTimestamp) ? e.strTimestamp : e.strTimestamp + "Z") : new Date(`${e.dateEvent}T${(e.strTime || "00:00:00").slice(0, 8)}Z`);
-            const done = e.intHomeScore !== null && e.intHomeScore !== undefined && e.intHomeScore !== "";
-            out.push({ id: "s" + e.idEvent, sport: "hånd", team: t.key || t.name, date: ts, comp: DK_COMP[e.strLeague] || e.strLeague || "", home: { n: shortTeam(e.strHomeTeam), logo: e.strHomeTeamBadge || "", sc: done ? e.intHomeScore : null }, away: { n: shortTeam(e.strAwayTeam), logo: e.strAwayTeamBadge || "", sc: done ? e.intAwayScore : null }, state: done ? "post" : "pre", tv: e.strTVStation || tvFor(e.strLeague) });
-            const mine = [e.strHomeTeam, e.strAwayTeam].find((n) => shortTeam(n).toLowerCase().includes(String(t.name).toLowerCase()));
-            if (mine) {
-              const b = mine === e.strHomeTeam ? e.strHomeTeamBadge : e.strAwayTeamBadge;
-              if (b) this.data.sportTeams[t.key || t.name] = { ...(this.data.sportTeams[t.key || t.name] || {}), logo: b };
+      const sdbEv = (e) => {
+        const ts = e.strTimestamp ? new Date(/Z$|[+-]\d\d:?\d\d$/.test(e.strTimestamp) ? e.strTimestamp : e.strTimestamp + "Z") : new Date(`${e.dateEvent}T${(e.strTime || "00:00:00").slice(0, 8)}Z`);
+        const H = shortTeam(e.strHomeTeam), A = shortTeam(e.strAwayTeam);
+        if (e.strHomeTeamBadge) this.data.sportTeams[H] = { ...(this.data.sportTeams[H] || {}), logo: e.strHomeTeamBadge, sport: "hånd" };
+        if (e.strAwayTeamBadge) this.data.sportTeams[A] = { ...(this.data.sportTeams[A] || {}), logo: e.strAwayTeamBadge, sport: "hånd" };
+        return { id: "s" + e.idEvent, sport: "hånd", team: "", date: ts, comp: DK_COMP[e.strLeague] || e.strLeague || "", home: { n: H, logo: e.strHomeTeamBadge || "" }, away: { n: A, logo: e.strAwayTeamBadge || "" }, state: "pre", tv: e.strTVStation || tvFor(e.strLeague) };
+      };
+      if (hasSdb) {
+        for (const L of S.handball_leagues || []) {
+          const d = await this._sdb(`eventsnextleague.php?id=${L.id}`);
+          const first = (d?.events || [])[0];
+          for (const e of d?.events || []) out.push(sdbEv(e));
+          const r0 = parseInt(first?.intRound || "0", 10);
+          if (first && r0 > 0 && L.rounds > 0) {
+            for (let r = r0; r < r0 + L.rounds; r++) {
+              const x = await this._sdb(`eventsround.php?id=${L.id}&r=${r}&s=${encodeURIComponent(first.strSeason)}`);
+              for (const e of x?.events || []) if (!(e.intHomeScore !== null && e.intHomeScore !== undefined && e.intHomeScore !== "")) out.push(sdbEv(e));
             }
           }
         }
@@ -1061,7 +1074,7 @@
       for (const e of out) if (e.sport === "fod" && /Premier League/.test(e.comp) && e.date.getDay() === 6 && e.date.getHours() === 13 && e.date.getMinutes() === 30) e.tv = "Prime Video";
       const seen = new Set();
       this.data.sport = out.filter((e) => !isNaN(e.date) && !seen.has(e.id) && seen.add(e.id)).sort((x, y) => x.date - y.date);
-      this.data.sportNoSdb = !hasSdb && (S.handball || []).some((t) => t.sdb);
+      this.data.sportNoSdb = !hasSdb;
       this._schedule();
     }
 
@@ -1328,6 +1341,7 @@
       else if (this.ui.dialog === "shopping") html = this.vShopping();
       else if (this.ui.dialog === "netto") html = this.vNetto();
       else if (this.ui.dialog === "lights") html = this.vLights();
+      else if (this.ui.dialog === "sportfav") html = this.vSportFav();
       ov.innerHTML = html;
       toasts.forEach((t) => ov.appendChild(t));
     }
@@ -2298,102 +2312,138 @@
       </div>`;
     }
 
-    pBall(now) {
+    _sportFavs() {
+      let f = null;
+      try {
+        f = JSON.parse(localStorage.getItem("fs_sport_favs") || "null");
+      } catch (e) {}
+      return new Set((Array.isArray(f) ? f : this.cfg.sport?.favorites || []).map((x) => String(x).toLowerCase()));
+    }
+
+    _sportFavToggle(name) {
+      const cur = [...this._sportFavs()];
+      const k = String(name).toLowerCase();
+      const all = this._sportNames();
+      const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+      // gem med pæne navne
+      localStorage.setItem("fs_sport_favs", JSON.stringify(next.map((x) => all.find((n) => n.toLowerCase() === x) || x)));
+    }
+
+    _sportNames() {
+      const S = this.cfg.sport || {};
+      const hb = new Set(["Danmark"]);
+      for (const e of this.data.sport || []) if (e.sport === "hånd") [e.home.n, e.away.n].forEach((n) => n && hb.add(n));
+      return [...(S.football || []).map((t) => t.name), ...[...hb].sort((a, b) => a.localeCompare(b, "da")), ...((S.darts || {}).top20 || [])];
+    }
+
+    _sportUi() {
       const S = this.cfg.sport || {};
       const D = S.darts || {};
-      const all = (this.data.sport || []).filter((e) => e.state !== "post" && e.date > now - 3 * 3600000);
-      const teams = [...(S.football || []).map((t) => ({ ...t, sport: "fod" })), ...(S.handball || []).map((t) => ({ ...t, sport: "hånd" }))];
-      if (D.league || (D.majors || []).length) teams.push({ name: "Dart", key: "Dart", sport: "dart" });
-      const favs = (S.favorites || []).map((x) => String(x).toLowerCase());
-      const isFav = (n) => !!n && favs.some((f) => String(n).toLowerCase().includes(f) || f.includes(String(n).toLowerCase()));
+      const favs = this._sportFavs();
+      const isFav = (n) => !!n && favs.has(String(n).toLowerCase());
       const star = (n) => (isFav(n) ? `<span style="color:#d8c97a;font-size:.95em;margin-left:3px">★</span>` : "");
       const svcs = (S.services || []).map((x) => (typeof x === "string" ? { name: x, covers: [x] } : x));
       const viaMine = (tv) => {
         const t = String(tv || "").toLowerCase();
         return svcs.filter((v) => (v.covers || [v.name]).some((c) => t.includes(String(c).toLowerCase()))).map((v) => v.name);
       };
-      const emo = (sp) => (sp === "hånd" ? "🤾" : sp === "dart" ? "🎯" : "⚽");
+      const tvPill = (tv, big) => {
+        const mineL = viaMine(tv), mine = mineL.length > 0;
+        return `<span style="display:inline-flex;align-items:center;gap:6px;max-width:100%;background:${mine ? "rgba(141,181,150,.2)" : "rgba(201,184,102,.14)"};color:${mine ? "#a9d0b2" : "#d8c97a"};border-radius:8px;padding:${big ? "5px 9px" : "3px 8px"};font-size:${big ? 12.5 : 12}px;font-weight:600;white-space:nowrap;overflow:hidden">${I.tv(big ? 13 : 12)}<span class="ellipsis">${esc(mine ? mineL.join(" / ") : tv || "TV ukendt")}</span></span>`;
+      };
       const logo = (o, sz) => {
         if (safeUrl(o.logo)) return `<img src="${esc(o.logo)}" style="width:${sz}px;height:${sz}px;object-fit:contain;flex:none">`;
         if (FLAG[o.n]) return `<span style="font-size:${Math.round(sz * 0.8)}px;line-height:${sz}px;width:${sz}px;text-align:center;flex:none">${FLAG[o.n]}</span>`;
         return `<span style="width:${sz}px;height:${sz}px;border-radius:50%;background:#2a2a2e;display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(sz * 0.36)}px;font-weight:700;color:#c7c7cc;flex:none">${esc(String(o.n || "?").slice(0, 3).toUpperCase())}</span>`;
       };
+      const dartFav = (D.top20 || []).some(isFav);
+      const evFav = (e) => isFav(e.home.n) || isFav(e.away.n) || (e.sport === "dart" && dartFav);
+      return { S, D, favs, isFav, star, tvPill, logo, evFav };
+    }
+
+    pBall(now) {
+      const { S, D, isFav, star, tvPill, logo, evFav } = this._sportUi();
+      const view = this.ui.sportView || "fav";
+      const kind = this.ui.sportKind || "all";
+      const emo = (sp) => (sp === "hånd" ? "🤾" : sp === "dart" ? "🎯" : "⚽");
       const dayTxt = (d) => {
         const diff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
-        return diff === 0 ? "I dag" : diff === 1 ? "I morgen" : `${DAYS_SHORT[d.getDay()]} ${d.getDate()}. ${MON3[d.getMonth()]}`;
+        const base = `${DAYS_SHORT[d.getDay()]} ${d.getDate()}. ${MON3[d.getMonth()]}`;
+        return diff === 0 ? `I dag · ${base}` : diff === 1 ? `I morgen · ${base}` : base;
       };
-      const when = (d) => `${dayTxt(d)} · ${hhmm(d)}`;
-      const tvPill = (tv, big) => {
-        const mineL = viaMine(tv), mine = mineL.length > 0;
-        return `<span style="display:inline-flex;align-items:center;gap:6px;max-width:100%;background:${mine ? "rgba(141,181,150,.2)" : "rgba(201,184,102,.14)"};color:${mine ? "#a9d0b2" : "#d8c97a"};border-radius:8px;padding:${big ? "5px 9px" : "3px 8px"};font-size:${big ? 12.5 : 12}px;font-weight:600;white-space:nowrap;overflow:hidden">${I.tv(big ? 13 : 12)}<span class="ellipsis">${esc(mine ? mineL.join(" / ") : tv || "TV ukendt")}</span></span>`;
-      };
-      const isMine = (side, t) => String(side.n || "").toLowerCase().includes(String(t.name).toLowerCase()) || (t.name === "FC København" && /k(ø|o)benhavn/i.test(side.n));
-      const standing = (s) => {
-        const m = String(s || "").match(/^(\d+)\w* in (.+)$/);
-        return m ? `${m[1]}. plads · ${DK_COMP[m[2]] || m[2]}` : s || "";
-      };
-      const majors = (D.majors || []).map((m) => ({ ...m, f: new Date(m.from + "T00:00:00"), t: new Date(m.to + "T23:59:59") })).filter((m) => m.t >= now);
-      const n = Math.max(1, teams.length);
-      const gap = 8, cw = Math.floor((1247 - gap * (n - 1)) / n);
-      const cards = teams
-        .map((t, i) => {
-          const key = t.key || t.name;
-          const next = all.find((e) => e.team === key);
-          const info = (this.data.sportTeams || {})[key] || {};
-          const head = { n: t.name, logo: info.logo || "" };
-          let sub = standing(info.standing), body;
-          if (t.sport === "dart") {
-            const cur = majors[0];
-            sub = D.player ? `${esc(D.player)}${star(D.player)}` : "";
-            body = next
-              ? `<div class="lbl" style="margin-top:14px">Næste session</div>
-                 <div style="font-size:13px;color:#d8c97a;margin-top:3px;font-weight:600">${next.noTime ? dayTxt(next.date) : when(next.date)}</div>
-                 <div style="font-size:13.5px;font-weight:700;margin-top:10px;line-height:1.3;max-height:54px;overflow:hidden">${esc(next.title)}</div>
-                 <div class="muted ellipsis" style="font-size:11.5px;margin-top:3px">${esc(next.comp)}</div>
-                 <div style="margin-top:12px">${tvPill(next.tv, true)}</div>`
-              : `<div class="muted" style="font-size:12.5px;margin-top:18px">${cur ? "Næste turnering:" : "Ingen kommende turneringer"}</div>${cur ? `<div style="font-weight:700;margin-top:6px">${esc(cur.name)}</div><div class="muted" style="font-size:12px">${cur.f.getDate()}. ${MON3[cur.f.getMonth()]}</div><div style="margin-top:12px">${tvPill(D.tv, true)}</div>` : ""}`;
-            if (cur && cur.f <= now) body += `<div class="muted ellipsis" style="position:absolute;left:12px;right:12px;bottom:12px;font-size:11.5px">${esc(cur.name)} til ${cur.t.getDate()}. ${MON3[cur.t.getMonth()]}</div>`;
-          } else if (next) {
-            const mineHome = isMine(next.home, t);
-            const opp = mineHome ? next.away : next.home;
-            const live = next.state === "in";
-            body = `<div class="lbl" style="margin-top:14px">${live ? '<span style="color:#b9737b">● Live nu</span>' : "Næste kamp"}</div>
-              <div style="font-size:13px;color:#d8c97a;margin-top:3px;font-weight:600">${live ? "I gang" : when(next.date)}</div>
-              <div class="muted ellipsis" style="font-size:11.5px;margin-top:2px">${esc(next.comp)}</div>
-              <div style="display:flex;flex-direction:column;align-items:center;margin-top:12px">${logo(opp, 44)}
-                <div class="ellipsis" style="max-width:100%;font-size:13px;font-weight:700;margin-top:6px">${mineHome ? "mod" : "ude mod"} ${esc(opp.n)}${star(opp.n)}</div></div>
-              <div style="margin-top:12px;text-align:center">${tvPill(next.tv, true)}</div>`;
-          } else {
-            body = `<div class="muted" style="font-size:12.5px;margin-top:18px">${t.sdb && this.data.sportNoSdb ? "Mangler rest_command.fs_sportsdb i Home Assistant" : this.data.sport ? "Ingen kommende kampe" : "Henter kampe …"}</div>`;
-          }
-          const fav = isFav(t.name) || (t.sport === "dart" && D.player && isFav(D.player));
-          return `<div class="card" style="left:${i * (cw + gap)}px;top:0;width:${cw}px;height:300px;padding:12px;${fav ? "box-shadow:inset 0 0 0 1.5px rgba(216,201,122,.45)" : ""}">
-            <div class="between" style="gap:4px"><span class="row" style="gap:6px;min-width:0">${logo(head, 22)}<b class="ellipsis" style="font-size:13.5px">${esc(t.name)}</b>${t.sport === "dart" ? "" : star(t.name)}</span></div>
-            <div class="muted ellipsis" style="font-size:11px;margin-top:4px;min-height:14px">${sub}</div>
-            ${body}</div>`;
+      const up = (this.data.sport || []).filter((e) => e.state !== "post" && e.date > now - 3 * 3600000);
+      const shown = up.filter((e) => (kind === "all" || e.sport === kind) && (view === "all" || evFav(e))).slice(0, 80);
+      const chip = (a, v, label, on) => `<button data-a="${a}" data-v="${v}" class="btn" style="height:38px;padding:0 14px;font-size:13.5px;${on ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${label}</button>`;
+      const bar = `<div style="position:absolute;left:0;top:0;width:1247px;height:40px;display:flex;align-items:center;gap:8px">
+        ${chip("sview", "fav", "★ Mine favoritter", view === "fav")}${chip("sview", "all", "Vis alt", view === "all")}
+        <span style="width:14px"></span>
+        ${chip("skind", "all", "Alle sportsgrene", kind === "all")}${chip("skind", "fod", "⚽ Fodbold", kind === "fod")}${chip("skind", "hånd", "🤾 Håndbold", kind === "hånd")}${chip("skind", "dart", "🎯 Dart", kind === "dart")}
+        <span style="flex:1"></span>${chip("dialog", "sportfav", "☆ Vælg favoritter", false)}</div>`;
+      let lastDay = "";
+      const rows = shown
+        .map((e) => {
+          const dk = dayTxt(e.date);
+          const head = dk !== lastDay ? `<div class="lbl" style="margin:12px 0 2px;color:#d8c97a">${esc(dk)}</div>` : "";
+          lastDay = dk;
+          const name = e.title
+            ? `<b class="ellipsis" style="font-size:14px">${esc(e.title)}</b>`
+            : `${logo(e.home, 24)}<b class="ellipsis" style="font-size:14px">${esc(e.home.sh || e.home.n)}${star(e.home.n)} – ${esc(e.away.sh || e.away.n)}${star(e.away.n)}</b>${logo(e.away, 24)}`;
+          return `${head}<div class="sep row" style="gap:12px;padding:7px 0;align-items:center">
+            <div style="width:58px;flex:none;font-size:13.5px;font-weight:600;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "Live" : e.noTime ? "–" : hhmm(e.date)}</div>
+            <span style="font-size:15px;flex:none">${emo(e.sport)}</span>
+            <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${name}</div>
+            <div class="muted ellipsis" style="width:150px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
+            <div style="width:150px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
         })
         .join("");
-      const row = (e) => {
-        const name = e.title
-          ? `<b class="ellipsis" style="font-size:14px">${esc(e.title)}</b>`
-          : `${logo(e.home, 24)}<b class="ellipsis" style="font-size:14px">${esc(e.home.n)}${star(e.home.n)} – ${esc(e.away.n)}${star(e.away.n)}</b>${logo(e.away, 24)}`;
-        return `<div class="sep row" style="gap:12px;padding:8px 0;align-items:center">
-          <div style="width:112px;flex:none"><div style="font-size:13.5px;font-weight:600;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "● Live nu" : dayTxt(e.date)}</div><div class="muted" style="font-size:12px">${e.noTime ? "tid følger" : "kl. " + hhmm(e.date)}</div></div>
-          <span style="font-size:16px;flex:none">${emo(e.sport)}</span>
-          <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${name}</div>
-          <div class="muted ellipsis" style="width:140px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
-          <div style="width:160px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
-      };
-      const mrow = (m) => {
-        const on = m.f <= now;
-        return `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><b class="ellipsis" style="font-size:13.5px">${on ? '<span style="color:#b9737b">● </span>' : ""}${esc(m.name)}</b><span style="flex:none;font-size:12.5px;color:#d8c97a;font-weight:600">${on ? "I gang" : `${m.f.getDate()}. ${MON3[m.f.getMonth()]}`}</span></div>
-          <div class="muted ellipsis" style="font-size:11.5px">${on ? `til ${m.t.getDate()}. ${MON3[m.t.getMonth()]}` : `${m.f.getDate()}.–${m.t.getDate()}. ${MON3[m.t.getMonth()]}`} · ${esc(m.place || "")}</div></div>`;
-      };
-      return `${cards}
-        <div class="card" style="left:0;top:308px;width:828px;height:308px"><div class="between"><div class="lbl">Kommende kampe · hvor ser du dem</div><span class="muted" style="font-size:11.5px">TV ud fra danske rettigheder</span></div>
-          <div style="margin-top:4px">${all.slice(0, 5).map(row).join("") || `<div class="muted" style="font-size:13px;margin-top:10px">${this.data.sport ? "Ingen kommende kampe" : "Henter kampe …"}</div>`}</div></div>
-        <div class="card" style="left:836px;top:308px;width:411px;height:308px"><div class="between"><div class="lbl">🎯 Store dartturneringer</div>${tvPill(D.tv)}</div>
-          <div style="margin-top:4px">${majors.slice(0, 5).map(mrow).join("") || `<div class="muted" style="font-size:13px;margin-top:10px">Ingen kommende turneringer</div>`}</div></div>`;
+      const empty = this.data.sport ? (view === "fav" ? "Ingen kommende kampe for dine favoritter – tryk ‘Vis alt’ eller vælg flere favoritter." : "Ingen kommende kampe") : "Henter kampe …";
+      // favoritter: næste kamp pr. hold
+      const favTeams = this._sportNames().filter((n) => isFav(n) && !(D.top20 || []).includes(n));
+      const favRows = favTeams
+        .map((n) => {
+          const e = up.find((x) => x.home.n === n || x.away.n === n);
+          const info = (this.data.sportTeams || {})[n] || {};
+          const lg = info.logo || (e ? (e.home.n === n ? e.home.logo : e.away.logo) : "");
+          const opp = e ? (e.home.n === n ? `mod ${e.away.sh || e.away.n}` : `ude mod ${e.home.sh || e.home.n}`) : "Ingen kampe fundet";
+          return `<div class="sep row" style="gap:10px;padding:8px 0;align-items:center">${logo({ n, logo: lg }, 28)}
+            <div style="flex:1;min-width:0"><div class="ellipsis" style="font-size:14px;font-weight:700">${esc(n)}${star(n)}</div>
+            <div class="muted ellipsis" style="font-size:12px">${e ? `${esc(dayTxt(e.date).replace(/ · .*/, ""))} ${e.noTime ? "" : "kl. " + hhmm(e.date)} · ` : ""}${esc(opp)}</div></div>
+            ${e ? `<div style="flex:none;max-width:130px">${tvPill(e.tv)}</div>` : ""}</div>`;
+        })
+        .join("");
+      const majors = (D.majors || []).map((m) => ({ ...m, f: new Date(m.from + "T00:00:00"), t: new Date(m.to + "T23:59:59") })).filter((m) => m.t >= now);
+      const nextDart = up.find((e) => e.sport === "dart");
+      const myDarts = (D.top20 || []).filter(isFav);
+      const dartHtml = `${nextDart ? `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><b class="ellipsis" style="font-size:13.5px">${esc(nextDart.title)}</b><span style="flex:none;font-size:12.5px;color:#d8c97a;font-weight:600">${esc(dayTxt(nextDart.date).replace(/ · .*/, ""))}</span></div><div class="muted ellipsis" style="font-size:11.5px">Næste session · ${esc(nextDart.comp)}</div></div>` : ""}
+        ${majors
+          .slice(0, nextDart ? 2 : 3)
+          .map((m) => {
+            const on = m.f <= now;
+            return `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><b class="ellipsis" style="font-size:13.5px">${on ? '<span style="color:#b9737b">● </span>' : ""}${esc(m.name)}</b><span style="flex:none;font-size:12.5px;color:#d8c97a;font-weight:600">${on ? `til ${m.t.getDate()}. ${MON3[m.t.getMonth()]}` : `${m.f.getDate()}. ${MON3[m.f.getMonth()]}`}</span></div><div class="muted ellipsis" style="font-size:11.5px">${esc(m.place || "")}</div></div>`;
+          })
+          .join("")}
+        <div class="muted ellipsis" style="font-size:12px;margin-top:8px">Dine spillere: ${myDarts.length ? myDarts.map((n) => `<b style="color:#fff">${esc(n)}</b>${star(n)}`).join(", ") : "ingen valgt"}</div>`;
+      return `${bar}
+        <div class="card" style="left:0;top:48px;width:828px;height:568px;display:flex;flex-direction:column"><div class="between"><div class="lbl">Kommende kampe · hvor ser du dem</div><span class="muted" style="font-size:11.5px">${shown.length} kampe · grøn = jeres tjenester</span></div>
+          <div style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:2px;padding-right:4px">${rows || `<div class="muted" style="font-size:13px;margin-top:12px">${empty}</div>`}</div></div>
+        <div class="card" style="left:836px;top:48px;width:411px;height:318px;display:flex;flex-direction:column"><div class="lbl">★ Dine hold · næste kamp</div>
+          <div style="flex:1;overflow-y:auto;margin-top:2px">${favRows || `<div class="muted" style="font-size:13px;margin-top:12px">Ingen favorithold valgt.</div>`}</div></div>
+        <div class="card" style="left:836px;top:374px;width:411px;height:242px;overflow:hidden"><div class="between"><div class="lbl">🎯 Dart</div>${tvPill(D.tv)}</div><div style="margin-top:2px">${dartHtml}</div></div>`;
+    }
+
+    vSportFav() {
+      const { S, D, isFav } = this._sportUi();
+      const names = this._sportNames();
+      const fb = (S.football || []).map((t) => t.name);
+      const dt = D.top20 || [];
+      const hb = names.filter((n) => !fb.includes(n) && !dt.includes(n));
+      const btn = (n) => `<button type="button" data-a="sfav" data-v="${esc(n)}" class="btn" style="height:38px;padding:0 12px;font-size:13.5px;justify-content:flex-start;${isFav(n) ? "background:rgba(201,184,102,.18);border-color:rgba(216,201,122,.6);color:#fff" : ""}"><span style="color:${isFav(n) ? "#d8c97a" : "#6b6b70"};margin-right:6px">${isFav(n) ? "★" : "☆"}</span>${esc(n)}</button>`;
+      const sec = (t, arr) => `<div class="lbl" style="margin:14px 0 8px">${t}</div><div style="display:flex;flex-wrap:wrap;gap:8px">${arr.map(btn).join("")}</div>`;
+      return `<div class="overlay"><div class="dialog" style="width:980px;max-height:700px;overflow:auto">
+        <div class="between"><h3>Vælg favoritter</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        <div class="muted" style="font-size:13px">Tryk for at slå til/fra. Favoritter får ★ og vises under ‘Mine favoritter’.</div>
+        ${sec("⚽ Fodbold", fb)}${sec("🤾 Håndbold", hb)}${sec("🎯 Dart · PDC top 20", dt)}
+        <div class="row" style="margin-top:18px;justify-content:flex-end"><button type="button" data-a="close" class="btn primary" style="height:44px;padding:0 24px">Færdig</button></div></div></div>`;
     }
 
     pHouse(now) {
@@ -3011,6 +3061,15 @@
           break;
         case "close":
           this.ui.dialog = null;
+          break;
+        case "sfav":
+          this._sportFavToggle(v);
+          break;
+        case "sview":
+          this.ui.sportView = v;
+          break;
+        case "skind":
+          this.ui.sportKind = v;
           break;
         case "dim": {
           const st = this.s(ent);
