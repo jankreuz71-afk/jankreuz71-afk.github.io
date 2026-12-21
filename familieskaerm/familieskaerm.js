@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.10.0";
+  const VERSION = "0.11.0";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -113,13 +113,14 @@
       ],
     },
 
-    spotify: { entity: "media_player.spotify", sources: [] }, // tom = brug source_list
+    // Spotify: entity = Spotify-kontoen. speakers = højttalere (fx Sonos) der afspiller og kan gennemse Spotify.
+    spotify: { entity: "media_player.spotify", sources: [], speakers: [] },
 
     shopping: { entity: "todo.shopping_list", recipes_url: null },
 
     // Netto via Salling Group API (nøglen ligger i secrets.yaml, kaldene sker i Home Assistant).
     // madspild = rest-sensor med første Netto i postnummeret, suggest = rest_command til varesøgning.
-    netto: { madspild: "sensor.netto_madspild", suggest: "salling_produktforslag" },
+    netto: { madspild: "sensor.netto_madspild", suggest: "salling_produktforslag", api: false }, // api: true når salling_token er sat
 
     // Lys (WiZ m.fl.). Tryk på Lys-kortet på Overblik åbner styringen.
     // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
@@ -175,6 +176,10 @@
       ],
     },
   };
+
+  // Varekatalog (almindelige dagligvarer, fx fra Netto) til indkøbslisten – ingen persondata
+  const CATALOG = {"Frugt & grønt": "Bananer|Æbler|Pærer|Appelsiner|Clementiner|Citroner|Lime|Vindruer|Jordbær|Blåbær|Hindbær|Kiwi|Mango|Ananas|Melon|Vandmelon|Avocado|Agurk|Tomater|Cherrytomater|Peberfrugt|Gulerødder|Kartofler|Bagekartofler|Søde kartofler|Løg|Rødløg|Hvidløg|Ingefær|Forårsløg|Porrer|Broccoli|Blomkål|Spidskål|Hvidkål|Rødkål|Rosenkål|Squash|Aubergine|Champignon|Salat|Icebergsalat|Spinat|Rucola|Majs|Ærter|Grønne bønner|Asparges|Selleri|Rødbeder|Pastinak|Persille|Basilikum|Purløg|Dild|Koriander|Frisk mynte", "Mejeri & æg": "Letmælk|Minimælk|Sødmælk|Skummetmælk|Havredrik|Kærnemælk|A38|Yoghurt naturel|Græsk yoghurt|Skyr|Frugtyoghurt|Piskefløde|Madlavningsfløde|Creme fraiche 18%|Creme fraiche 9%|Smør|Kærgården|Bakkedal|Æg|Skrabeæg|Økologiske æg|Ost i skiver|Skæreost|Revet ost|Mozzarella|Feta|Parmesan|Hytteost|Smøreost|Flødeost|Brie|Rygeost|Mælkesnitte|Koldskål|Kammerjunkere|Smoothie|Juice", "Brød & bageri": "Rugbrød|Toastbrød|Franskbrød|Grovboller|Hvide boller|Burgerboller|Pølsebrød|Wraps|Tortillas|Pitabrød|Naanbrød|Knækbrød|Rugbrødschips|Croissanter|Kanelsnegle|Wienerbrød|Baguette|Flutes|Hotdogbrød|Pandekager|Kiks|Tvebakker", "Kød & fisk": "Hakket oksekød|Hakket svinekød|Hakket kylling|Hakket kalv og flæsk|Kyllingebryst|Kyllingelår|Hel kylling|Kyllingeinderfilet|Svinemørbrad|Nakkekoteletter|Koteletter|Flæskesteg|Bacon|Bacon i tern|Medisterpølse|Pølser|Grillpølser|Frikadeller|Oksefilet|Bøffer|Culottesteg|Kalkunbryst|Laks|Torsk|Rejer|Tun på dåse|Makrel i tomat|Sild|Fiskefrikadeller|Rogn", "Pålæg": "Leverpostej|Rullepølse|Hamburgerryg|Skinke|Spegepølse|Salami|Kyllingepålæg|Kalkunpålæg|Hønsesalat|Rejesalat|Italiensk salat|Makrel salat|Æggesalat|Pålægschokolade|Nutella|Peanutbutter|Marmelade|Honning", "Frost": "Frosne ærter|Frossen spinat|Frossen broccoli|Wokgrøntsager|Frosne bær|Frosne jordbær|Pommes frites|Kartoffelbåde|Fiskefileter|Fiskepinde|Frossen pizza|Lasagne|Kyllingenuggets|Is|Isvafler|Flødeboller|Frossen brød|Forårsruller", "Kolonial": "Pasta|Spaghetti|Lasagneplader|Ris|Basmatiris|Risengrød ris|Havregryn|Müsli|Cornflakes|Mel|Hvedemel|Sukker|Flormelis|Bagepulver|Gær|Vaniljesukker|Kakao|Rasp|Bouillon|Hakkede tomater|Tomatpuré|Passata|Kokosmælk|Kikærter|Kidneybønner|Linser|Majs på dåse|Olivenolie|Rapsolie|Eddike|Ketchup|Remoulade|Sennep|Mayonnaise|Soja|Sweet chili|Pesto|Salt|Peber|Paprika|Karry|Kanel|Oregano|Taco krydderi|Tacoskaller|Salsa|Nudler|Supper|Pastasauce|Sirup|Rosiner|Nødder|Mandler", "Snacks & slik": "Chips|Popcorn|Saltstænger|Peanuts|Chokolade|Mørk chokolade|Vingummi|Lakrids|Slik|Småkager|Digestive|Kiks med chokolade|Mysli-barer|Riskiks", "Drikkevarer": "Kaffe|Kaffebønner|Instant kaffe|Te|Danskvand|Kildevand|Sodavand|Cola|Cola zero|Appelsinjuice|Æblejuice|Saftevand|Øl|Alkoholfri øl|Rødvin|Hvidvin|Energidrik|Kakaomælk", "Husholdning": "Toiletpapir|Køkkenruller|Servietter|Opvaskemiddel|Opvasketabs|Vaskemiddel|Skyllemiddel|Rengøringsmiddel|Universalrengøring|Klude|Svampe|Affaldsposer|Fryseposer|Bagepapir|Sølvpapir|Husholdningsfilm|Stearinlys|Batterier|Pærer|Tændstikker", "Personlig pleje": "Tandpasta|Tandbørster|Shampoo|Balsam|Showergel|Sæbe|Håndsæbe|Deodorant|Barberblade|Vatpinde|Vatrondeller|Bind|Tamponer|Plaster|Solcreme|Håndcreme", "Baby & børn": "Bleer|Vådservietter|Modermælkserstatning|Grød til baby|Babymos|Frugtpose|Børneyoghurt|Madpakkeposer"};
+  const catItems = Object.entries(CATALOG).flatMap(([c, v]) => v.split("|").map((n) => ({ n, c, k: n.toLowerCase() })));
 
   const PAGES = [
     ["home", "Overblik"],
@@ -665,6 +670,19 @@
       this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="stage"><header></header><main></main><div id="ov"></div></div>`;
       this.stage = this.shadowRoot.querySelector(".stage");
       this.shadowRoot.addEventListener("click", (e) => this._click(e));
+      // Autoudfyld fra varekataloget, mens der skrives (uden at tegne hele skærmen om)
+      this.shadowRoot.addEventListener("input", (e) => {
+        const t = e.target;
+        if (t?.name !== "item" || !t.closest?.('form[data-f="todo"]')) return;
+        const box = this.shadowRoot.getElementById("catsugg");
+        if (!box) return;
+        const q = t.value.trim().toLowerCase();
+        if (q.length < 2) return void (box.innerHTML = "");
+        const hits = catItems.filter((x) => x.k.startsWith(q)).concat(catItems.filter((x) => !x.k.startsWith(q) && x.k.includes(q))).slice(0, 10);
+        box.innerHTML = hits
+          .map((x) => `<button type="button" data-a="todo_add" data-v="${esc(x.n)}" style="padding:7px 11px;border-radius:10px;font-size:13px;font-weight:600;background:#f4f4f5;color:#111">${esc(x.n)} <span style="color:#777;font-weight:400;font-size:11.5px">${esc(x.c)}</span></button>`)
+          .join("");
+      });
       this.shadowRoot.addEventListener("submit", (e) => {
         e.preventDefault();
         this._submit(e.target);
@@ -833,10 +851,16 @@
     }
 
     async _loadBrowse() {
-      const e = this.cfg.spotify.entity;
-      if (!e || !this._hass.states[e]) return;
+      // Gennemse via en afspiller der understøtter det (Spotify-kontoen kun når en enhed er aktiv; Sonos altid)
+      const sp = this.cfg.spotify || {};
+      const cands = [sp.entity, ...(sp.speakers || []).map((x) => x.entity)].filter((x) => this.s(x));
+      const e = cands.find((x) => (this.a(x, "supported_features") || 0) & 131072);
+      if (!e) return;
+      this._browseVia = e;
       try {
-        const root = await this._hass.callWS({ type: "media_player/browse_media", entity_id: e });
+        let root = await this._hass.callWS({ type: "media_player/browse_media", entity_id: e });
+        const lib = (root.children || []).find((c) => /^spotify:\/\//.test(c.media_content_id || "") && !/playlist|album|recent/i.test(c.title || ""));
+        if (lib) root = await this._hass.callWS({ type: "media_player/browse_media", entity_id: e, media_content_id: lib.media_content_id, media_content_type: lib.media_content_type });
         const find = (re) => (root.children || []).find((c) => re.test(c.title || "") || re.test(c.media_content_id || ""));
         const map = { playlists: find(/playlist/i), albums: find(/album/i), recent: find(/recent|senest/i) };
         for (const [k, node] of Object.entries(map)) {
@@ -902,6 +926,17 @@
     a(id, k) {
       return this.s(id)?.attributes?.[k];
     }
+    // Aktiv afspiller: valgt højttaler > en der spiller > Spotify-kontoen (hvis den kan styres) > første højttaler
+    player() {
+      const sp = this.cfg.spotify || {};
+      const spk = (sp.speakers || []).map((x) => x.entity).filter((e) => this.s(e));
+      if (this.ui.speaker && this.s(this.ui.speaker)) return this.ui.speaker;
+      const playing = spk.find((e) => this.v(e) === "playing");
+      if (playing) return playing;
+      if (this.v(sp.entity) === "playing" || (this.a(sp.entity, "supported_features") || 0) & 16384) return sp.entity;
+      return spk[0] || sp.entity;
+    }
+
     // Netto madspild: [{ desc, img, newP, oldP, pct, stock, unit, end }]
     netto() {
       const id = this.cfg.netto?.madspild;
@@ -1252,7 +1287,7 @@
       const locked = this.v(this.ce("lock")) === "locked";
       const climOn = this.v(this.ce("climate")) && this.v(this.ce("climate")) !== "off";
       const seatOn = this.v(this.ce("seat_fl")) && !/off|fra/i.test(this.v(this.ce("seat_fl")));
-      const mp = this.s(this.cfg.spotify.entity);
+      const mp = this.s(this.player());
       const playing = mp?.state === "playing";
       const lightsOn = Object.keys(this._hass.states).filter((k) => k.startsWith("light.") && this._hass.states[k].state === "on").length;
       const todo = this.data.todo.filter((i) => i.status === "needs_action").length;
@@ -1943,7 +1978,7 @@
     }
 
     pMusic() {
-      const id = this.cfg.spotify.entity;
+      const id = this.player();
       const mp = this.s(id);
       const a = mp?.attributes || {};
       const playing = mp?.state === "playing";
@@ -1952,7 +1987,8 @@
       if (playing && a.media_position_updated_at) pos += (Date.now() - new Date(a.media_position_updated_at)) / 1000;
       const fmt = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
       const vol = Math.round((a.volume_level || 0) * 100);
-      const sources = (this.cfg.spotify.sources?.length ? this.cfg.spotify.sources : a.source_list) || [];
+      const spk = (this.cfg.spotify.speakers || []).filter((x) => this.s(x.entity));
+      const sources = spk.length ? [] : (this.cfg.spotify.sources?.length ? this.cfg.spotify.sources : a.source_list) || [];
       const tab = this.ui.musicTab;
       const items = this.data.browse[tab] || [];
       const per = 18;
@@ -1980,7 +2016,9 @@
           ${Array.from({ length: 10 }, (_, i) => `<button data-a="vol" data-v="${(i + 1) / 10}" style="flex:1;height:${12 + i * 1.8}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? "#8fb3ad" : "#2e2e33"}"></button>`).join("")}
           <span class="muted" style="font-size:12px;width:40px;text-align:right">${vol}%</span></div>
         <div class="lbl" style="margin-top:22px;font-size:11px">Afspil på</div>
-        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${sources
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${spk
+          .map((x) => `<button data-a="speaker" data-v="${esc(x.entity)}" class="pill" style="padding:8px 13px;${x.entity === id ? "background:var(--accent);color:#fff" : ""}">${this.v(x.entity) === "playing" ? "♪ " : ""}${esc(x.name)}</button>`)
+          .join("")}${sources
           .slice(0, 8)
           .map((s) => `<button data-a="src" data-v="${esc(s)}" class="pill" style="padding:8px 13px;${s === a.source ? "background:var(--accent);color:#fff" : ""}">${esc(s)}</button>`)
           .join("")}</div>
@@ -2001,7 +2039,7 @@
             <div class="ellipsis" style="font-weight:600;font-size:13.5px;margin-top:6px">${esc(it.title)}</div></button>`
                   )
                   .join("")
-              : `<div class="muted" style="grid-column:1/-1;font-size:14px">Henter fra Spotify … (kræver Spotify-integrationen)</div>`
+              : `<div class="muted" style="grid-column:1/-1;font-size:14px">${this._browseVia ? "Henter fra Spotify …" : "Kan ikke gennemse Spotify – tilføj Sonos-højttalere under spotify.speakers"}</div>`
           }
         </div>
       </div>`;
@@ -2350,20 +2388,35 @@
 
     vShopping() {
       const items = this.data.todo;
-      return `<div class="overlay"><form class="dialog" data-f="todo" style="max-height:600px;overflow:auto">
-        <div class="between"><h3>Indkøbsliste</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
-        <div class="row" style="gap:8px"><input name="item" placeholder="Tilføj vare …" value="${esc(this.data.suggQ || "")}" style="margin:0"><button type="button" data-a="suggest" class="btn" style="width:auto;padding:0 14px;white-space:nowrap">Find vare</button><button type="submit" class="btn primary" style="width:60px">${I.plus(16)}</button></div>
-        ${this.vSugg()}
-        <div style="margin-top:10px">${
-          items.length
-            ? items
-                .map(
-                  (it) => `<button type="button" data-a="todo_toggle" data-v="${esc(it.uid)}" class="row sep" style="gap:12px;width:100%;padding:10px 0;text-align:left;${it.status === "completed" ? "opacity:.45;text-decoration:line-through" : ""}">
-            <span style="width:22px;height:22px;border-radius:6px;border:2px solid #555;display:flex;align-items:center;justify-content:center;color:var(--accent)">${it.status === "completed" ? I.check(14) : ""}</span>${esc(it.summary)}</button>`
-                )
-                .join("")
-            : `<div class="muted">Listen er tom</div>`
-        }</div></form></div>`;
+      const open = items.filter((i) => i.status !== "completed");
+      const done = items.filter((i) => i.status === "completed");
+      const cats = Object.keys(CATALOG);
+      const cat = this.ui.cat || cats[0];
+      const onList = new Set(open.map((i) => (i.summary || "").toLowerCase()));
+      const tile = (n) => `<button type="button" data-a="todo_add" data-v="${esc(n)}" style="padding:7px 11px;border-radius:10px;font-size:13px;font-weight:500;background:${onList.has(n.toLowerCase()) ? "rgba(143,179,173,.25)" : "#26262a"};border:1px solid ${onList.has(n.toLowerCase()) ? "#8fb3ad" : "#333338"}">${esc(n)}</button>`;
+      const row = (it) => `<button type="button" data-a="todo_toggle" data-v="${esc(it.uid)}" class="row sep" style="gap:12px;width:100%;padding:9px 0;text-align:left;${it.status === "completed" ? "opacity:.45;text-decoration:line-through" : ""}">
+            <span style="width:22px;height:22px;border-radius:6px;border:2px solid #555;display:flex;align-items:center;justify-content:center;color:var(--accent);flex:none">${it.status === "completed" ? I.check(14) : ""}</span>${esc(it.summary)}</button>`;
+      return `<div class="overlay"><form class="dialog" data-f="todo" style="width:980px;height:600px;display:grid;grid-template-columns:1fr 330px;gap:22px;padding:20px">
+        <div style="display:flex;flex-direction:column;min-height:0">
+          <div class="between"><h3 style="margin:0">Find varer</h3><span class="muted" style="font-size:12.5px">${catItems.length} almindelige dagligvarer</span></div>
+          <div class="row" style="gap:8px;margin-top:10px;position:relative"><input name="item" autocomplete="off" placeholder="Skriv fx mæl, rug, kaffe …" style="margin:0">
+            ${this.cfg.netto?.api ? `<button type="button" data-a="suggest" class="btn" style="width:auto;padding:0 14px;white-space:nowrap">Søg Salling</button>` : ""}
+            <button type="submit" class="btn primary" style="width:60px">${I.plus(16)}</button></div>
+          <div id="catsugg" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-height:0"></div>
+          ${this.vSugg()}
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">${cats
+            .map((c) => `<button type="button" data-a="cat" data-v="${esc(c)}" class="pill ${c === cat ? "accent" : ""}" style="cursor:pointer;font-size:12.5px;padding:5px 11px">${esc(c)}</button>`)
+            .join("")}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;overflow:auto;align-content:flex-start;flex:1">${CATALOG[cat]
+            .split("|")
+            .map(tile)
+            .join("")}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;min-height:0;border-left:1px solid #2c2c30;padding-left:20px">
+          <div class="between"><h3 style="margin:0">Indkøbsliste</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+          <div class="muted" style="font-size:12.5px;margin-top:2px">${open.length} varer${done.length ? ` · ${done.length} i kurven` : ""}</div>
+          <div style="margin-top:6px;overflow:auto;flex:1">${items.length ? [...open, ...done].map(row).join("") : `<div class="muted" style="margin-top:10px">Listen er tom – tryk på en vare til venstre</div>`}</div>
+        </div></form></div>`;
     }
 
     vSugg() {
@@ -2427,10 +2480,10 @@
           break;
         }
         case "mp":
-          this.call("media_player", v, { entity_id: this.cfg.spotify.entity });
+          this.call("media_player", v, { entity_id: this.player() });
           break;
         case "mpx": {
-          const id = this.cfg.spotify.entity;
+          const id = this.player();
           if (v === "shuffle") this.call("media_player", "shuffle_set", { entity_id: id, shuffle: !this.a(id, "shuffle") });
           else {
             const order = ["off", "all", "one"];
@@ -2440,10 +2493,10 @@
           break;
         }
         case "vol":
-          this.call("media_player", "volume_set", { entity_id: this.cfg.spotify.entity, volume_level: +v });
+          this.call("media_player", "volume_set", { entity_id: this.player(), volume_level: +v });
           break;
         case "src":
-          this.call("media_player", "select_source", { entity_id: this.cfg.spotify.entity, source: v });
+          this.call("media_player", "select_source", { entity_id: this.player(), source: v });
           break;
         case "mtab":
           this.ui.musicTab = v;
@@ -2456,7 +2509,7 @@
         }
         case "playitem": {
           const it = (this.data.browse[this.ui.musicTab] || [])[+v];
-          if (it) this.call("media_player", "play_media", { entity_id: this.cfg.spotify.entity, media_content_id: it.media_content_id, media_content_type: it.media_content_type });
+          if (it) this.call("media_player", "play_media", { entity_id: this.player(), media_content_id: it.media_content_id, media_content_type: it.media_content_type });
           break;
         }
         case "car_clim": {
@@ -2577,11 +2630,20 @@
           await this._suggest(inp?.value);
           return;
         }
+        case "speaker":
+          this.ui.speaker = v;
+          break;
+        case "cat":
+          this.ui.cat = v;
+          break;
         case "todo_add":
           if (v) {
             await this.call("todo", "add_item", { entity_id: this.cfg.shopping.entity, item: v });
             await this._loadTodo();
-            this._toast(`${v} er sat på indkøbslisten`);
+            const inp = this.shadowRoot.querySelector('form[data-f="todo"] input[name="item"]');
+            if (inp) inp.value = "";
+            const cs = this.shadowRoot.getElementById("catsugg");
+            if (cs) cs.innerHTML = "";
           }
           break;
         case "recipes":
