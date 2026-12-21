@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.33";
+  const VERSION = "0.33.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -367,6 +367,11 @@
   const shiftDiff = (e) => { const p = shiftPlan(e); return Math.round(((e.end - e.start) - (p.pe - p.ps)) / 60000); };
   const fmtDiff = (m) => { if (!m) return "±0"; const a = Math.abs(m), h = Math.floor(a / 60), r = a % 60; return (m > 0 ? "+" : "−") + (h ? h + " t" + (r ? " " + r + " m" : "") : r + " m"); };
   const diffPill = (m, small) => m ? `<span style="display:inline-block;margin-left:6px;border-radius:9px;padding:0 6px;line-height:${small ? 16 : 18}px;font-size:${small ? 11 : 12}px;font-weight:700;background:${m > 0 ? "rgba(183,174,102,.22);color:#e3d68e;border:1px solid #b7ae66" : "rgba(111,146,163,.22);color:#a9c8d6;border:1px solid #6f92a3"}">${fmtDiff(m)}</span>` : "";
+  // Affaldsfraktion → ikon (kan overstyres med icon: i opsætningen)
+  const wasteIcon = (n) => {
+    const t = String(n || "").toLowerCase();
+    return /mad|bio|organ/.test(t) ? "🍎" : /pap|papir/.test(t) ? "📦" : /glas/.test(t) ? "🍾" : /plast|metal|dåse|emball/.test(t) ? "🥫" : /farlig|kemi|batteri/.test(t) ? "☣️" : /tekstil|tøj/.test(t) ? "👕" : /have|grøn/.test(t) ? "🌿" : /storskrald|stor/.test(t) ? "🛋️" : "🗑️";
+  };
   const nf = (n, d = 1) =>
     n == null || isNaN(n) ? "–" : Number(n).toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d });
   const pad = (n) => String(n).padStart(2, "0");
@@ -1718,7 +1723,7 @@
             if (days == null && dt != null) days = +dt;
           }
           const txt = days == null ? "–" : days === 0 ? "i dag" : days === 1 ? "i morgen" : `om ${days} d`;
-          return `<div class="tile" style="padding:7px 8px;display:flex;gap:7px;align-items:center"><span style="width:13px;height:16px;border-radius:3px;background:${esc(w.color)};flex:none"></span><div style="line-height:1.15;white-space:nowrap;min-width:0"><div class="muted" style="font-size:12px">${esc(w.name)}</div><div style="font-weight:600;font-size:12.5px">${txt}</div></div></div>`;
+          return `<div class="tile" style="padding:7px 8px;display:flex;gap:7px;align-items:center"><span style="font-size:20px;line-height:1;flex:none">${esc(w.icon || wasteIcon(w.name))}</span><div style="line-height:1.15;white-space:nowrap;min-width:0"><div class="muted" style="font-size:12px">${esc(w.name)}</div><div style="font-weight:600;font-size:12.5px">${txt}</div></div></div>`;
         })
         .join("")}</div>`;
     }
