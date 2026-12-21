@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.49";
+  const VERSION = "0.50";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -973,6 +973,7 @@
   .card { background:var(--card); border:1px solid #2a2a2d; border-radius:16px; padding:18px; position:absolute; overflow:hidden; }
   .seasonbg { position:absolute; inset:0; border-radius:18px; overflow:hidden; }
   main.season .card { background:linear-gradient(180deg, rgba(14,16,16,.12) 0, rgba(14,16,16,.38) 80px, rgba(14,16,16,.68) 160px, rgba(14,16,16,.72) 100%); border-color:rgba(255,255,255,.14); box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  .pcell:hover::after, .pcell:active::after { content:"+"; position:absolute; right:10px; top:0; color:#e9e3cf; opacity:.7; font-size:16px; }
   main.season .card .muted, main.season .card .caltitle span { color:#dcd8c8 !important; }
   main.season .card .caltitle { font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; font-weight:600; letter-spacing:.2px; text-shadow:0 1px 8px rgba(0,0,0,.45); }
   .lbl { font-size:11.5px; font-weight:600; letter-spacing:2.2px; color:#a7a7ad; text-transform:uppercase; }
@@ -2408,7 +2409,7 @@
       const head = `<div class="between"><div class="row" style="gap:12px;align-items:baseline"><span class="caltitle" style="font-size:26px">${title}</span><span style="font-size:13px;color:#e9e3cf;opacity:.85;text-shadow:0 1px 6px rgba(0,0,0,.5)">${["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"][(sd || now).getMonth()]}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px">${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px"><span class="muted" style="margin-right:auto;font-size:12.5px">Tryk på en tom plads for at skrive en aftale · tryk på datoen for at se dagen</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -2663,7 +2664,8 @@
               weekDiff[ci] = 0;
             }
             const padR = badge ? (/diff|[+−]\d/.test(badge) ? 150 : 80) : 0;
-            return `<div style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid #2e2e33;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}<div class="ellipsis" style="margin:0 ${8 + padR}px 0 ${bars.length ? 12 : 8}px">${items.join(" · ")}</div>${badge}</div>`;
+            const ncal = !items.length && !badge && !c.birthdays ? mem.find((x) => c.from.includes(x.name))?.calendar : null;
+            return `<div ${ncal ? `data-a="calnew" data-v="${d.getTime()}|${esc(ncal)}" class="pcell"` : ""} style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid #2e2e33;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}<div class="ellipsis" style="margin:0 ${8 + padR}px 0 ${bars.length ? 12 : 8}px">${items.join(" · ")}</div>${badge}</div>`;
           })
           .join("");
         body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "rgba(109,136,131,.28)" : weekend ? "rgba(0,0,0,.16)" : "transparent"}">
@@ -2681,7 +2683,7 @@
         <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:11px;color:#77777d;letter-spacing:1px">UGE · DAG</div>
         ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;box-sizing:border-box;padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
       return `<div class="card" style="left:0;top:0;width:1248px;height:648px">
-        <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn" style="position:absolute;right:0;top:44px;height:34px;padding:0 14px;background:#2b3d39;border-color:#45605a;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
+        <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn" style="position:absolute;right:0;top:44px;height:34px;padding:0 16px;background:#a6984f;border-color:#c9b866;color:#16140c;font-weight:700;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
         ${colHead}<div style="border-bottom:1px solid #2e2e33">${body}</div></div>`;
     }
 
@@ -3580,7 +3582,7 @@
         <div class="muted" style="font-size:12.5px;margin:2px 0 6px">Hvem</div>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">${mem
           .map(
-            (p, i) => `<label style="cursor:pointer"><input type="radio" name="cal" value="${esc(p.calendar)}" ${p.calendar === def || (!def && i === 0) ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:17px;border:1.5px solid ${esc(p.color)};font-size:14px;font-weight:600;--c:${esc(p.color)}"><i style="width:10px;height:10px;border-radius:50%;background:${esc(p.color)}"></i>${esc(p.name)}</span></label>`
+            (p, i) => `<label style="cursor:pointer"><input type="radio" name="cal" value="${esc(p.calendar)}" ${p.calendar === (this.ui.newCal || def) || (!def && !this.ui.newCal && i === 0) ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:17px;border:1.5px solid ${esc(p.color)};font-size:14px;font-weight:600;--c:${esc(p.color)}"><i style="width:10px;height:10px;border-radius:50%;background:${esc(p.color)}"></i>${esc(p.name)}</span></label>`
           )
           .join("")}</div>
         <div class="row"><input name="date" type="date" value="${iso}" required><input name="time" type="time" placeholder="Fra"><input name="tend" type="time" placeholder="Til"></div>
@@ -4378,6 +4380,11 @@
           this.ui.tsMonth = new Date(this.ui.tsMonth.getFullYear(), this.ui.tsMonth.getMonth() + +v, 1);
           this._loadTimesheet();
           break;
+        case "calnew": { // tryk på tom celle → ny aftale den dag for den person
+          const [ts, cal] = v.split("|");
+          this.ui.calDay = new Date(+ts); this.ui.newCal = cal; this.ui.dialog = "event";
+          break;
+        }
         case "calplan":
           this.ui.calDay = new Date(+v);
           this.ui.calView = "day";
@@ -4416,7 +4423,7 @@
           break;
         }
         case "dialog":
-          this.ui.dialog = v;
+          this.ui.dialog = v; this.ui.newCal = null;
           if (v === "shopping") this._loadTodo().then(() => this._schedule());
           break;
         case "close":
