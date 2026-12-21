@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.36";
+  const VERSION = "0.37";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -376,6 +376,18 @@
   const shiftDiff = (e) => { const p = shiftPlan(e); return Math.round(((e.end - e.start) - (p.pe - p.ps)) / 60000); };
   const fmtDiff = (m) => { if (!m) return "±0"; const a = Math.abs(m), h = Math.floor(a / 60), r = a % 60; return (m > 0 ? "+" : "−") + (h ? h + " t" + (r ? " " + r + " m" : "") : r + " m"); };
   const diffPill = (m, small) => m ? `<span style="display:inline-block;margin-left:6px;border-radius:9px;padding:0 6px;line-height:${small ? 16 : 18}px;font-size:${small ? 11 : 12}px;font-weight:700;background:${m > 0 ? "rgba(183,174,102,.22);color:#e3d68e;border:1px solid #b7ae66" : "rgba(111,146,163,.22);color:#a9c8d6;border:1px solid #6f92a3"}">${fmtDiff(m)}</span>` : "";
+  // Odense Renovations piktogrammer (hvid figur på farvet felt)
+  const PICTO = {
+    mad: ["#2e9e48", '<path d="M12 4c-.6 0-1 .4-1 1v1.2C9 6.6 8 8.3 8 10c0 1.5.8 2.5 1.6 3.2.5.5.6 1.1.4 1.8-.3 1-.9 2-.9 3 0 1.4 1.3 2 2.9 2s2.9-.6 2.9-2c0-1-.6-2-.9-3-.2-.7-.1-1.3.4-1.8.8-.7 1.6-1.7 1.6-3.2 0-1.7-1-3.4-3-3.8V5c0-.6-.4-1-1-1z"/>'],
+    rest: ["#1d1d1f", '<path d="M10 4h4l-1 2.2c2.9 1.2 5 4.4 5 8.3C18 18.6 15.3 20 12 20s-6-1.4-6-5.5c0-3.9 2.1-7.1 5-8.3z"/>'],
+    glas: ["#3aa98b", '<path d="M10.8 3h2.4v4.2c1.3.8 2 2 2 3.6V20a1 1 0 0 1-1 1H9.8a1 1 0 0 1-1-1v-9.2c0-1.6.7-2.8 2-3.6z"/>'],
+    metal: ["#5e7178", '<path d="M8 6.5C8 5.1 9.8 4 12 4s4 1.1 4 2.5v11c0 1.4-1.8 2.5-4 2.5s-4-1.1-4-2.5z"/>'],
+    papir: ["#2f86c6", '<path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20zM14 3.5V8h4"/>'],
+    pap: ["#b89f5e", '<path d="M3.5 9 12 5.5 20.5 9v8.5L12 21l-8.5-3.5z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M3.5 9 12 12.5 20.5 9M12 12.5V21" fill="none" stroke="#fff" stroke-width="1.6"/>'],
+    plast: ["#8e1f87", '<path d="M9 3h3v2h1.5a2 2 0 0 1 2 2v1.5c1.4.6 2.5 2 2.5 3.7V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-7.8c0-1.7 1.1-3.1 2.5-3.7V7a2 2 0 0 1 .5-1.3z"/>'],
+    karton: ["#b89f5e", '<path d="M9 3h6v2l2 3v12.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V8l2-3z"/>'],
+  };
+  const picto = (k, sz = 20) => { const p = PICTO[k]; return p ? `<span style="display:inline-flex;width:${sz}px;height:${sz}px;background:${p[0]};border-radius:3px;align-items:center;justify-content:center"><svg width="${sz - 4}" height="${sz - 4}" viewBox="0 0 24 24" fill="#fff">${p[1]}</svg></span>` : ""; };
   // Affaldsfraktion → ikon (kan overstyres med icon: i opsætningen)
   const wasteIcon = (n) => {
     const t = String(n || "").toLowerCase();
@@ -1743,7 +1755,7 @@
           const when = days == null ? null : addDays(today, days);
           const rel = days == null ? "afventer data" : days === 0 ? "i dag" : days === 1 ? "i morgen" : `om ${days} dage`;
           const hot = days != null && days <= 1;
-          return `<div class="tile" style="padding:8px 6px;text-align:center;min-width:0;${hot ? "border:1px solid #b7ae66;" : ""}"><div style="font-size:22px;line-height:1">${esc(w.icon || wasteIcon(w.name))}</div><div class="ellipsis" style="font-size:12px;color:#a7a7ad;margin-top:4px">${esc(w.name)}</div><div style="font-weight:700;font-size:13.5px;margin-top:1px">${when ? `${DAYS[when.getDay()].slice(0, 3)} ${when.getDate()}/${when.getMonth() + 1}` : "–"}</div><div style="font-size:11.5px;color:${hot ? "#e3d68e" : "#8e8e93"}">${rel}</div></div>`;
+          return `<div class="tile" style="padding:8px 6px;text-align:center;min-width:0;${hot ? "border:1px solid #b7ae66;" : ""}"><div style="font-size:22px;line-height:1;display:flex;gap:2px;justify-content:center;height:22px">${w.icons && w.icons.length ? w.icons.map((k) => picto(k, w.icons.length > 2 ? 19 : 22)).join("") : esc(w.icon || wasteIcon(w.name))}</div><div class="ellipsis" style="font-size:12px;color:#a7a7ad;margin-top:4px">${esc(w.name)}</div><div style="font-weight:700;font-size:13.5px;margin-top:1px">${when ? `${DAYS[when.getDay()].slice(0, 3)} ${when.getDate()}/${when.getMonth() + 1}` : "–"}</div><div style="font-size:11.5px;color:${hot ? "#e3d68e" : "#8e8e93"}">${rel}</div></div>`;
         })
         .join("")}</div>`;
     }
