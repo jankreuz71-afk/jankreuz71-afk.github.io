@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.38";
+  const VERSION = "0.39";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -790,6 +790,11 @@
   // Styling
   // ---------------------------------------------------------------------------
   const CSS = `
+  @keyframes fsdrift{from{transform:translateX(-360px)}to{transform:translateX(1100px)}}
+  @keyframes fsrain{from{transform:translate(0,-48px)}to{transform:translate(-10px,0)}}
+  @keyframes fssnow{from{transform:translate(0,-60px)}to{transform:translate(12px,0)}}
+  @keyframes fsflash{0%,93%,97%,100%{opacity:0}94%,96%{opacity:.55}95%{opacity:.15}}
+  @keyframes fstwinkle{0%,100%{opacity:.25}50%{opacity:.9}}
   :host { all: initial; display:block; position:fixed; inset:0; background:#0e0e0f; z-index:0;
     font-family: Poppins, Inter, "Segoe UI", system-ui, sans-serif; color:#f4f4f5; -webkit-font-smoothing:antialiased; }
   * { box-sizing:border-box; }
@@ -1552,6 +1557,7 @@
         else i.addEventListener("error", () => { if (i.dataset.fb && i.src !== i.dataset.fb) { i.src = i.dataset.fb; return; } (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
       });
       this._renderOverlay(now);
+      if (this.page === "light") this._catStart();
     }
 
     _renderOverlay(now) {
@@ -3453,6 +3459,69 @@
       if (!this._lpos) { try { this._lpos = JSON.parse(localStorage.getItem("fs_light_pos") || "{}"); } catch (e) { this._lpos = {}; } }
       return this._lpos;
     }
+    // Tre røde katte der strejfer rundt på plantegningen (ren pynt, ingen data)
+    _catSprite(c) {
+      const d = "#8f4a1c";
+      return `<g class="walk"><path class="tail" d="M-8 0 q-6 0 -11 -4" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/>
+        <ellipse rx="8.5" ry="4.8" fill="${c}"/><path d="M-4 -4.2v8.4M-0.5 -4.7v9.4M3 -4.4v8.8" stroke="${d}" stroke-width="1.1" opacity=".55"/>
+        <path d="M8.4 -2.2l1.6 -3.6l2.2 2.8zM8.4 2.2l1.6 3.6l2.2 -2.8z" fill="${c}"/><circle cx="9.3" r="4" fill="${c}"/><path d="M10.4 -1.6v3.2" stroke="${d}" stroke-width=".9" opacity=".6"/></g>
+        <g class="sleep" style="display:none"><circle r="7" fill="${c}"/><path d="M-6 3 a7 7 0 0 0 9 3.5" fill="none" stroke="${d}" stroke-width="1" opacity=".5"/><path d="M5.5 4 q-6 6 -12 1" fill="none" stroke="${c}" stroke-width="2.8" stroke-linecap="round"/>
+        <circle cx="3.2" cy="-2.6" r="3.6" fill="${c}"/><path d="M1.2 -5.6l0.6 -2.6l1.8 1.6zM4.4 -5.8l1.4 -2.2l0.8 2.3z" fill="${c}"/><path d="M-3 -4a6 6 0 0 1 5 -2" stroke="${d}" stroke-width="1" fill="none" opacity=".5"/></g>`;
+    }
+    _catStart() {
+      if (this._catRAF) return;
+      const step = (ts) => {
+        const g = this.shadowRoot.getElementById("fscats");
+        if (!g || !this._catGeo) { this._catRAF = null; return; }
+        this._catRAF = requestAnimationFrame(step);
+        if (ts - (this._catT || 0) < 33) return;
+        const dt = Math.min(0.2, (ts - (this._catT || ts)) / 1000);
+        this._catT = ts;
+        this._catTick(g, dt, ts / 1000);
+      };
+      this._catRAF = requestAnimationFrame(step);
+    }
+    _catTick(g, dt, t) {
+      const G = this._catGeo, R = G.rooms;
+      if (!R.length) return;
+      const rnd = (a, b) => a + Math.random() * (b - a);
+      const spot = () => { const r = R[Math.floor(Math.random() * R.length)]; return [rnd(r.x + 0.4, r.x + r.w - 0.4), rnd(r.y + 0.4, r.y + r.h - 0.4)]; };
+      const n = Math.max(0, Math.min(6, this.cfg.lights?.cats ?? 3));
+      if (!this._cats || this._cats.length !== n) {
+        const cols = ["#d9843a", "#c56a2a", "#e49b55", "#d17a35", "#b9632a", "#e8a865"];
+        this._cats = [...Array(n)].map((_, i) => { const p = spot(); return { x: p[0], y: p[1], tx: p[0], ty: p[1], mode: "sit", until: t + rnd(1, 5), ang: rnd(0, 6.28), ph: rnd(0, 6), col: cols[i] }; });
+      }
+      if (g.childElementCount !== n) g.innerHTML = this._cats.map((c, i) => `<g data-cat="${i}">${this._catSprite(c.col)}</g>`).join("");
+      const sc = G.sc;
+      this._cats.forEach((c, i) => {
+        if (c.mode === "walk" || c.mode === "run") {
+          const dx = c.tx - c.x, dy = c.ty - c.y, dist = Math.hypot(dx, dy), sp = c.mode === "run" ? 2.2 : 0.7;
+          if (dist < 0.05) {
+            const r = Math.random(), sleepy = G.night ? 0.6 : 0.3;
+            c.mode = r < sleepy ? "sleep" : "sit";
+            c.until = t + (c.mode === "sleep" ? rnd(15, 45) : rnd(2, 8));
+          } else {
+            const k = Math.min(1, (sp * dt) / dist);
+            c.x += dx * k; c.y += dy * k;
+            const want = Math.atan2(dy, dx);
+            let da = want - c.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+            c.ang += da * Math.min(1, dt * 8);
+            c.ph += dt * (c.mode === "run" ? 16 : 7);
+          }
+        } else if (t > c.until) {
+          const r = Math.random(), other = this._cats[(i + 1 + Math.floor(Math.random() * (n - 1 || 1))) % n];
+          if (n > 1 && r < 0.3 && other !== c) { c.tx = other.x + rnd(-0.4, 0.4); c.ty = other.y + rnd(-0.4, 0.4); c.mode = "run"; if (other.mode !== "walk") { const p = spot(); other.tx = p[0]; other.ty = p[1]; other.mode = "run"; } }
+          else { const p = spot(); c.tx = p[0]; c.ty = p[1]; c.mode = "walk"; }
+        } else c.ph += dt * (c.mode === "sleep" ? 0.8 : 2);
+        const el = g.children[i];
+        if (!el) return;
+        const asleep = c.mode === "sleep";
+        if (el._m !== asleep) { el._m = asleep; el.querySelector(".walk").style.display = asleep ? "none" : ""; el.querySelector(".sleep").style.display = asleep ? "" : "none"; }
+        const bob = asleep ? 1 + Math.sin(c.ph) * 0.03 : 1;
+        el.setAttribute("transform", `translate(${(c.x * sc).toFixed(1)},${(c.y * sc).toFixed(1)}) rotate(${((c.ang * 180) / Math.PI).toFixed(1)}) scale(${(0.95 * bob).toFixed(3)})`);
+        if (!asleep) el.querySelector(".tail").setAttribute("transform", `rotate(${(Math.sin(c.ph) * (c.mode === "sit" ? 12 : 22)).toFixed(1)} -8 0)`);
+      });
+    }
     _lightPlan(ids, rowOf, moodBtns, planRows, planForm) {
       const L = this.cfg.lights || {};
       const f = (this.cfg.heating.floors || [])[0] || { w: 20, h: 10, rooms: [] };
@@ -3462,7 +3531,18 @@
       const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || ""; };
       const roomOf = (id) => { const a = areaOf(id); const n = AMAP[a.toLowerCase()] || a; return rooms.find((r) => !r.part && r.name.toLowerCase() === n.toLowerCase()); };
       const W = Math.max(f.w, ...extra.map((r) => r.x + r.w)), H = Math.max(f.h, ...extra.map((r) => r.y + r.h));
-      const sc = Math.min(744 / W, 372 / H), PW = W * sc, PH = H * sc;
+      const M = 22, sc = Math.min((744 - 2 * M) / W, (372 - 2 * M) / H), PW = W * sc, PH = H * sc;
+      // Vejr + sol
+      const wst = this.s(this.cfg.weather?.entity), cond = wst?.state || "";
+      const sun = this.s(this.cfg.weather?.sun || "sun.sun");
+      const night = sun ? sun.state === "below_horizon" : new Date().getHours() < 7 || new Date().getHours() > 17;
+      const az = +(sun?.attributes?.azimuth ?? 180) + (+L.north_deg || 0), el = +(sun?.attributes?.elevation ?? 20);
+      const sdx = Math.sin((az * Math.PI) / 180), sdy = -Math.cos((az * Math.PI) / 180);
+      const clear = /sunny|partlycloudy|windy|clear/.test(cond);
+      const nClouds = { partlycloudy: 2, cloudy: 4, windy: 3, rainy: 4, pouring: 5, fog: 0, snowy: 4, "snowy-rainy": 4, lightning: 4, "lightning-rainy": 5, hail: 4 }[cond] || 0;
+      const wind = +(wst?.attributes?.wind_speed ?? 3);
+      const tnow = Date.now() / 1000;
+      this._catGeo = { sc, night, rooms: [...(f.rooms || []), ...(L.rooms_extra || [{ name: "Udestue", x: 19.8, y: 7.85, w: 6, h: 4.5 }])].filter((r) => !r.outdoor && !/garage|depot/i.test(r.name)) };
       const saved = this._lampPos(), cfgPos = L.pos || {};
       const byRoom = {};
       ids.forEach((id) => { const r = roomOf(id); if (r) (byRoom[r.name] = byRoom[r.name] || []).push(id); });
@@ -3485,7 +3565,7 @@
       for (const r of rooms) {
         const x = r.x * sc, y = r.y * sc, w = r.w * sc, h = r.h * sc;
         const lit = litRooms[r.name], selR = this.ui.lroom === r.name && !this.ui.lamp;
-        svgR += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${lit ? `rgba(201,184,102,${(0.06 + lit / 900).toFixed(3)})` : r.glass ? "#18201f" : "#1a1a1c"}" stroke="${selR ? "#8fb3ad" : r.glass ? "#6d8883" : "#7c7f86"}" stroke-width="${selR ? 3 : r.glass ? 2 : 4}" ${r.glass ? 'stroke-dasharray="6 4"' : ""} data-a="lplan" data-v="${esc(r.name)}" style="cursor:pointer"/>`;
+        svgR += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${lit ? `rgba(201,184,102,${(0.06 + lit / 900).toFixed(3)})` : night ? (r.glass ? "#0f1517" : "#111316") : r.glass ? "#1b2423" : "#1d1d20"}" stroke="${selR ? "#8fb3ad" : r.glass ? "#6d8883" : "#7c7f86"}" stroke-width="${selR ? 3 : r.glass ? 2 : 4}" ${r.glass ? 'stroke-dasharray="6 4"' : ""} data-a="lplan" data-v="${esc(r.name)}" style="cursor:pointer"/>`;
         if (!r.part) svgL += `<text x="${x + 7}" y="${y + 14}" fill="${lit ? "#dedcc3" : "#6b6b70"}" font-size="${w < 70 ? 7.5 : 9.5}" font-weight="600" letter-spacing="1.2" pointer-events="none">${esc(r.name.toUpperCase())}</text>`;
       }
       const BULB = `<path d="M-3 6h6M-2 8.6h4M0-9a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 0-9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -3540,10 +3620,28 @@
           <div class="row" style="gap:18px;margin-top:10px">${moodBtns}</div></div>
         <div class="card" style="left:0;top:166px;width:780px;height:482px">
           <div class="between"><span class="lbl">Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
-            <span class="row" style="gap:6px">${edit && Object.keys(saved).length ? `<button type="button" data-a="lamp_reset" class="pill" style="cursor:pointer">Nulstil placering</button>` : ""}<button type="button" data-a="lamp_edit" class="pill ${edit ? "accent" : ""}" style="cursor:pointer;border:0">${edit ? "✓ Færdig" : "✥ Flyt lamper"}</button></span></div>
-          <svg width="${PW}" height="${PH}" viewBox="-6 -6 ${PW + 12} ${PH + 12}" style="display:block;margin:14px auto 0;overflow:visible">
-            <defs><radialGradient id="lglow"><stop offset="0" stop-color="#ffe9a3" stop-opacity=".9"/><stop offset=".45" stop-color="#e3cf73" stop-opacity=".35"/><stop offset="1" stop-color="#e3cf73" stop-opacity="0"/></radialGradient></defs>
-            <g data-sc="${sc}">${svgR}</g>${glow}${svgL}${lamps}</svg>
+            <span class="row" style="gap:6px">${wst ? `<span class="row muted" style="gap:4px;font-size:12.5px;margin-right:6px">${wIcon(cond, 20, night)} ${nf(wst.attributes.temperature, 0)}° ${esc(COND[cond] || cond)}</span>` : ""}${edit && Object.keys(saved).length ? `<button type="button" data-a="lamp_reset" class="pill" style="cursor:pointer">Nulstil placering</button>` : ""}<button type="button" data-a="lamp_edit" class="pill ${edit ? "accent" : ""}" style="cursor:pointer;border:0">${edit ? "✓ Færdig" : "✥ Flyt lamper"}</button></span></div>
+          <svg width="${PW + 2 * M}" height="${PH + 2 * M}" viewBox="${-M} ${-M} ${PW + 2 * M} ${PH + 2 * M}" style="display:block;margin:10px auto 0;border-radius:14px;overflow:hidden">
+            <defs><radialGradient id="lglow"><stop offset="0" stop-color="#ffe9a3" stop-opacity=".9"/><stop offset=".45" stop-color="#e3cf73" stop-opacity=".35"/><stop offset="1" stop-color="#e3cf73" stop-opacity="0"/></radialGradient>
+              <linearGradient id="sunL" x1="${0.5 + 0.5 * sdx}" y1="${0.5 + 0.5 * sdy}" x2="${0.5 - 0.5 * sdx}" y2="${0.5 - 0.5 * sdy}"><stop offset="0" stop-color="#ffd98a" stop-opacity="${clear ? Math.min(0.22, 0.06 + Math.max(0, el) / 200) : 0.05}"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></linearGradient>
+              <filter id="fsblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter><filter id="fsblur2"><feGaussianBlur stdDeviation="3"/></filter>
+              <pattern id="rainP" width="24" height="48" patternUnits="userSpaceOnUse"><line x1="12" y1="0" x2="8" y2="14" stroke="#a9c4d6" stroke-width="1.2" stroke-linecap="round"/><line x1="2" y1="26" x2="-2" y2="40" stroke="#a9c4d6" stroke-width="1" stroke-linecap="round"/><line x1="22" y1="30" x2="18" y2="44" stroke="#a9c4d6" stroke-width="1" stroke-linecap="round"/></pattern>
+              <pattern id="snowP" width="60" height="60" patternUnits="userSpaceOnUse"><circle cx="8" cy="10" r="1.8" fill="#fff"/><circle cx="38" cy="22" r="1.3" fill="#fff"/><circle cx="22" cy="44" r="2.1" fill="#fff"/><circle cx="52" cy="52" r="1.4" fill="#fff"/></pattern></defs>
+            <rect x="${-M}" y="${-M}" width="${PW + 2 * M}" height="${PH + 2 * M}" fill="${night ? "#0c1016" : cond === "snowy" ? "#2a2f33" : "#1a231d"}"/>
+            ${night ? [...Array(26)].map((_, i) => { const px = ((i * 97) % 100) / 100, py = ((i * 61) % 100) / 100; return `<circle cx="${-M + px * (PW + 2 * M)}" cy="${py < 0.5 ? -M + 4 + py * 24 : PH + 4 + (py - 0.5) * 24}" r="${i % 3 ? 0.8 : 1.2}" fill="#dfe6f2" style="animation:fstwinkle ${3 + (i % 5)}s ${-i * 0.7}s infinite"/>`; }).join("") : ""}
+            ${!night && clear && el > 0 ? `<g filter="url(#fsblur2)" opacity=".55" transform="translate(${(-sdx * Math.min(14, 40 / Math.max(el, 3))).toFixed(1)},${(-sdy * Math.min(14, 40 / Math.max(el, 3))).toFixed(1)})">${rooms.map((r) => `<rect x="${r.x * sc}" y="${r.y * sc}" width="${r.w * sc}" height="${r.h * sc}" fill="#000"/>`).join("")}</g>` : ""}
+            <g data-sc="${sc}">${svgR}</g>${glow}
+            ${!night ? `<rect x="${-M}" y="${-M}" width="${PW + 2 * M}" height="${PH + 2 * M}" fill="url(#sunL)" pointer-events="none"/>` : ""}
+            ${svgL}
+            <g pointer-events="none">
+            ${[...Array(nClouds)].map((_, i) => { const dur = Math.max(40, 140 - wind * 8) + i * 17; return `<ellipse cx="0" cy="${-M + ((i * 0.37 + 0.15) % 1) * (PH + 2 * M)}" rx="${110 + (i % 3) * 40}" ry="${46 + (i % 2) * 18}" fill="#000" opacity="${/rain|pour|light/.test(cond) ? 0.3 : 0.2}" filter="url(#fsblur)" style="animation:fsdrift ${dur}s linear ${-((tnow + i * 31) % dur)}s infinite"/>`; }).join("")}
+            ${cond === "fog" ? `<rect x="${-M}" y="${-M}" width="${PW + 2 * M}" height="${PH + 2 * M}" fill="#c9ced4" opacity=".14"/>${[0, 1, 2].map((i) => `<ellipse cx="0" cy="${(i + 0.5) * (PH / 3)}" rx="260" ry="36" fill="#d8dde2" opacity=".12" filter="url(#fsblur)" style="animation:fsdrift ${120 + i * 30}s linear ${-((tnow + i * 50) % 120)}s infinite"/>`).join("")}` : ""}
+            ${/rain|pour|lightning-rainy|hail/.test(cond) ? `<rect x="${-M - 48}" y="${-M - 48}" width="${PW + 2 * M + 96}" height="${PH + 2 * M + 96}" fill="url(#rainP)" opacity="${cond === "pouring" ? 0.55 : 0.32}" style="animation:fsrain ${cond === "pouring" ? 0.35 : 0.55}s linear infinite"/>` : ""}
+            ${/snow/.test(cond) ? `<rect x="${-M - 60}" y="${-M - 60}" width="${PW + 2 * M + 120}" height="${PH + 2 * M + 120}" fill="url(#snowP)" opacity=".6" style="animation:fssnow 5s linear infinite"/>` : ""}
+            ${/lightning/.test(cond) ? `<rect x="${-M}" y="${-M}" width="${PW + 2 * M}" height="${PH + 2 * M}" fill="#e8eefc" style="animation:fsflash 9s linear ${-(tnow % 9)}s infinite"/>` : ""}
+            </g>
+            <g id="fscats" pointer-events="none"></g>
+            ${lamps}</svg>
           ${unpl}
           ${!ids.length ? `<div class="muted" style="margin-top:10px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant.</div>` : ""}</div>
         <div class="card" style="left:796px;top:166px;width:452px;height:482px;overflow:auto">
