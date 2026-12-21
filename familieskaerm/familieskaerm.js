@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.14.2";
+  const VERSION = "0.15.0";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -599,6 +599,16 @@
   <path d="M228 184C226 176 228 168 232 164" stroke="#885359" stroke-width="3" stroke-linecap="round" fill="none" opacity=".8"/>
   <g transform="translate(372 160) scale(.42 .86)"><use href="#ty-w"/></g>
 </svg>`;
+  // WiZ-stemninger (som "Quick actions" i WiZ-appen). Kan overskrives med lights.moods i config.
+  const MOODS = [
+    { id: "on", name: "All ON", pct: 100, k: 4000 },
+    { id: "off", name: "All OFF", off: true },
+    { id: "merehygge", name: "Mere hygge", pct: 60, k: 2700 },
+    { id: "hygge30", name: "Hygge 30%", pct: 30, k: 2200 },
+    { id: "kaffe", name: "Kaffe stemning", pct: 80, k: 3000 },
+  ];
+  const WDAYS = [["mon", "Ma"], ["tue", "Ti"], ["wed", "On"], ["thu", "To"], ["fri", "Fr"], ["sat", "Lø"], ["sun", "Sø"]];
+  const moodGlow = (m) => (m.off ? "#5a5a60" : m.k <= 2400 ? "#e9b464" : m.k <= 3000 ? "#efcd86" : "#f3ead2");
   const CAR_LOCAL = "/local/familieskaerm/tesla.svg";
   // Dansk nummerplade (hvid med rød kant)
   const plateHtml = (p, big) =>
@@ -2493,9 +2503,68 @@
       </form></div>`;
     }
 
+    _moods() {
+      const m = this.cfg.lights?.moods;
+      return Array.isArray(m) && m.length ? m : MOODS;
+    }
+
+    _lightIds() {
+      const L = this.cfg.lights || {};
+      return (L.entities && L.entities.length ? L.entities : Object.keys(this._hass.states).filter((k) => k.startsWith("light."))).filter((id) => this.s(id));
+    }
+
+    _moodAction(m, ids) {
+      if (m.off) return { action: "light.turn_off", target: { entity_id: ids } };
+      const data = { brightness_pct: m.pct ?? 100 };
+      if (m.k) data.color_temp_kelvin = m.k;
+      return { action: "light.turn_on", target: { entity_id: ids }, data };
+    }
+
+    async _applyMood(id) {
+      const m = this._moods().find((x) => x.id === id);
+      if (!m) return;
+      for (const e of this._lightIds()) {
+        if (m.off) { this.call("light", "turn_off", { entity_id: e }); continue; }
+        const d = { entity_id: e, brightness_pct: m.pct ?? 100 };
+        const lo = this.a(e, "min_color_temp_kelvin"), hi = this.a(e, "max_color_temp_kelvin");
+        if (m.k && (this.a(e, "supported_color_modes") || []).some((x) => x !== "onoff" && x !== "brightness")) d.color_temp_kelvin = Math.max(lo || 0, Math.min(hi || 99999, m.k));
+        this.call("light", "turn_on", d);
+      }
+    }
+
+    _wizPlans() {
+      return Object.values(this._hass.states)
+        .filter((st) => st.entity_id.startsWith("automation.") && String(st.attributes.id || "").startsWith("fs_wiz_"))
+        .map((st) => ({ id: st.attributes.id, entity: st.entity_id, name: (st.attributes.friendly_name || "").replace(/^WiZ:\s*/, ""), on: st.state === "on" }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    async _wizPlanSave(fd) {
+      const t = fd.get("t") || "07:00";
+      const days = fd.getAll("d");
+      const m = this._moods().find((x) => x.id === fd.get("m"));
+      if (!m || !days.length) return;
+      const dayTxt = days.length === 7 ? "hver dag" : days.join(",") === "mon,tue,wed,thu,fri" ? "hverdage" : days.join(",") === "sat,sun" ? "weekend" : WDAYS.filter(([k]) => days.includes(k)).map(([, n]) => n).join(" ");
+      const id = "fs_wiz_" + Date.now();
+      const cfg = {
+        alias: `WiZ: kl. ${t} ${m.name} (${dayTxt})`,
+        description: "Oprettet fra familieskærmen",
+        triggers: [{ trigger: "time", at: t + ":00" }],
+        conditions: days.length === 7 ? [] : [{ condition: "time", weekday: days }],
+        actions: [this._moodAction(m, this._lightIds())],
+        mode: "single",
+      };
+      try {
+        await this._hass.callApi("POST", `config/automation/config/${id}`, cfg);
+        this.ui.planMsg = "Gemt ✓";
+      } catch (err) {
+        this.ui.planMsg = "Kunne ikke gemme (kræver administrator-bruger)";
+      }
+    }
+
     vLights() {
       const L = this.cfg.lights || {};
-      const ids = (L.entities && L.entities.length ? L.entities : Object.keys(this._hass.states).filter((k) => k.startsWith("light."))).filter((id) => this.s(id));
+      const ids = this._lightIds();
       const rows = ids
         .map((id) => {
           const st = this.s(id);
@@ -2509,10 +2578,32 @@
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="25" class="btn" style="width:46px">+</button></div>`;
         })
         .join("");
-      return `<div class="overlay"><div class="dialog" style="max-height:620px;overflow:auto">
+      const moods = this._moods();
+      const moodBtns = moods
+        .map((m) => {
+          const g = moodGlow(m);
+          return `<button type="button" data-a="mood" data-v="${esc(m.id)}" style="display:flex;flex-direction:column;align-items:center;gap:7px;width:88px">
+            <span style="width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,${g}66 0%,${g}22 55%,transparent 72%);color:${m.off ? "#c8c8cc" : "#fff6df"}">${m.off ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>` : m.id === "on" ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>` : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>`}</span>
+            <span style="font-size:12.5px;font-weight:600;text-align:center;line-height:1.2">${esc(m.name)}</span></button>`;
+        })
+        .join("");
+      const plans = this._wizPlans();
+      const planRows = plans.length
+        ? plans.map((p) => `<div class="row sep" style="gap:10px;padding:8px 0"><span style="flex:1;font-size:14px;${p.on ? "" : "opacity:.5"}">${esc(p.name)}</span><button type="button" data-a="toggle" data-e="${esc(p.entity)}" class="pill ${p.on ? "accent" : ""}" style="border:0">${p.on ? "Aktiv" : "Pause"}</button><button type="button" data-a="wizplan_del" data-v="${esc(p.id)}" style="color:#b9737b;font-size:20px;width:30px">×</button></div>`).join("")
+        : `<div class="muted" style="font-size:13px;padding:4px 0 6px">Ingen planer endnu.</div>`;
+      const dayBox = WDAYS.map(([k, n]) => `<label style="display:flex;align-items:center;gap:4px;font-size:13px;padding:6px 8px;border-radius:9px;background:#2a2a2e"><input type="checkbox" name="d" value="${k}" checked style="accent-color:#6d8883;margin:0;width:16px;height:16px;padding:0">${n}</label>`).join("");
+      return `<div class="overlay"><div class="dialog" style="width:620px;max-height:700px;overflow:auto">
         <div class="between"><h3>${esc(L.label || "Lys")}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        <div class="lbl" style="margin:6px 0 10px">Stemninger</div>
+        <div class="row" style="justify-content:space-between;gap:6px;margin-bottom:12px">${moodBtns}</div>
         ${rows || `<div class="muted">Ingen lys fundet endnu. WiZ-pærerne dukker op under Indstillinger › Enheder og tjenester, så snart Home Assistant kører.</div>`}
-        ${rows ? `<button type="button" data-a="lights_off" class="btn" style="width:100%;height:46px;margin-top:12px">Sluk alt lys</button>` : ""}
+        <div class="lbl" style="margin:16px 0 4px">Planlæg</div>
+        ${planRows}
+        <form data-f="wizplan" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+          <div class="row" style="gap:8px"><input type="time" name="t" value="07:00" required style="width:130px;margin:0"><select name="m" style="flex:1;margin:0">${moods.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select><button type="submit" class="btn primary" style="width:96px;height:44px">Gem</button></div>
+          <div class="row" style="gap:6px;flex-wrap:wrap">${dayBox}</div>
+          ${this.ui.planMsg ? `<div class="muted" style="font-size:12.5px">${esc(this.ui.planMsg)}</div>` : ""}
+        </form>
       </div></div>`;
     }
 
@@ -2692,6 +2783,12 @@
         case "press":
           this.call("button", "press", { entity_id: ent });
           break;
+        case "mood":
+          this._applyMood(v);
+          break;
+        case "wizplan_del":
+          try { await this._hass.callApi("DELETE", `config/automation/config/${v}`); } catch (err) {}
+          break;
         case "lights_off":
           this.call("light", "turn_off", { entity_id: "all" });
           break;
@@ -2840,6 +2937,10 @@
         this.shadowRoot.activeElement?.blur?.();
         await this.call("calendar", "create_event", data);
         await this._loadEvents();
+      } else if (f === "wizplan") {
+        await this._wizPlanSave(fd);
+        this.shadowRoot.activeElement?.blur?.();
+        setTimeout(() => this._render(), 1500);
       } else if (f === "todo") {
         const item = (fd.get("item") || "").trim();
         if (item) await this._todoAdd(item);
