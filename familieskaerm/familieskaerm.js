@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.48";
+  const VERSION = "0.49";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -971,6 +971,10 @@
 
   main { position:absolute; left:16px; right:16px; top:80px; bottom:48px; }
   .card { background:var(--card); border:1px solid #2a2a2d; border-radius:16px; padding:18px; position:absolute; overflow:hidden; }
+  .seasonbg { position:absolute; inset:0; border-radius:18px; overflow:hidden; }
+  main.season .card { background:linear-gradient(180deg, rgba(14,16,16,.12) 0, rgba(14,16,16,.38) 80px, rgba(14,16,16,.68) 160px, rgba(14,16,16,.72) 100%); border-color:rgba(255,255,255,.14); box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  main.season .card .muted, main.season .card .caltitle span { color:#dcd8c8 !important; }
+  main.season .card .caltitle { font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; font-weight:600; letter-spacing:.2px; text-shadow:0 1px 8px rgba(0,0,0,.45); }
   .lbl { font-size:11.5px; font-weight:600; letter-spacing:2.2px; color:#a7a7ad; text-transform:uppercase; }
   .lbl.accent { color:var(--accent); }
   .row { display:flex; align-items:center; }
@@ -1180,7 +1184,7 @@
       return (C.shared || []).map((c, i) => ({ name: this.a(c, "friendly_name") || c, calendar: c, color: pal[i % pal.length] }));
     }
     _evVisible(e) {
-      return !(this.ui.calHide || []).includes(e.who);
+      return true; // filtre fjernet
     }
 
     async _loadEvents() {
@@ -1722,7 +1726,10 @@
         console.error(e);
         html = `<div class="card" style="inset:0"><div class="lbl">Fejl</div><p>${esc(e.message)}</p></div>`;
       }
-      this.stage.querySelector("main").innerHTML = html;
+      const mainEl = this.stage.querySelector("main");
+      if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; html = this._seasonBg(sd.getMonth()) + html; }
+      mainEl.classList.toggle("season", this.page === "cal");
+      mainEl.innerHTML = html;
       this.stage.querySelectorAll("img[data-tile]").forEach((i) => {
         if (this._badTiles?.has(i.src)) i.style.visibility = "hidden";
         else i.addEventListener("error", () => { if (i.dataset.fb && i.src !== i.dataset.fb) { i.src = i.dataset.fb; return; } (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
@@ -2398,7 +2405,7 @@
           return `<button data-a="calwho" data-v="${esc(p.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:15px;font-size:13px;font-weight:600;border:1.5px solid ${esc(p.color)};background:${off ? "transparent" : esc(p.color) + "33"};color:${off ? "#7a7a80" : "#eee"}"><span style="width:9px;height:9px;border-radius:50%;background:${off ? "transparent" : esc(p.color)};border:1.5px solid ${esc(p.color)}"></span>${esc(p.name)}</button>`;
         })
         .join("");
-      const head = `<div class="between"><div class="row" style="gap:10px"><span style="font-size:19px;font-weight:700">${title}</span></div>
+      const head = `<div class="between"><div class="row" style="gap:12px;align-items:baseline"><span class="caltitle" style="font-size:26px">${title}</span><span style="font-size:13px;color:#e9e3cf;opacity:.85;text-shadow:0 1px 6px rgba(0,0,0,.5)">${["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"][(sd || now).getMonth()]}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
         <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px">${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
@@ -2489,6 +2496,78 @@
       </div>`;
     }
 
+    // Årstidsbaggrund til kalenderen: blødt, maleragtigt dansk landskab pr. måned (ingen eksterne billeder).
+    // Egne fotos kan bruges i stedet: calendar.backgrounds: { 1: "/local/kalender/januar.jpg", ... }
+    _seasonBg(mo) {
+      const own = this.cfg.calendar?.backgrounds?.[mo + 1];
+      if (own && safeUrl(own)) return `<div class="seasonbg"><img src="${esc(own)}" style="width:100%;height:100%;object-fit:cover"></div>`;
+      if (this._sbg?.mo === mo) return this._sbg.html;
+      const W = 1248, H = 648;
+      let seed = 7 + mo * 131;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      // [himmel top, himmel bund, fjerne bakker, bakker, forgrund, træ-løv (null = bart), sne, motiv]
+      const M = [
+        ["#9fb3c4", "#e7e2d8", "#b9c4cc", "#dfe4e6", "#f2f3f1", null, 1, "frost"],
+        ["#a9b7c6", "#ece4d6", "#b6c1c6", "#d9dfdf", "#eef0ec", null, 0.7, "snowdrop"],
+        ["#a8c2cf", "#ece8d4", "#9fb0a2", "#a9b98f", "#bccb98", null, 0, "anemone"],
+        ["#9cc6d8", "#f1ead2", "#98b39b", "#9fbd84", "#b7cf8c", "#f1d3d8", 0, "blossom"],
+        ["#8fc2dc", "#f4edcf", "#8fae92", "#e2d36a", "#9cc06f", "#a9cf73", 0, "rape"],
+        ["#86bfdc", "#f6eccb", "#8fb0a6", "#8fb6c4", "#c9d39a", "#7fae62", 0, "sea"],
+        ["#7fbbe0", "#fae8c0", "#93b6c2", "#7fb0c6", "#e8d7a8", "#73a35a", 0, "beach"],
+        ["#93c1d6", "#f6dfae", "#a5ad86", "#d8bd6c", "#cfae5c", "#7a9a52", 0, "wheat"],
+        ["#9fbccb", "#f2dcb4", "#9aa786", "#a6ab72", "#9aa465", "#8fa35a", 0, "apple"],
+        ["#a7b9c2", "#f0cfa2", "#a79a7c", "#b8955c", "#9c8150", "#d08b3e", 0, "autumn"],
+        ["#8f9ea6", "#c9c4b8", "#8f9690", "#8a8e7a", "#77806a", "#a5784a", 0, "fog"],
+        ["#3d5268", "#c9a98a", "#8796a6", "#cbd3da", "#eef1f2", null, 1, "xmas"],
+      ][mo];
+      const [skyT, skyB, far, mid, fg, leaf, snow, motif] = M;
+      const hill = (base, amp, f1, f2, ph) => { let d = `M0 ${H}`; for (let x = 0; x <= W; x += 24) { const y = base + Math.sin(x * f1 + ph) * amp + Math.sin(x * f2 + ph * 2.3) * amp * 0.45; d += ` L${x} ${y.toFixed(1)}`; } return d + ` L${W} ${H}Z`; };
+      const yAt = (base, amp, f1, f2, ph, x) => base + Math.sin(x * f1 + ph) * amp + Math.sin(x * f2 + ph * 2.3) * amp * 0.45;
+      const tree = (x, y, s, col) => {
+        const trunk = `<path d="M${x} ${y} l${-2 * s} ${-26 * s} l${4 * s} 0z" fill="#5d4a3c"/>`;
+        if (!col) { // bart træ m. grene (+ sne)
+          let br = "";
+          for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.32, l = (18 + rnd() * 14) * s, bx = x, by = y - (14 + k * 2.4) * s; br += `<path d="M${bx} ${by} q${Math.cos(a) * l * 0.5} ${Math.sin(a) * l * 0.6} ${Math.cos(a) * l} ${Math.sin(a) * l}" stroke="#5d4a3c" stroke-width="${(1.6 * s).toFixed(1)}" fill="none" stroke-linecap="round"/>`; }
+          return trunk + br + (snow ? `<ellipse cx="${x}" cy="${y - 44 * s}" rx="${16 * s}" ry="${5 * s}" fill="#fff" opacity=".55"/>` : "");
+        }
+        let blobs = "";
+        for (let k = 0; k < 6; k++) blobs += `<circle cx="${x + (rnd() - 0.5) * 30 * s}" cy="${y - (34 + rnd() * 18) * s}" r="${(12 + rnd() * 8) * s}" fill="${col}" opacity="${0.75 + rnd() * 0.25}"/>`;
+        return trunk + `<g filter="url(#sbsoft)">${blobs}</g>`;
+      };
+      let svg = `<defs><linearGradient id="sbsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${skyT}"/><stop offset="1" stop-color="${skyB}"/></linearGradient>
+        <radialGradient id="sbsun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6dc" stop-opacity=".95"/><stop offset=".25" stop-color="#ffe9b8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe0a0" stop-opacity="0"/></radialGradient>
+        <filter id="sbblur"><feGaussianBlur stdDeviation="3"/></filter><filter id="sbsoft"><feGaussianBlur stdDeviation="1.2"/></filter><filter id="sbfog"><feGaussianBlur stdDeviation="18"/></filter></defs>
+        <rect width="${W}" height="${H}" fill="url(#sbsky)"/>`;
+      const sunX = motif === "xmas" ? 980 : 260 + mo * 60, sunY = motif === "xmas" ? 90 : [150, 140, 120, 105, 95, 85, 85, 100, 115, 135, 150, 160][mo];
+      svg += motif === "xmas" ? `<circle cx="${sunX}" cy="${sunY}" r="26" fill="#f4ecd6" opacity=".9"/><circle cx="${sunX}" cy="${sunY}" r="90" fill="url(#sbsun)" opacity=".5"/>` + [...Array(40)].map(() => `<circle cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * 260).toFixed(0)}" r="${(0.6 + rnd()).toFixed(1)}" fill="#fff" opacity="${(0.4 + rnd() * 0.5).toFixed(2)}"/>`).join("") : `<circle cx="${sunX}" cy="${sunY}" r="170" fill="url(#sbsun)"/>`;
+      // skyer
+      for (let k = 0; k < 5; k++) { const cx = rnd() * W, cy = 60 + rnd() * 140; svg += `<g opacity="${motif === "xmas" ? 0.12 : 0.55}" filter="url(#sbblur)">${[0, 1, 2].map((j) => `<ellipse cx="${cx + j * 40}" cy="${cy - (j === 1 ? 10 : 0)}" rx="${60 + rnd() * 30}" ry="${16 + rnd() * 8}" fill="#fff"/>`).join("")}</g>`; }
+      svg += `<path d="${hill(330, 22, 0.006, 0.017, mo)}" fill="${far}" filter="url(#sbblur)" opacity=".9"/>`;
+      if (motif === "sea" || motif === "beach") { svg += `<rect y="350" width="${W}" height="80" fill="${mid}"/>` + [...Array(14)].map(() => `<path d="M${(rnd() * W).toFixed(0)} ${(360 + rnd() * 60).toFixed(0)} h${(20 + rnd() * 40).toFixed(0)}" stroke="#fff" stroke-width="1.4" opacity=".45"/>`).join("") + `<g transform="translate(${700 + mo * 20},362)"><path d="M0 0 h30 l-5 6 h-20z" fill="#f4f1ea"/><path d="M15 -2 v-30 l14 28z" fill="#fbfaf6"/><path d="M13 -2 v-22 l-10 20z" fill="#efe9dc"/></g>`; }
+      else svg += `<path d="${hill(385, 26, 0.004, 0.012, mo * 1.7)}" fill="${mid}"/>`;
+      // trærække på bakken
+      const tb = 396, tcol = leaf;
+      for (let k = 0; k < 9; k++) { const x = 40 + k * 150 + rnd() * 60; if (motif === "beach" && x > 300 && x < 1000) continue; svg += tree(x, yAt(385, 26, 0.004, 0.012, mo * 1.7, x) + 12, 0.8 + rnd() * 0.5, tcol && motif === "autumn" ? ["#d08b3e", "#c56a34", "#e0b04f", "#b9572f"][k % 4] : tcol); }
+      // hus (dansk, rødt bindingsværk/længe) m. lys i vinduerne om vinteren
+      const hx = 860, hy = 452, warm = snow || motif === "fog" || motif === "autumn";
+      svg += `<g transform="translate(${hx},${hy})"><path d="M0 0 h120 v-34 h-120z" fill="${motif === "xmas" || motif === "frost" ? "#a6584e" : "#c9b48a"}"/><path d="M-8 -32 L60 -62 L128 -32z" fill="${snow ? "#f6f7f6" : "#6e5a48"}"/><rect x="96" y="-74" width="8" height="18" fill="#7a6a5a"/>
+        ${[14, 40, 74, 98].map((x) => `<rect x="${x}" y="-24" width="11" height="11" fill="${warm ? "#ffd98a" : "#e7edf0"}"/>`).join("")}<rect x="56" y="-28" width="10" height="28" fill="#5d4636"/>
+        ${warm ? `<circle cx="60" cy="-14" r="50" fill="url(#sbsun)" opacity=".35"/>` : ""}${motif === "xmas" ? `<path d="M-6 -31 Q30 -22 60 -31 Q90 -22 126 -31" stroke="#ffe7a8" stroke-width="1.6" fill="none" stroke-dasharray="1 5" stroke-linecap="round"/><path d="M98 -76 q4 -14 -2 -28 q6 -10 0 -20" stroke="#e9eef2" stroke-width="3" fill="none" opacity=".4" filter="url(#sbblur)"/>` : ""}</g>`;
+      // forgrund
+      svg += `<path d="${hill(470, 18, 0.005, 0.014, mo * 0.7 + 1)}" fill="${fg}"/>`;
+      const fgY = (x) => yAt(470, 18, 0.005, 0.014, mo * 0.7 + 1, x);
+      if (motif === "rape") svg += `<path d="${hill(430, 10, 0.003, 0.01, 2)}" fill="#e8d55a" opacity=".85"/>`;
+      if (motif === "wheat") { for (let k = 0; k < 4; k++) { const x = 200 + k * 230 + rnd() * 80, y = fgY(x) + 30; svg += `<ellipse cx="${x}" cy="${y}" rx="22" ry="16" fill="#c9a14c"/><ellipse cx="${x - 4}" cy="${y - 2}" rx="15" ry="11" fill="none" stroke="#a9823a" stroke-width="1.4"/>`; } }
+      const flower = { snowdrop: ["#ffffff", "#6f9a6a"], anemone: ["#fbfaf2", "#79a36d"], blossom: ["#f3e27a", "#79a36d"], rape: ["#f0dc5a", "#7aa35b"], sea: ["#f7f3e6", "#88aa70"], beach: ["#c9a3c9", "#9aa874"], wheat: ["#e06b5b", "#9aa86a"], apple: ["#c9473b", "#7f9a55"], autumn: ["#c86b34", "#8a7a48"] }[motif];
+      if (flower) for (let k = 0; k < 70; k++) { const x = rnd() * W, y = fgY(x) + 12 + rnd() * 150; svg += `<path d="M${x.toFixed(0)} ${y.toFixed(0)} v-${(6 + rnd() * 8).toFixed(0)}" stroke="${flower[1]}" stroke-width="1.2"/><circle cx="${x.toFixed(0)}" cy="${(y - 9).toFixed(0)}" r="${(2 + rnd() * 2).toFixed(1)}" fill="${flower[0]}" opacity=".9"/>`; }
+      if (motif === "apple" || motif === "blossom") { const x = 150, y = fgY(150) + 60, c = motif === "apple" ? "#6f9a4e" : "#f4d6dc"; svg += `<path d="M${x} ${y} q-6 -60 4 -120" stroke="#5d4a3c" stroke-width="12" fill="none"/>` + [...Array(16)].map(() => `<circle cx="${x + (rnd() - 0.4) * 160}" cy="${y - 120 - rnd() * 70}" r="${26 + rnd() * 18}" fill="${c}" opacity=".9"/>`).join("") + (motif === "apple" ? [...Array(14)].map(() => `<circle cx="${x + (rnd() - 0.4) * 150}" cy="${y - 110 - rnd() * 70}" r="5" fill="#c9473b"/>`).join("") : ""); }
+      if (motif === "fog" || motif === "frost") svg += [0, 1, 2].map((k) => `<rect x="-100" y="${380 + k * 60}" width="${W + 200}" height="50" fill="#f1f1ee" opacity="${motif === "fog" ? 0.38 : 0.2}" filter="url(#sbfog)"/>`).join("");
+      if (motif === "autumn") svg += [...Array(26)].map(() => `<ellipse cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * H).toFixed(0)}" rx="4" ry="2" fill="${["#d08b3e", "#c56a34", "#e0b04f"][Math.floor(rnd() * 3)]}" transform="rotate(${(rnd() * 180).toFixed(0)})" opacity=".8"/>`).join("");
+      if (snow) svg += [...Array(110)].map(() => `<circle cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * H).toFixed(0)}" r="${(0.8 + rnd() * 1.8).toFixed(1)}" fill="#fff" opacity="${(0.5 + rnd() * 0.5).toFixed(2)}"/>`).join("");
+      const html = `<div class="seasonbg"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">${svg}</svg></div>`;
+      this._sbg = { mo, html };
+      return html;
+    }
     vPlan(now, head, evOn, half, lastD) {
       const C = this.cfg.calendar;
       const sd = this.ui.calDay;
@@ -2579,7 +2658,7 @@
             if (c.birthdays) items = bd.map((b) => `<span style="white-space:nowrap">${flag}${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}</span>`).concat(items);
             let badge = "";
             if (c.hours && endOfWeek && weekJob[ci] > 0) {
-              badge = `<span style="position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;background:#141416"><span style="border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700">${halfH(weekJob[ci])} t/uge</span>${diffPill(weekDiff[ci] || 0, true)}</span>`;
+              badge = `<span style="position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;background:rgba(20,22,22,.85);border-radius:12px"><span style="border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700">${halfH(weekJob[ci])} t/uge</span>${diffPill(weekDiff[ci] || 0, true)}</span>`;
               weekJob[ci] = 0;
               weekDiff[ci] = 0;
             }
@@ -2587,7 +2666,7 @@
             return `<div style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid #2e2e33;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}<div class="ellipsis" style="margin:0 ${8 + padR}px 0 ${bars.length ? 12 : 8}px">${items.join(" · ")}</div>${badge}</div>`;
           })
           .join("");
-        body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "#1d2826" : weekend ? "#19191c" : "transparent"}">
+        body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "rgba(109,136,131,.28)" : weekend ? "rgba(0,0,0,.16)" : "transparent"}">
           <div style="width:${dayW}px;flex:none;display:flex;align-items:center;gap:8px;padding-left:6px;overflow:hidden">
             <span style="width:22px;font-size:10.5px;color:#6b6b70">${dow === 1 ? isoWeek(d) : ""}</span>
             <span style="width:24px;text-align:right;font-weight:700;font-size:16px;color:${red ? "#c2777f" : "#eee"}">${isT ? `<span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#c9b866;color:#111;align-items:center;justify-content:center;font-size:13.5px">${d.getDate()}</span>` : d.getDate()}</span>
