@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.30";
+  const VERSION = "0.31";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2366,7 +2366,8 @@
               weekJob[ci] = 0;
               weekDiff[ci] = 0;
             }
-            return `<div class="ellipsis" style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;box-sizing:border-box;min-width:0;border-left:1px solid #2e2e33;padding:0 ${badge ? (badge.includes("t ") || badge.includes(" m<") ? 140 : 74) : 8}px 0 ${bars.length ? 12 : 8}px;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}${items.join(" · ")}${badge}</div>`;
+            const padR = badge ? (/diff|[+−]\d/.test(badge) ? 150 : 80) : 0;
+            return `<div style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid #2e2e33;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}<div class="ellipsis" style="margin:0 ${8 + padR}px 0 ${bars.length ? 12 : 8}px">${items.join(" · ")}</div>${badge}</div>`;
           })
           .join("");
         body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "#1d2826" : weekend ? "#19191c" : "transparent"}">
@@ -2382,7 +2383,7 @@
       }
       const colHead = `<div style="display:flex;margin-top:12px;height:26px;align-items:flex-end;padding-bottom:4px">
         <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:11px;color:#77777d;letter-spacing:1px">UGE · DAG</div>
-        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1} 1 0;box-sizing:border-box;padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
+        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;box-sizing:border-box;padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
       return `<div class="card" style="left:0;top:0;width:1248px;height:648px">
         <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn" style="position:absolute;right:0;top:44px;height:34px;padding:0 14px;background:#2b3d39;border-color:#45605a;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
         ${colHead}<div style="border-bottom:1px solid #2e2e33">${body}</div></div>`;
@@ -2622,8 +2623,9 @@
       // favoritter: næste kamp pr. hold
       const favTeams = this._sportNames().filter((n) => isFav(n) && !(D.top20 || []).includes(n));
       const favRows = favTeams
-        .map((n) => {
-          const e = up.find((x) => x.home.n === n || x.away.n === n);
+        .map((n) => ({ n, e: up.find((x) => x.home.n === n || x.away.n === n) }))
+        .sort((a, b) => (a.e ? a.e.date : Infinity) - (b.e ? b.e.date : Infinity))
+        .map(({ n, e }) => {
           const info = (this.data.sportTeams || {})[n] || {};
           const lg = info.logo || (e ? (e.home.n === n ? e.home.logo : e.away.logo) : "");
           const opp = e ? (e.home.n === n ? `mod ${e.away.sh || e.away.n}` : `ude mod ${e.home.sh || e.home.n}`) : "Ingen kampe fundet";
