@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.53";
+  const VERSION = "0.54";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2930,7 +2930,12 @@
       };
       return `<div class="between" style="margin-top:16px"><div class="muted" style="font-size:13px">Tryk på et navn for at styre den højttaler. <b style="color:#ddd">${esc(mName)}</b> spiller nu, og dem med ✓ spiller det samme.</div>
           <div class="row" style="gap:8px"><button data-a="sgall" class="btn" style="height:36px;padding:0 14px;white-space:nowrap">Hele huset</button><button data-a="sgnone" class="btn" style="height:36px;padding:0 14px">Opdel</button></div></div>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;max-height:520px;overflow:auto">${spk.length ? spk.map(row).join("") : `<div class="muted">Ingen Sonos-højttalere fundet.</div>`}</div>`;
+        ${spk.length > 1 ? (() => { const vs = spk.map((x) => Math.round((this.a(x.entity, "volume_level") || 0) * 100)), avg = Math.round(vs.reduce((a, b) => a + b, 0) / vs.length), same = vs.every((v) => v === vs[0]);
+          return `<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;margin-top:12px;border-radius:14px;background:rgba(166,152,79,.14);border:1px solid rgba(201,184,102,.45)">
+            <div style="width:230px"><div style="font-weight:700;font-size:15px">Alle højttalere</div><div class="muted" style="font-size:11.5px">${same ? `Ens lydstyrke på alle (${vs[0]}%)` : "Tryk for at gøre lydstyrken ens"}</div></div>
+            <div class="row" style="gap:3px;align-items:flex-end;flex:1">${Array.from({ length: 10 }, (_, i) => `<button data-a="svolall" data-v="${(i + 1) / 10}" style="flex:1;height:${16 + i * 2.2}px;border-radius:3px;background:${avg >= (i + 1) * 10 - 5 ? "#c9b866" : "#2e2e33"}"></button>`).join("")}</div>
+            <span class="muted" style="font-size:12px;width:36px;text-align:right">${avg}%</span></div>`; })() : ""}
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:460px;overflow:auto">${spk.length ? spk.map(row).join("") : `<div class="muted">Ingen Sonos-højttalere fundet.</div>`}</div>`;
     }
 
     _sportFavs() {
@@ -4412,6 +4417,7 @@
           this.call("media_player", "select_source", { entity_id: this.player(), source: v });
           break;
         case "svol": { const [e, l] = v.split("|"); this.call("media_player", "volume_set", { entity_id: e, volume_level: +l }); break; }
+        case "svolall": this.call("media_player", "volume_set", { entity_id: this._sonosList().map((x) => x.entity), volume_level: +v }); break;
         case "smute": this.call("media_player", "volume_mute", { entity_id: v, is_volume_muted: !this.a(v, "is_volume_muted") }); break;
         case "sgroup": {
           const m = this.player(), g = this.a(m, "group_members") || [m];
