@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.31.1";
+  const VERSION = "0.32";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1511,7 +1511,7 @@
       this.stage.querySelector("main").innerHTML = html;
       this.stage.querySelectorAll("img[data-tile]").forEach((i) => {
         if (this._badTiles?.has(i.src)) i.style.visibility = "hidden";
-        else i.addEventListener("error", () => { (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
+        else i.addEventListener("error", () => { if (i.dataset.fb && i.src !== i.dataset.fb) { i.src = i.dataset.fb; return; } (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
       });
       this._renderOverlay(now);
     }
@@ -3042,9 +3042,17 @@
         const vw = MW / scale, vh = MH / scale;
         const x0 = cx - vw / 2, y0 = cy - vh / 2;
         let tiles = "";
-        for (let tx = Math.floor(x0 / 256); tx <= Math.floor((x0 + vw) / 256); tx++)
-          for (let ty = Math.floor(y0 / 256); ty <= Math.floor((y0 + vh) / 256); ty++)
-            tiles += `<img data-tile loading="lazy" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}" style="position:absolute;left:${(tx * 256 - x0) * scale}px;top:${(ty * 256 - y0) * scale}px;width:${256 * scale + 1}px;height:${256 * scale + 1}px" alt="">`;
+        // Skarpere kort: hent fliser i højere zoom (retina-iPad), så de ikke forstørres
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+        const TZ = Math.min(N.max_zoom || 20, z + Math.max(0, Math.ceil(Math.log2(scale * dpr) - 0.15)));
+        const f = Math.pow(2, TZ - z);
+        const tsz = 256 / f; // flise-størrelse i z-pixels
+        const src = N.tiles || "https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+        const fb = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+        const url = (t, X, Y) => t.replace("{z}", TZ).replace("{y}", Y).replace("{x}", X);
+        for (let tx = Math.floor(x0 / tsz); tx <= Math.floor((x0 + vw) / tsz); tx++)
+          for (let ty = Math.floor(y0 / tsz); ty <= Math.floor((y0 + vh) / tsz); ty++)
+            tiles += `<img data-tile data-fb="${url(fb, tx, ty)}" src="${url(src, tx, ty)}" style="position:absolute;left:${(tx * tsz - x0) * scale}px;top:${(ty * tsz - y0) * scale}px;width:${tsz * scale + 0.6}px;height:${tsz * scale + 0.6}px;image-rendering:auto" alt="">`;
         const markers = pts
           .map((p) => {
             const x = (p.x - x0) * scale, y = (p.y - y0) * scale;
