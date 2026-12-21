@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.20.1";
+  const VERSION = "0.21";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2139,17 +2139,30 @@
       const sd = this.ui.calDay;
       const mem = this._members();
       const hide = this.ui.calHide || [];
-      const famName = C.family || "Familie";
-      const order = (C.plan_columns || []).filter((n) => mem.some((m) => m.name === n));
-      const cols = (order.length ? order : mem.filter((m) => m.name !== famName).map((m) => m.name)).map((n) => mem.find((m) => m.name === n)).filter(Boolean);
-      const fam = mem.find((m) => m.name === famName);
+      const famName = C.family === undefined ? "Familie" : C.family;
+      // plan_columns: navne (= medlemmer) eller objekter { name, from: [medlemmer], color, birthdays: true, hours: true }
+      const pal = ["#8fc0cb", "#c9b866", "#d8a36a", "#c77d8b", "#8fb3ad", "#dedcc3"];
+      let cols = (C.plan_columns || [])
+        .map((c, i) => {
+          if (typeof c === "string") {
+            const m = mem.find((x) => x.name === c);
+            return m ? { ...m, from: [m.name] } : null;
+          }
+          const from = c.from || [c.name];
+          const m0 = mem.find((x) => from.includes(x.name));
+          return { ...c, from, color: c.color || m0?.color || pal[i % pal.length] };
+        })
+        .filter(Boolean);
+      if (!cols.length) cols = mem.filter((m) => m.name !== famName).map((m) => ({ ...m, from: [m.name] }));
+      const famM = famName && mem.find((m) => m.name === famName);
+      const fam = famM && !cols.some((c) => c.from.includes(famName)) ? { ...famM, from: [famName] } : null;
       const jobRe = new RegExp("^\\s*" + (C.job_prefix || "Job") + "\\b", "i");
       const hol = dkHolidays(sd.getFullYear());
       const bdays = (C.birthdays || []).map((b) => ({ ...b, d: new Date(b.date) })).filter((b) => !isNaN(b.d));
       const from = half ? 16 : 1, to = half ? lastD : 15;
       const rows = to - from + 1;
       const RH = Math.floor(488 / rows);
-      const dayW = 200, margW = 150;
+      const dayW = 200;
       const allCols = (fam ? [fam] : []).concat(cols);
       const txt = (e, d) => {
         const multi = !e.allDay && !sameDay(e.start, addDays(e.end, e.end.getHours() || e.end.getMinutes() ? 0 : -1));
@@ -2166,7 +2179,7 @@
         return `<span style="white-space:nowrap;${bg !== "transparent" ? `background:${bg};border-radius:4px;padding:0 5px;` : ""}${isJob ? "color:#cfcfd4;" : ""}">${txt(e, d)}</span>`;
       };
       let body = "";
-      let weekJob = {};
+      let weekJob = [];
       for (let i = 0; i < rows; i++) {
         const d = new Date(sd.getFullYear(), sd.getMonth(), from + i);
         const dow = d.getDay();
@@ -2177,11 +2190,14 @@
         const de = evOn(d);
         const moon = moonOn(d);
         // job-timer pr. uge og person
-        de.filter((e) => !e.allDay && jobRe.test(e.title) && sameDay(e.start, d)).forEach((e) => (weekJob[e.who] = (weekJob[e.who] || 0) + (e.end - e.start) / 3600000));
+        allCols.forEach((c, ci) => { if (c.hours) de.filter((e) => !e.allDay && c.from.includes(e.who) && sameDay(e.start, d)).forEach((e) => (weekJob[ci] = (weekJob[ci] || 0) + (e.end - e.start) / 3600000)); });
+        const bd = bdays.filter((b) => b.d.getMonth() === d.getMonth() && b.d.getDate() === d.getDate());
+        const endOfWeek = dow === 0 || i === rows - 1;
+        const flag = `<span style="display:inline-block;width:14px;height:10px;background:#c8102e;position:relative;vertical-align:-1px;margin-right:4px"><i style="position:absolute;left:4px;top:0;width:2px;height:10px;background:#fff"></i><i style="position:absolute;left:0;top:4px;width:14px;height:2px;background:#fff"></i></span>`;
         const famLayer = "";
         const cells = allCols
-          .map((c) => {
-            const ce = hide.includes(c.name) ? [] : de.filter((e) => e.who === c.name);
+          .map((c, ci) => {
+            const ce = de.filter((e) => c.from.includes(e.who) && !hide.includes(e.who));
             // flerdagsaftaler: tekst første dag, derefter kun en klamme (farvet streg) som på papir
             const bars = ce.filter((e) => e.allDay && (e.end - e.start) > 86400000 * 1.5 && e.start < d && !(d.getDate() === from));
             const shown = ce.filter((e) => !bars.includes(e));
@@ -2193,17 +2209,21 @@
               }
               return pill(e, d, c.color);
             };
-            return `<div class="ellipsis" style="position:relative;flex:${c === fam ? 1.15 : 1};min-width:0;border-left:1px solid #2e2e33;padding:0 8px 0 ${bars.length ? 12 : 8}px;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}${shown.map(label).join(" · ")}</div>`;
+            let items = shown.map((e) => {
+              const m = c.birthdays && /^(.*?)\s*\((?:f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.title);
+              if (!m) return label(e);
+              const love = /♥|bryllup/i.test(m[1]);
+              return `<span style="white-space:nowrap">${love ? "" : flag}${esc(m[1])} ${d.getFullYear() - +m[2]}${love ? " år" : ""}</span>`;
+            });
+            if (c.birthdays) items = bd.map((b) => `<span style="white-space:nowrap">${flag}${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}</span>`).concat(items);
+            let badge = "";
+            if (c.hours && endOfWeek && weekJob[ci] > 0) {
+              badge = `<span style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700;background:#141416">${halfH(weekJob[ci])} t/uge</span>`;
+              weekJob[ci] = 0;
+            }
+            return `<div class="ellipsis" style="position:relative;flex:${c === fam ? 1.15 : 1};min-width:0;border-left:1px solid #2e2e33;padding:0 ${badge ? 74 : 8}px 0 ${bars.length ? 12 : 8}px;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}${items.join(" · ")}${badge}</div>`;
           })
           .join("");
-        const bd = bdays.filter((b) => b.d.getMonth() === d.getMonth() && b.d.getDate() === d.getDate());
-        const endOfWeek = dow === 0 || i === rows - 1;
-        let marg = bd.map((b) => `<span style="white-space:nowrap"><span style="display:inline-block;width:14px;height:10px;background:#c8102e;position:relative;vertical-align:-1px;margin-right:4px"><i style="position:absolute;left:4px;top:0;width:2px;height:10px;background:#fff"></i><i style="position:absolute;left:0;top:4px;width:14px;height:2px;background:#fff"></i></span>${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}</span>`).join(" ");
-        if (endOfWeek) {
-          const tot = Object.entries(weekJob).filter(([, v]) => v > 0);
-          if (tot.length) marg += ` ${tot.map(([w, v]) => `<span title="${esc(w)}" style="display:inline-block;border:1.5px solid ${esc((mem.find((m) => m.name === w) || {}).color || "#999")};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700">${halfH(v)} t</span>`).join(" ")}`;
-          weekJob = {};
-        }
         body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "#1d2826" : weekend ? "#19191c" : "transparent"}">
           <div style="width:${dayW}px;flex:none;display:flex;align-items:center;gap:8px;padding-left:6px;overflow:hidden">
             <span style="width:22px;font-size:10.5px;color:#6b6b70">${dow === 1 ? isoWeek(d) : ""}</span>
@@ -2212,14 +2232,12 @@
             <span class="ellipsis" style="font-size:10.5px;color:#8e8e93;flex:1">${h ? esc(h.n) : ""}</span>
             <span style="width:12px;display:flex">${moonIcon(moon)}</span></div>
           ${cells}
-          <div style="width:${margW}px;flex:none;border-left:1px solid #2e2e33;padding:0 8px;display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:12px;font-weight:600;overflow:hidden">${marg}</div>
           ${famLayer}
         </button>`;
       }
       const colHead = `<div style="display:flex;margin-top:12px;height:26px;align-items:flex-end;padding-bottom:4px">
         <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:11px;color:#77777d;letter-spacing:1px">UGE · DAG</div>
-        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1};padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}
-        <div style="width:${margW}px;flex:none;text-align:right;padding-right:8px;font-size:11px;color:#77777d;letter-spacing:1px">FØDSELSDAGE · TIMER</div></div>`;
+        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1};padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
       return `<div class="card" style="left:0;top:0;width:1248px;height:648px">
         <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn" style="position:absolute;right:0;top:44px;height:34px;padding:0 14px;background:#2b3d39;border-color:#45605a;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
         ${colHead}<div style="border-bottom:1px solid #2e2e33">${body}</div></div>`;
