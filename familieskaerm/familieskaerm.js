@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.52";
+  const VERSION = "0.53";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1533,6 +1533,13 @@
       return this.s(id)?.attributes?.[k];
     }
     // Aktiv afspiller: valgt højttaler > en der spiller > Spotify-kontoen (hvis den kan styres) > første højttaler
+    _sonosList() {
+      const cfgS = (this.cfg.spotify?.speakers || []).filter((x) => this.s(x.entity));
+      const seen = new Set(cfgS.map((x) => x.entity));
+      const auto = Object.values(this._hass?.entities || {}).filter((e) => e.platform === "sonos" && e.entity_id.startsWith("media_player.") && !seen.has(e.entity_id) && this.s(e.entity_id) && !e.hidden && !e.disabled_by)
+        .map((e) => ({ entity: e.entity_id, name: (this.a(e.entity_id, "friendly_name") || e.entity_id).replace(/^media_player\./, "") }));
+      return [...cfgS, ...auto];
+    }
     player() {
       const sp = this.cfg.spotify || {};
       const spk = (sp.speakers || []).map((x) => x.entity).filter((e) => this.s(e));
@@ -2850,7 +2857,7 @@
       if (playing && a.media_position_updated_at) pos += (Date.now() - new Date(a.media_position_updated_at)) / 1000;
       const fmt = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
       const vol = Math.round((a.volume_level || 0) * 100);
-      const spk = (this.cfg.spotify.speakers || []).filter((x) => this.s(x.entity));
+      const spk = this._sonosList();
       const sources = spk.length ? [] : (this.cfg.spotify.sources?.length ? this.cfg.spotify.sources : a.source_list) || [];
       const tab = this.ui.musicTab;
       const items = this.data.browse[tab] || [];
@@ -2887,9 +2894,9 @@
           .join("")}</div>
       </div>
       <div class="card" style="left:495px;top:0;width:753px;height:648px">
-        <div class="between"><div class="row" style="gap:8px">${tabBtn("playlists", "Playlister")}${tabBtn("albums", "Album")}${tabBtn("recent", "Senest afspillet")}</div>
+        <div class="between"><div class="row" style="gap:8px">${tabBtn("playlists", "Playlister")}${tabBtn("albums", "Album")}${tabBtn("recent", "Senest afspillet")}${tabBtn("speakers", "🔊 Højttalere")}</div>
           <div class="row" style="gap:8px"><span class="muted" style="font-size:13px">${pg + 1} / ${pages}</span><button data-a="mpage" data-v="-1" class="btn" style="width:38px;height:38px;border-radius:19px">‹</button><button data-a="mpage" data-v="1" class="btn" style="width:38px;height:38px;border-radius:19px">›</button></div></div>
-        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 12px;margin-top:14px">
+        ${tab === "speakers" ? this._sonosPanel(id, spk) : `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 12px;margin-top:14px">
           ${
             items.length
               ? items
@@ -2904,8 +2911,26 @@
                   .join("")
               : `<div class="muted" style="grid-column:1/-1;font-size:14px">${this._browseVia ? "Henter fra Spotify …" : "Kan ikke gennemse Spotify – tilføj Sonos-højttalere under spotify.speakers"}</div>`
           }
-        </div>
+        </div>`}
       </div>`;
+    }
+
+    _sonosPanel(master, spk) {
+      const grp = this.a(master, "group_members") || [master];
+      const mName = spk.find((x) => x.entity === master)?.name || this.a(master, "friendly_name") || "";
+      const row = (x) => {
+        const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = Math.round((at.volume_level || 0) * 100), isM = e === master, inG = grp.includes(e), muted = at.is_volume_muted;
+        const ownGrp = (at.group_members || []).length > 1 && !inG ? `<span class="muted" style="font-size:11.5px">i anden gruppe</span>` : "";
+        return `<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:${inG ? "rgba(143,179,173,.14)" : "#202024"};border:1px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.35)" : "#2a2a2e"}">
+          <button data-a="speaker" data-v="${esc(e)}" style="width:150px;text-align:left;min-width:0"><div class="ellipsis" style="font-weight:700;font-size:15px">${st?.state === "playing" ? "♪ " : ""}${esc(x.name)}</div><div class="muted ellipsis" style="font-size:11.5px">${isM ? "Styrer afspilningen" : inG ? "Spiller med" : st?.state === "playing" ? esc(at.media_title || "Spiller") : "Ledig"}</div></button>
+          <button data-a="sgroup" data-v="${esc(e)}" class="pill" style="padding:7px 12px;${inG ? "background:#8b9f96;color:#111" : ""}" ${isM ? "disabled" : ""}>${isM ? "Hoved" : inG ? "✓ Med" : "+ Tilføj"}</button>${ownGrp}
+          <button data-a="smute" data-v="${esc(e)}" class="btn" style="width:38px;height:38px;border-radius:19px;margin-left:auto;${muted ? "color:#9a676c" : ""}">${muted ? "🔇" : I.vol(14)}</button>
+          <div class="row" style="gap:3px;align-items:flex-end;width:230px">${Array.from({ length: 10 }, (_, i) => `<button data-a="svol" data-v="${esc(e)}|${(i + 1) / 10}" style="flex:1;height:${14 + i * 2}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? (muted ? "#5a5a60" : "#8fb3ad") : "#2e2e33"}"></button>`).join("")}</div>
+          <span class="muted" style="font-size:12px;width:36px;text-align:right">${vol}%</span></div>`;
+      };
+      return `<div class="between" style="margin-top:16px"><div class="muted" style="font-size:13px">Tryk på et navn for at styre den højttaler. <b style="color:#ddd">${esc(mName)}</b> spiller nu, og dem med ✓ spiller det samme.</div>
+          <div class="row" style="gap:8px"><button data-a="sgall" class="btn" style="height:36px;padding:0 14px;white-space:nowrap">Hele huset</button><button data-a="sgnone" class="btn" style="height:36px;padding:0 14px">Opdel</button></div></div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;max-height:520px;overflow:auto">${spk.length ? spk.map(row).join("") : `<div class="muted">Ingen Sonos-højttalere fundet.</div>`}</div>`;
     }
 
     _sportFavs() {
@@ -4386,6 +4411,16 @@
         case "src":
           this.call("media_player", "select_source", { entity_id: this.player(), source: v });
           break;
+        case "svol": { const [e, l] = v.split("|"); this.call("media_player", "volume_set", { entity_id: e, volume_level: +l }); break; }
+        case "smute": this.call("media_player", "volume_mute", { entity_id: v, is_volume_muted: !this.a(v, "is_volume_muted") }); break;
+        case "sgroup": {
+          const m = this.player(), g = this.a(m, "group_members") || [m];
+          if (g.includes(v)) this.call("media_player", "unjoin", { entity_id: v });
+          else this.call("media_player", "join", { entity_id: m, group_members: [v] });
+          break;
+        }
+        case "sgall": { const m = this.player(); this.call("media_player", "join", { entity_id: m, group_members: this._sonosList().map((x) => x.entity).filter((e) => e !== m) }); break; }
+        case "sgnone": { const m = this.player(); (this.a(m, "group_members") || []).filter((e) => e !== m).forEach((e) => this.call("media_player", "unjoin", { entity_id: e })); break; }
         case "mtab":
           this.ui.musicTab = v;
           this.ui.musicPage = 0;
