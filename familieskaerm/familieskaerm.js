@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.19.2";
+  const VERSION = "0.19.3";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2400,18 +2400,17 @@
       let lastDay = "";
       const rows = shown
         .map((e) => {
-          const dk = dayTxt(e.date);
-          const head = dk !== lastDay ? `<div class="lbl" style="margin:12px 0 2px;color:#d8c97a">${esc(dk)}</div>` : "";
-          lastDay = dk;
+          const head = "";
+          const dk = dayTxt(e.date).replace(/ · .*/, "");
           const name = e.title
             ? `<b class="ellipsis" style="font-size:14px">${esc(e.title)}</b>`
             : `${logo(e.home, 24)}<b class="ellipsis" style="font-size:14px">${esc(e.home.sh || e.home.n)}${star(e.home.n)} – ${esc(e.away.sh || e.away.n)}${star(e.away.n)}</b>${logo(e.away, 24)}`;
           return `${head}<div class="sep row" style="gap:12px;padding:7px 0;align-items:center">
-            <div style="width:58px;flex:none;font-size:13.5px;font-weight:600;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "Live" : e.noTime ? "–" : hhmm(e.date)}</div>
+            <div style="width:150px;flex:none;font-size:13.5px;white-space:nowrap;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "<b>Live nu</b>" : `<span style="color:#d8c97a;font-weight:600">${esc(dk)}</span>${e.noTime ? "" : ` <b>${hhmm(e.date)}</b>`}`}</div>
             <span style="font-size:15px;flex:none">${emo(e.sport)}</span>
             <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${name}</div>
-            <div class="muted ellipsis" style="width:120px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
-            <div style="width:220px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
+            <div class="muted ellipsis" style="width:110px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
+            <div style="width:210px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
         })
         .join("");
       const empty = this.data.sport ? (view === "fav" ? "Ingen kommende kampe for dine favoritter – tryk ‘Vis alt’ eller vælg flere favoritter." : "Ingen kommende kampe") : "Henter kampe …";
