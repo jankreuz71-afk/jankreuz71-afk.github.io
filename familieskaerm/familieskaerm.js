@@ -2151,8 +2151,10 @@
 
     pMap(now) {
       const N = this.cfg.neighborhood || {};
-      const people = this.data.sheetPeople?.length ? this.data.sheetPeople : N.people || [];
-      const houses = (N.houses || []).filter((h) => h.lat && h.lon);
+      // Husnummer: "nr" (anbefalet). "no" læses af YAML som false, så den nøgle tages også med.
+      const hn = (x) => String(x?.nr ?? x?.no ?? x?.house ?? x?.false ?? "");
+      const people = (this.data.sheetPeople?.length ? this.data.sheetPeople : N.people || []).map((q) => ({ ...q, no: hn(q), first: q.first || "", last: q.last || "" }));
+      const houses = (N.houses || []).map((h) => ({ ...h, no: hn(h) })).filter((h) => h.lat && h.lon);
       const byNo = (no) => people.filter((p) => String(p.no) === String(no));
       if (!this.ui.house) this.ui.house = String(N.home || houses[0]?.no || "");
       const sel = houses.find((h) => String(h.no) === this.ui.house) || houses[0];
@@ -2178,11 +2180,12 @@
             const x = (p.x - x0) * scale, y = (p.y - y0) * scale;
             const home = String(p.h.no) === String(N.home);
             const on = sel && p.h.no === sel.no;
-            const names = [...new Set(byNo(p.h.no).map((q) => q.last.split(" ").pop()))].filter(Boolean).join(" / ");
+            const fn = byNo(p.h.no).map((q) => q.first.split(" ")[0]).filter(Boolean);
+            const names = fn.length > 3 ? `${fn.slice(0, 2).join(", ")} +${fn.length - 2}` : fn.join(", ");
             const left = x < MW / 2;
             return `<button data-a="house" data-v="${esc(p.h.no)}" style="position:absolute;left:${x}px;top:${y}px;transform:translate(-50%,-50%);z-index:${on ? 3 : 2}">
               <div style="width:${on ? 40 : 32}px;height:${on ? 40 : 32}px;border-radius:50%;background:${home ? "#8fb3ad" : on ? "#f4f4f5" : "rgba(20,20,22,.85)"};color:${on && !home ? "#111" : "#fff"};border:2px solid ${home ? "#dedcc3" : on ? "#8fb3ad" : "rgba(255,255,255,.75)"};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${on ? 15 : 13}px;box-shadow:0 3px 10px rgba(0,0,0,.5)">${esc(p.h.no)}</div>
-              ${names ? `<div style="position:absolute;top:50%;${left ? "right" : "left"}:${on ? 46 : 38}px;transform:translateY(-50%);white-space:nowrap;background:rgba(14,14,15,.78);padding:3px 9px;border-radius:8px;font-size:12.5px;font-weight:600;${home ? "color:#dedcc3" : ""}">${esc(names)}</div>` : ""}
+              ${names ? `<div style="position:absolute;top:50%;${left ? "right" : "left"}:${on ? 46 : 38}px;transform:translateY(-50%);white-space:nowrap;background:${on ? "rgba(244,244,245,.95)" : "rgba(14,14,15,.82)"};color:${on ? "#111" : home ? "#dedcc3" : "#fff"};padding:4px 10px;border-radius:9px;font-size:13px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.45)">${esc(names)}</div>` : ""}
             </button>`;
           })
           .join("");
@@ -2219,10 +2222,13 @@
             .map((q) => {
               const b = parseBirthday(q.birthday);
               const a = age(b);
-              return `<div class="row sep" style="gap:12px;padding:9px 0">
-                <div style="width:38px;height:38px;border-radius:50%;background:#2e2e33;display:flex;align-items:center;justify-content:center;font-weight:700;color:#dedcc3;flex:none">${esc((q.first[0] || "") + (q.last[0] || ""))}</div>
+              const tel = String(q.phone || "").replace(/\D/g, "");
+              const telTxt = tel.length === 8 ? tel.replace(/(\d{2})(?=\d)/g, "$1 ") : q.phone || "";
+              return `<div class="row sep" style="gap:12px;padding:8px 0;align-items:flex-start">
+                <div style="width:36px;height:36px;border-radius:50%;background:#2e2e33;display:flex;align-items:center;justify-content:center;font-weight:700;color:#dedcc3;flex:none">${esc((q.first[0] || "") + (q.last[0] || ""))}</div>
                 <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:15px">${esc(q.first)} ${esc(q.last)}</div>
-                <div class="muted ellipsis" style="font-size:12.5px">${b ? `${b.d}. ${MONTHS[b.m]}${a != null && a < 120 ? ` · ${a} år` : ""}` : ""}${N.show_contacts && q.phone ? ` · ${esc(q.phone)}` : ""}</div></div></div>`;
+                <div class="muted ellipsis" style="font-size:12.5px">${b ? `🎂 ${b.d}. ${MONTHS[b.m]}${a != null && a < 120 ? ` · ${a} år` : ""}` : "Fødselsdag ukendt"}</div>
+                ${tel || q.email ? `<div class="ellipsis" style="font-size:12.5px;color:#bfc4c0;margin-top:1px">${tel ? `<a href="tel:${esc(tel)}" style="color:inherit;text-decoration:none">☎ ${esc(telTxt)}</a>` : ""}${tel && q.email ? " · " : ""}${q.email ? `<a href="mailto:${esc(q.email)}" style="color:inherit;text-decoration:none">${esc(q.email)}</a>` : ""}</div>` : ""}</div></div>`;
             })
             .join("")
         : `<div class="muted" style="font-size:14px;margin-top:8px">Ingen beboere i listen</div>`;
@@ -2239,22 +2245,22 @@
         })
         .filter(Boolean)
         .sort((a, b) => a.days - b.days)
-        .slice(0, 4);
+        .slice(0, 3);
       const homes = new Set(people.map((p) => String(p.no))).size;
       return `
       <div class="card" style="left:0;top:0;width:${MW}px;height:${MH}px;padding:0">${map}</div>
-      <div class="card" style="left:809px;top:0;width:439px;height:330px">
-        <div class="between"><span class="lbl">Valgt hus</span>${sel && String(sel.no) === String(N.home) ? `<span class="pill accent">Os</span>` : ""}</div>
+      <div class="card" style="left:809px;top:0;width:439px;height:392px">
+        <div class="between"><span class="lbl">Valgt hus · tryk på et hus</span>${sel && String(sel.no) === String(N.home) ? `<span class="pill accent">Os</span>` : `<span class="muted" style="font-size:12.5px">${res.length} beboer${res.length === 1 ? "" : "e"}</span>`}</div>
         <div style="font-size:22px;font-weight:700;margin-top:6px">${esc(N.street || "")} ${esc(sel?.no || "")}</div>
-        <div style="margin-top:4px;max-height:236px;overflow:hidden">${resHtml}</div>
+        <div style="margin-top:2px;max-height:300px;overflow:auto">${resHtml}</div>
       </div>
-      <div class="card" style="left:809px;top:339px;width:439px;height:309px">
+      <div class="card" style="left:809px;top:401px;width:439px;height:247px">
         <div class="between"><span class="lbl">Fødselsdage i vænget</span><span class="muted" style="font-size:12.5px">${homes} husstande · ${people.length} beboere</span></div>
         <div style="margin-top:6px">${bdays
           .map(
             (x) => `<button data-a="house" data-v="${esc(x.q.no)}" class="row sep" style="gap:14px;padding:8px 0;width:100%;text-align:left">
           <div style="width:40px;text-align:center;line-height:1.05;flex:none"><div style="font-weight:700;font-size:17px">${x.next.getDate()}</div><div class="muted" style="font-size:11px">${MON3[x.next.getMonth()]}</div></div>
-          <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(x.q.first)} ${esc(x.q.last)}</div><div class="muted" style="font-size:12.5px">Nr. ${esc(x.q.no)}${x.turns < 120 ? ` · bliver ${x.turns}` : ""}</div></div>
+          <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(x.q.first)} ${esc(x.q.last)}</div><div class="muted" style="font-size:12.5px">Nr. ${esc(x.q.no)}${x.turns < 120 ? ` · fylder ${x.turns}` : ""}</div></div>
           <span class="pill ${x.days === 0 ? "yellow" : x.days <= 7 ? "accent" : ""}">${x.days === 0 ? "I dag 🎉" : x.days === 1 ? "I morgen" : `om ${x.days} d`}</span></button>`
           )
           .join("")}</div>
