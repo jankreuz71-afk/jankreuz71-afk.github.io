@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.51";
+  const VERSION = "0.52";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2516,77 +2516,136 @@
       </div>`;
     }
 
-    // Årstidsbaggrund til kalenderen: blødt, maleragtigt dansk landskab pr. måned (ingen eksterne billeder).
+    // Årstidsbaggrund til kalenderen: varm, blød "animationsfilm"-stil (Pixar-agtig) – dybde i lag, diset luft,
+    // runde trækroner med lys/skygge, glødende vinduer og lysstråler. Ingen eksterne billeder.
     // Egne fotos kan bruges i stedet: calendar.backgrounds: { 1: "/local/kalender/januar.jpg", ... }
     _seasonBg(mo) {
       const own = this.cfg.calendar?.backgrounds?.[mo + 1];
       if (own && safeUrl(own)) return `<div class="seasonbg"><img src="${esc(own)}" style="width:100%;height:100%;object-fit:cover"></div>`;
       if (this._sbg?.mo === mo) return this._sbg.html;
       const W = 1248, H = 648;
-      let seed = 7 + mo * 131;
+      let seed = 11 + mo * 977;
       const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-      // [himmel top, himmel bund, fjerne bakker, bakker, forgrund, træ-løv (null = bart), sne, motiv]
+      const f1 = (n) => n.toFixed(1);
+      // sky0, sky1, horisont, sol, lag (fjern→nær), løv lys/mørk (null = bart), sne, motiv, nat
       const M = [
-        ["#9fb3c4", "#e7e2d8", "#b9c4cc", "#dfe4e6", "#f2f3f1", null, 1, "frost"],
-        ["#a9b7c6", "#ece4d6", "#b6c1c6", "#d9dfdf", "#eef0ec", null, 0.7, "snowdrop"],
-        ["#a8c2cf", "#ece8d4", "#9fb0a2", "#a9b98f", "#bccb98", null, 0, "anemone"],
-        ["#9cc6d8", "#f1ead2", "#98b39b", "#9fbd84", "#b7cf8c", "#f1d3d8", 0, "blossom"],
-        ["#8fc2dc", "#f4edcf", "#8fae92", "#e2d36a", "#9cc06f", "#a9cf73", 0, "rape"],
-        ["#86bfdc", "#f6eccb", "#8fb0a6", "#8fb6c4", "#c9d39a", "#7fae62", 0, "sea"],
-        ["#7fbbe0", "#fae8c0", "#93b6c2", "#7fb0c6", "#e8d7a8", "#73a35a", 0, "beach"],
-        ["#93c1d6", "#f6dfae", "#a5ad86", "#d8bd6c", "#cfae5c", "#7a9a52", 0, "wheat"],
-        ["#9fbccb", "#f2dcb4", "#9aa786", "#a6ab72", "#9aa465", "#8fa35a", 0, "apple"],
-        ["#a7b9c2", "#f0cfa2", "#a79a7c", "#b8955c", "#9c8150", "#d08b3e", 0, "autumn"],
-        ["#8f9ea6", "#c9c4b8", "#8f9690", "#8a8e7a", "#77806a", "#a5784a", 0, "fog"],
-        ["#3d5268", "#c9a98a", "#8796a6", "#cbd3da", "#eef1f2", null, 1, "xmas"],
+        ["#7f9fc0", "#c9d6e2", "#f3e6d6", "#fff1dc", ["#b9c8d8", "#d2dce6", "#e6ecf1", "#f4f6f8"], null, 1, "frost", 0],
+        ["#8aa7c2", "#d3dce4", "#f4e4cf", "#ffefd6", ["#aebfcd", "#c9d5dd", "#dde5ea", "#eef1f2"], null, 0.6, "snowdrop", 0],
+        ["#86b4d6", "#cfe1ea", "#f6ecd2", "#fff3d6", ["#9fb8b4", "#97b28a", "#8fae74", "#a3c27c"], ["#c8dc9a", "#7f9f5e"], 0, "anemone", 0],
+        ["#7fb6df", "#cfe6f0", "#fbefd4", "#fff4d8", ["#a3bfc0", "#93b88e", "#88b46e", "#9fca78"], ["#f7d9e2", "#d59aab"], 0, "blossom", 0],
+        ["#6fb1e3", "#c9e6f4", "#fdf0d0", "#fff5d6", ["#9fc0c6", "#8fbb86", "#f0d64e", "#8cc062"], ["#b6dc7c", "#5f9a46"], 0, "rape", 0],
+        ["#5ea9e6", "#bfe3f6", "#fff0cc", "#fff6d4", ["#a8cdd8", "#6fb2cf", "#f3dfa8", "#9cc46a"], ["#98cc68", "#4f8a3e"], 0, "sea", 0],
+        ["#4fa3ea", "#b7e2f8", "#ffe9c2", "#fff3cc", ["#a9cfdc", "#5fadd4", "#f6e2ae", "#e9cf8c"], ["#8fc462", "#447e38"], 0, "beach", 0],
+        ["#6aa9dc", "#cfe2ea", "#ffe2b0", "#ffedc4", ["#b9c9b4", "#c9c07a", "#e6c463", "#d9ad4c"], ["#9ab85c", "#5d7f38"], 0, "wheat", 0],
+        ["#7aa9d2", "#d6e0e2", "#ffdcae", "#ffe9c0", ["#b8c4b6", "#a9b47e", "#9eae68", "#a7b86c"], ["#9fbb62", "#5d7c3c"], 0, "apple", 0],
+        ["#7a9fc4", "#dcd6d0", "#ffcf98", "#ffe2b4", ["#c6b8a8", "#c99b66", "#b98552", "#a67748"], ["#f0a54c", "#b8542e"], 0, "autumn", 0],
+        ["#6e7f96", "#b9bcc0", "#e9cba6", "#f6dcb8", ["#a3a8ac", "#8e948a", "#7c846f", "#6f775f"], ["#b88a55", "#7a5434"], 0, "fog", 0],
+        ["#1c2a4a", "#3d4f78", "#c08a78", "#fff0d0", ["#5d6f92", "#8496b4", "#b9c6d8", "#e6edf4"], null, 1, "xmas", 1],
       ][mo];
-      const [skyT, skyB, far, mid, fg, leaf, snow, motif] = M;
-      const hill = (base, amp, f1, f2, ph) => { let d = `M0 ${H}`; for (let x = 0; x <= W; x += 24) { const y = base + Math.sin(x * f1 + ph) * amp + Math.sin(x * f2 + ph * 2.3) * amp * 0.45; d += ` L${x} ${y.toFixed(1)}`; } return d + ` L${W} ${H}Z`; };
-      const yAt = (base, amp, f1, f2, ph, x) => base + Math.sin(x * f1 + ph) * amp + Math.sin(x * f2 + ph * 2.3) * amp * 0.45;
-      const tree = (x, y, s, col) => {
-        const trunk = `<path d="M${x} ${y} l${-2 * s} ${-26 * s} l${4 * s} 0z" fill="#5d4a3c"/>`;
-        if (!col) { // bart træ m. grene (+ sne)
-          let br = "";
-          for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.32, l = (18 + rnd() * 14) * s, bx = x, by = y - (14 + k * 2.4) * s; br += `<path d="M${bx} ${by} q${Math.cos(a) * l * 0.5} ${Math.sin(a) * l * 0.6} ${Math.cos(a) * l} ${Math.sin(a) * l}" stroke="#5d4a3c" stroke-width="${(1.6 * s).toFixed(1)}" fill="none" stroke-linecap="round"/>`; }
-          return trunk + br + (snow ? `<ellipse cx="${x}" cy="${y - 44 * s}" rx="${16 * s}" ry="${5 * s}" fill="#fff" opacity=".55"/>` : "");
+      const [sky0, sky1, hor, sunC, LY, leaf, snow, motif, night] = M;
+      const mix = (a, b, t) => { const A = a.match(/\w\w/g).map((x) => parseInt(x, 16)), B = b.match(/\w\w/g).map((x) => parseInt(x, 16)); return "#" + A.map((x, i) => Math.round(x + (B[i] - x) * t).toString(16).padStart(2, "0")).join(""); };
+      const sunX = night ? 960 : [300, 360, 420, 520, 640, 760, 820, 760, 660, 520, 400, 960][mo], sunY = night ? 110 : [250, 235, 215, 190, 170, 150, 150, 170, 200, 230, 255, 110][mo];
+      let defs = `<linearGradient id="sbsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky0}"/><stop offset=".5" stop-color="${sky1}"/><stop offset=".78" stop-color="${hor}"/></linearGradient>
+        <radialGradient id="sbsun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff" stop-opacity="1"/><stop offset=".12" stop-color="${sunC}" stop-opacity=".95"/><stop offset=".4" stop-color="${sunC}" stop-opacity=".35"/><stop offset="1" stop-color="${sunC}" stop-opacity="0"/></radialGradient>
+        <radialGradient id="sbglow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd98a" stop-opacity=".9"/><stop offset=".35" stop-color="#ffb860" stop-opacity=".35"/><stop offset="1" stop-color="#ff9a40" stop-opacity="0"/></radialGradient>
+        <radialGradient id="sbvig" cx=".5" cy=".45" r=".75"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#0a0c14" stop-opacity="${night ? 0.55 : 0.35}"/></radialGradient>
+        <filter id="sbb1"><feGaussianBlur stdDeviation="1.2"/></filter><filter id="sbb3"><feGaussianBlur stdDeviation="3"/></filter><filter id="sbb8" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8"/></filter><filter id="sbb20" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22"/></filter>`;
+      // lag-gradienter m. lys kant øverst (rim light) og dis mod horisonten
+      LY.forEach((c, i) => { defs += `<linearGradient id="sbl${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(c, sunC, 0.35)}"/><stop offset=".08" stop-color="${c}"/><stop offset="1" stop-color="${mix(c, night ? "#0d1426" : "#2c3a2a", 0.28 + i * 0.05)}"/></linearGradient>`; });
+      if (leaf) defs += `<radialGradient id="sbleaf" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="${mix(leaf[0], "#fff8dc", 0.35)}"/><stop offset=".45" stop-color="${leaf[0]}"/><stop offset="1" stop-color="${leaf[1]}"/></radialGradient>`;
+      defs += `<radialGradient id="sbcloud" cx=".45" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="${mix("#ffffff", sky1, 0.25)}"/><stop offset="1" stop-color="${mix(sky1, sky0, 0.4)}"/></radialGradient>
+        <linearGradient id="sbroof" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${snow ? "#ffffff" : "#8a4a3a"}"/><stop offset="1" stop-color="${snow ? "#c9d4e4" : "#5a2e26"}"/></linearGradient>
+        <linearGradient id="sbwall" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${night ? "#9a5a4c" : motif === "xmas" || snow ? "#b8604e" : "#e9dcc2"}"/><stop offset="1" stop-color="${night ? "#6a3a32" : motif === "xmas" || snow ? "#8e4438" : "#c9b898"}"/></linearGradient>`;
+      const hillP = (base, amp, fA, fB, ph) => { let d = `M-20 ${H + 20}`; for (let x = -20; x <= W + 20; x += 16) d += ` L${x} ${f1(base + Math.sin(x * fA + ph) * amp + Math.sin(x * fB + ph * 1.7) * amp * 0.4)}`; return d + ` L${W + 20} ${H + 20}Z`; };
+      const hy = (base, amp, fA, fB, ph, x) => base + Math.sin(x * fA + ph) * amp + Math.sin(x * fB + ph * 1.7) * amp * 0.4;
+      let svg = `<rect width="${W}" height="${H}" fill="url(#sbsky)"/>`;
+      // sol/måne + lysstråler
+      if (night) {
+        svg += `<circle cx="${sunX}" cy="${sunY}" r="140" fill="url(#sbsun)" opacity=".35"/><circle cx="${sunX}" cy="${sunY}" r="30" fill="#fbf3dc"/><circle cx="${sunX + 9}" cy="${sunY - 6}" r="26" fill="${sky0}" opacity=".18"/>`;
+        svg += [...Array(70)].map(() => { const r = 0.5 + rnd() * 1.4; return `<circle cx="${f1(rnd() * W)}" cy="${f1(rnd() * 300)}" r="${f1(r)}" fill="#fff" opacity="${f1(0.35 + rnd() * 0.6)}"${r > 1.5 ? ' filter="url(#sbb1)"' : ""}/>`; }).join("");
+      } else {
+        svg += `<circle cx="${sunX}" cy="${sunY}" r="260" fill="url(#sbsun)"/>`;
+        svg += `<g opacity="${motif === "fog" ? 0.18 : 0.12}" filter="url(#sbb8)">${[...Array(7)].map((_, k) => { const a = (k - 3) * 0.2 + Math.PI / 2, l = 900; return `<polygon points="${sunX},${sunY} ${f1(sunX + Math.cos(a - 0.04) * l)},${f1(sunY + Math.sin(a - 0.04) * l)} ${f1(sunX + Math.cos(a + 0.04) * l)},${f1(sunY + Math.sin(a + 0.04) * l)}" fill="#fff6dc"/>`; }).join("")}</g>`;
+      }
+      // puffede skyer m. lys top
+      for (let k = 0; k < 6; k++) {
+        const cx = rnd() * W, cy = 50 + rnd() * 150, sc = 0.6 + rnd() * 0.8;
+        svg += `<g opacity="${night ? 0.18 : 0.8}" transform="translate(${f1(cx)},${f1(cy)}) scale(${f1(sc)})"><ellipse cx="0" cy="18" rx="120" ry="16" fill="${mix(sky1, sky0, 0.3)}" opacity=".5" filter="url(#sbb8)"/>${[[-70, 4, 34], [-30, -14, 46], [20, -20, 52], [68, -4, 38], [100, 8, 26]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#sbcloud)"/>`).join("")}</g>`.replace("<g opacity", `<g filter="url(#sbb1)" opacity`);
+      }
+      // fjerne lag med dis
+      const lay = [[318, 26, 0.0042, 0.011], [360, 22, 0.0035, 0.013], [410, 20, 0.003, 0.01], [470, 26, 0.0026, 0.009]];
+      const sea = motif === "sea" || motif === "beach";
+      lay.forEach(([b, a, fa, fb], i) => {
+        if (sea && i === 1) { // hav med glitrende striber
+          svg += `<rect x="-20" y="${b - 4}" width="${W + 40}" height="${H - b + 4}" fill="url(#sbl1)"/>` + [...Array(40)].map(() => { const x = rnd() * W, y = b + rnd() * 70; const near = Math.abs(x - sunX) < 220; return `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(10 + rnd() * 40)}" height="1.6" rx=".8" fill="#fff" opacity="${f1(near ? 0.75 : 0.3)}"/>`; }).join("");
+          svg += `<g transform="translate(${sunX + 120},${b + 18})"><path d="M-22 0 h44 l-7 8 h-30z" fill="#fbf6ec"/><path d="M0 -2 v-44 l22 41z" fill="#ffffff"/><path d="M-3 -2 v-34 l-16 32z" fill="#f2ebdc"/><ellipse cy="10" rx="30" ry="3" fill="#fff" opacity=".35"/></g>`;
+          return;
         }
-        let blobs = "";
-        for (let k = 0; k < 6; k++) blobs += `<circle cx="${x + (rnd() - 0.5) * 30 * s}" cy="${y - (34 + rnd() * 18) * s}" r="${(12 + rnd() * 8) * s}" fill="${col}" opacity="${0.75 + rnd() * 0.25}"/>`;
-        return trunk + `<g filter="url(#sbsoft)">${blobs}</g>`;
-      };
-      let svg = `<defs><linearGradient id="sbsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${skyT}"/><stop offset="1" stop-color="${skyB}"/></linearGradient>
-        <radialGradient id="sbsun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6dc" stop-opacity=".95"/><stop offset=".25" stop-color="#ffe9b8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe0a0" stop-opacity="0"/></radialGradient>
-        <filter id="sbblur"><feGaussianBlur stdDeviation="3"/></filter><filter id="sbsoft"><feGaussianBlur stdDeviation="1.2"/></filter><filter id="sbfog"><feGaussianBlur stdDeviation="18"/></filter></defs>
-        <rect width="${W}" height="${H}" fill="url(#sbsky)"/>`;
-      const sunX = motif === "xmas" ? 980 : 260 + mo * 60, sunY = motif === "xmas" ? 90 : [150, 140, 120, 105, 95, 85, 85, 100, 115, 135, 150, 160][mo];
-      svg += motif === "xmas" ? `<circle cx="${sunX}" cy="${sunY}" r="26" fill="#f4ecd6" opacity=".9"/><circle cx="${sunX}" cy="${sunY}" r="90" fill="url(#sbsun)" opacity=".5"/>` + [...Array(40)].map(() => `<circle cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * 260).toFixed(0)}" r="${(0.6 + rnd()).toFixed(1)}" fill="#fff" opacity="${(0.4 + rnd() * 0.5).toFixed(2)}"/>`).join("") : `<circle cx="${sunX}" cy="${sunY}" r="170" fill="url(#sbsun)"/>`;
-      // skyer
-      for (let k = 0; k < 5; k++) { const cx = rnd() * W, cy = 60 + rnd() * 140; svg += `<g opacity="${motif === "xmas" ? 0.12 : 0.55}" filter="url(#sbblur)">${[0, 1, 2].map((j) => `<ellipse cx="${cx + j * 40}" cy="${cy - (j === 1 ? 10 : 0)}" rx="${60 + rnd() * 30}" ry="${16 + rnd() * 8}" fill="#fff"/>`).join("")}</g>`; }
-      svg += `<path d="${hill(330, 22, 0.006, 0.017, mo)}" fill="${far}" filter="url(#sbblur)" opacity=".9"/>`;
-      if (motif === "sea" || motif === "beach") { svg += `<rect y="350" width="${W}" height="80" fill="${mid}"/>` + [...Array(14)].map(() => `<path d="M${(rnd() * W).toFixed(0)} ${(360 + rnd() * 60).toFixed(0)} h${(20 + rnd() * 40).toFixed(0)}" stroke="#fff" stroke-width="1.4" opacity=".45"/>`).join("") + `<g transform="translate(${700 + mo * 20},362)"><path d="M0 0 h30 l-5 6 h-20z" fill="#f4f1ea"/><path d="M15 -2 v-30 l14 28z" fill="#fbfaf6"/><path d="M13 -2 v-22 l-10 20z" fill="#efe9dc"/></g>`; }
-      else svg += `<path d="${hill(385, 26, 0.004, 0.012, mo * 1.7)}" fill="${mid}"/>`;
-      // trærække på bakken
-      const tb = 396, tcol = leaf;
-      for (let k = 0; k < 9; k++) { const x = 40 + k * 150 + rnd() * 60; if (motif === "beach" && x > 300 && x < 1000) continue; svg += tree(x, yAt(385, 26, 0.004, 0.012, mo * 1.7, x) + 12, 0.8 + rnd() * 0.5, tcol && motif === "autumn" ? ["#d08b3e", "#c56a34", "#e0b04f", "#b9572f"][k % 4] : tcol); }
-      // hus (dansk, rødt bindingsværk/længe) m. lys i vinduerne om vinteren
-      const hx = 860, hy = 452, warm = snow || motif === "fog" || motif === "autumn";
-      svg += `<g transform="translate(${hx},${hy})"><path d="M0 0 h120 v-34 h-120z" fill="${motif === "xmas" || motif === "frost" ? "#a6584e" : "#c9b48a"}"/><path d="M-8 -32 L60 -62 L128 -32z" fill="${snow ? "#f6f7f6" : "#6e5a48"}"/><rect x="96" y="-74" width="8" height="18" fill="#7a6a5a"/>
-        ${[14, 40, 74, 98].map((x) => `<rect x="${x}" y="-24" width="11" height="11" fill="${warm ? "#ffd98a" : "#e7edf0"}"/>`).join("")}<rect x="56" y="-28" width="10" height="28" fill="#5d4636"/>
-        ${warm ? `<circle cx="60" cy="-14" r="50" fill="url(#sbsun)" opacity=".35"/>` : ""}${motif === "xmas" ? `<path d="M-6 -31 Q30 -22 60 -31 Q90 -22 126 -31" stroke="#ffe7a8" stroke-width="1.6" fill="none" stroke-dasharray="1 5" stroke-linecap="round"/><path d="M98 -76 q4 -14 -2 -28 q6 -10 0 -20" stroke="#e9eef2" stroke-width="3" fill="none" opacity=".4" filter="url(#sbblur)"/>` : ""}</g>`;
-      // forgrund
-      svg += `<path d="${hill(470, 18, 0.005, 0.014, mo * 0.7 + 1)}" fill="${fg}"/>`;
-      const fgY = (x) => yAt(470, 18, 0.005, 0.014, mo * 0.7 + 1, x);
-      if (motif === "rape") svg += `<path d="${hill(430, 10, 0.003, 0.01, 2)}" fill="#e8d55a" opacity=".85"/>`;
-      if (motif === "wheat") { for (let k = 0; k < 4; k++) { const x = 200 + k * 230 + rnd() * 80, y = fgY(x) + 30; svg += `<ellipse cx="${x}" cy="${y}" rx="22" ry="16" fill="#c9a14c"/><ellipse cx="${x - 4}" cy="${y - 2}" rx="15" ry="11" fill="none" stroke="#a9823a" stroke-width="1.4"/>`; } }
-      const flower = { snowdrop: ["#ffffff", "#6f9a6a"], anemone: ["#fbfaf2", "#79a36d"], blossom: ["#f3e27a", "#79a36d"], rape: ["#f0dc5a", "#7aa35b"], sea: ["#f7f3e6", "#88aa70"], beach: ["#c9a3c9", "#9aa874"], wheat: ["#e06b5b", "#9aa86a"], apple: ["#c9473b", "#7f9a55"], autumn: ["#c86b34", "#8a7a48"] }[motif];
-      if (flower) for (let k = 0; k < 70; k++) { const x = rnd() * W, y = fgY(x) + 12 + rnd() * 150; svg += `<path d="M${x.toFixed(0)} ${y.toFixed(0)} v-${(6 + rnd() * 8).toFixed(0)}" stroke="${flower[1]}" stroke-width="1.2"/><circle cx="${x.toFixed(0)}" cy="${(y - 9).toFixed(0)}" r="${(2 + rnd() * 2).toFixed(1)}" fill="${flower[0]}" opacity=".9"/>`; }
-      if (motif === "apple" || motif === "blossom") { const x = 150, y = fgY(150) + 60, c = motif === "apple" ? "#6f9a4e" : "#f4d6dc"; svg += `<path d="M${x} ${y} q-6 -60 4 -120" stroke="#5d4a3c" stroke-width="12" fill="none"/>` + [...Array(16)].map(() => `<circle cx="${x + (rnd() - 0.4) * 160}" cy="${y - 120 - rnd() * 70}" r="${26 + rnd() * 18}" fill="${c}" opacity=".9"/>`).join("") + (motif === "apple" ? [...Array(14)].map(() => `<circle cx="${x + (rnd() - 0.4) * 150}" cy="${y - 110 - rnd() * 70}" r="5" fill="#c9473b"/>`).join("") : ""); }
-      if (motif === "fog" || motif === "frost") svg += [0, 1, 2].map((k) => `<rect x="-100" y="${380 + k * 60}" width="${W + 200}" height="50" fill="#f1f1ee" opacity="${motif === "fog" ? 0.38 : 0.2}" filter="url(#sbfog)"/>`).join("");
-      if (motif === "autumn") svg += [...Array(26)].map(() => `<ellipse cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * H).toFixed(0)}" rx="4" ry="2" fill="${["#d08b3e", "#c56a34", "#e0b04f"][Math.floor(rnd() * 3)]}" transform="rotate(${(rnd() * 180).toFixed(0)})" opacity=".8"/>`).join("");
-      if (snow) svg += [...Array(110)].map(() => `<circle cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * H).toFixed(0)}" r="${(0.8 + rnd() * 1.8).toFixed(1)}" fill="#fff" opacity="${(0.5 + rnd() * 0.5).toFixed(2)}"/>`).join("");
-      const html = `<div class="seasonbg"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">${svg}</svg></div>`;
+        svg += `<path d="${hillP(b, a, fa, fb, mo * (i + 1) * 0.9)}" fill="url(#sbl${i})"/>`;
+        // dis-bånd foran hvert lag
+        if (i < 3) svg += `<rect x="-40" y="${b + 6}" width="${W + 80}" height="40" fill="${hor}" opacity="${night ? 0.08 : 0.22}" filter="url(#sbb20)"/>`;
+        // trækroner på lag 1–2
+        if (i === 1 || i === 2) {
+          const n = i === 1 ? 14 : 8, s0 = i === 1 ? 0.55 : 0.95;
+          for (let k = 0; k < n; k++) {
+            const x = (k + rnd() * 0.8) * (W / n); if (sea && i === 2 && x > 320 && x < 980) continue;
+            const y = hy(b, a, fa, fb, mo * (i + 1) * 0.9, x) + 6, s = s0 * (0.8 + rnd() * 0.5);
+            svg += this._sbTree(x, y, s, leaf, snow, night, motif, rnd, mix, sunX, i === 1 ? 0.45 : 0);
+          }
+        }
+      });
+      // hus: rundt, varmt, glødende vinduer (+ julelys og røg)
+      const hx = 820 + (mo % 3) * 40, hb = hy(410, 20, 0.003, 0.01, mo * 3 * 0.9, hx + 70) + 30;
+      const warm = night || snow || motif === "fog" || motif === "autumn";
+      svg += `<g transform="translate(${hx},${f1(hb)})">
+        <ellipse cx="70" cy="4" rx="110" ry="10" fill="#000" opacity=".18" filter="url(#sbb3)"/>
+        <rect x="0" y="-54" width="140" height="56" rx="6" fill="url(#sbwall)"/>
+        <path d="M-12 -50 Q70 -104 152 -50 Q150 -42 140 -44 Q70 -88 0 -44 Q-10 -42 -12 -50Z" fill="url(#sbroof)"/>
+        <path d="M-6 -50 Q70 -98 146 -50 L140 -46 Q70 -90 0 -46Z" fill="${snow ? "#ffffff" : "#a9604c"}" opacity="${snow ? 0.9 : 0.35}"/>
+        <rect x="102" y="-96" width="14" height="30" rx="3" fill="${night ? "#5a3a34" : "#8a5a4a"}"/>${snow ? `<rect x="100" y="-99" width="18" height="6" rx="3" fill="#fff"/>` : ""}
+        ${[14, 40, 86, 112].map((x) => `<rect x="${x}" y="-38" width="16" height="18" rx="3" fill="${warm ? "#ffd27a" : "#dfeaf0"}"/><path d="M${x + 8} -38 v18 M${x} -29 h16" stroke="${warm ? "#c9843a" : "#b9c6cc"}" stroke-width="1.4"/>`).join("")}
+        <rect x="62" y="-40" width="16" height="42" rx="7" fill="${night ? "#3a2420" : "#6a4434"}"/><circle cx="74" cy="-18" r="1.5" fill="#f3d27a"/>
+        ${warm ? `<ellipse cx="70" cy="-26" rx="140" ry="70" fill="url(#sbglow)" opacity="${night ? 0.9 : 0.45}"/>` : ""}
+        ${motif === "xmas" ? `<path d="M-8 -48 Q35 -34 70 -48 Q105 -34 148 -48" stroke="#2a3020" stroke-width="1" fill="none"/>${[...Array(15)].map((_, k) => { const t = k / 14, x = -8 + t * 156, y = -48 + Math.sin(t * Math.PI * 2) ** 2 * 13; return `<circle cx="${f1(x)}" cy="${f1(y)}" r="2.4" fill="${["#ffd36e", "#ff8a6a", "#9fd6ff", "#ffe9a8"][k % 4]}"/><circle cx="${f1(x)}" cy="${f1(y)}" r="7" fill="${["#ffd36e", "#ff8a6a", "#9fd6ff", "#ffe9a8"][k % 4]}" opacity=".25" filter="url(#sbb3)"/>`; }).join("")}
+          <g transform="translate(-40,2)"><path d="M0 0 L12 -46 L24 0Z" fill="#2f5a3e"/><path d="M3 -14 L12 -50 L21 -14Z" fill="#3c6e4c"/>${[[8, -10], [16, -20], [10, -30], [14, -6]].map(([x, y], k) => `<circle cx="${x}" cy="${y}" r="2" fill="${k % 2 ? "#ffd36e" : "#ff8a6a"}"/>`).join("")}<path d="M12 -56 l2 4 l4 1 l-3 3 l1 4 l-4 -2 l-4 2 l1 -4 l-3 -3 l4 -1z" fill="#ffe27a"/></g>` : ""}
+        ${warm ? [0, 1, 2, 3].map((k) => `<circle cx="${110 + k * 7}" cy="${-104 - k * 16}" r="${7 + k * 4}" fill="#fff" opacity="${f1(0.28 - k * 0.05)}" filter="url(#sbb3)"/>`).join("") : ""}</g>`;
+      // særlige motiver i forgrund
+      if (motif === "wheat") svg += [...Array(5)].map((_, k) => { const x = 120 + k * 170 + rnd() * 50, y = 520 + rnd() * 40; return `<g transform="translate(${f1(x)},${f1(y)})"><ellipse cy="14" rx="40" ry="7" fill="#000" opacity=".15" filter="url(#sbb3)"/><ellipse rx="32" ry="24" fill="#e3b85c"/><ellipse cx="-6" cy="-4" rx="20" ry="14" fill="none" stroke="#b98a3a" stroke-width="2"/><ellipse cx="-10" cy="-10" rx="12" ry="6" fill="#f6d88a" opacity=".7"/></g>`; }).join("");
+      if (motif === "apple" || motif === "blossom" || motif === "autumn") {
+        const x = 150, y = 600, c = motif === "blossom" ? ["#fbe3ea", "#e7a9ba"] : motif === "apple" ? ["#a9cc6c", "#5f8a3c"] : ["#f4b45a", "#c0602e"];
+        svg += `<path d="M${x} ${y} C${x - 10} ${y - 80} ${x + 30} ${y - 140} ${x + 10} ${y - 210}" stroke="#5a4232" stroke-width="22" fill="none" stroke-linecap="round"/><path d="M${x + 12} ${y - 160} q60 -30 110 -20" stroke="#5a4232" stroke-width="9" fill="none" stroke-linecap="round"/>`;
+        svg += `<radialGradient id="sbbig" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${mix(c[0], "#ffffff", 0.3)}"/><stop offset=".5" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></radialGradient>`;
+        for (const [dx, dy, r] of [[-60, -230, 80], [30, -270, 90], [120, -220, 72], [190, -190, 56], [-10, -180, 70], [80, -170, 64]]) svg += `<circle cx="${x + dx}" cy="${y + dy}" r="${r}" fill="url(#sbbig)"/>`;
+        if (motif === "apple") svg += [...Array(16)].map(() => `<circle cx="${f1(x - 100 + rnd() * 300)}" cy="${f1(y - 300 + rnd() * 150)}" r="6" fill="#d23c30"/><circle cx="${f1(x - 100 + rnd() * 300)}" cy="${f1(y - 300 + rnd() * 150)}" r="1.6" fill="#fff" opacity=".6"/>`).join("");
+      }
+      // forgrunds-ramme: mørk, blød bakke m. græs/blomster i bokeh
+      svg += `<path d="${hillP(600, 18, 0.004, 0.012, mo)}" fill="${mix(LY[3], night ? "#0a1020" : "#1e2a1c", 0.5)}"/>`;
+      const fl = { snowdrop: ["#ffffff", "#5f8a5a"], anemone: ["#fffaf0", "#6f9a5e"], blossom: ["#ffe17a", "#6f9a5e"], rape: ["#ffe45a", "#6f9a4e"], sea: ["#fff6e6", "#7aa060"], beach: ["#e9b6d8", "#8aa064"], wheat: ["#e8604e", "#8a9a5a"], apple: ["#f6e6b0", "#6f8a4a"], autumn: ["#f0a04c", "#7a6a3c"] }[motif];
+      if (fl) svg += [...Array(60)].map(() => { const x = rnd() * W, y = 590 + rnd() * 60, r = 2 + rnd() * 3.5, blur = rnd() < 0.3; return `<path d="M${f1(x)} ${f1(y + 14)} q2 -8 0 -14" stroke="${fl[1]}" stroke-width="1.6" fill="none"/><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${fl[0]}"${blur ? ' filter="url(#sbb3)" opacity=".7"' : ""}/>`; }).join("");
+      if (motif === "fog" || motif === "frost") svg += [380, 450, 520].map((y, k) => `<ellipse cx="${W / 2}" cy="${y}" rx="${W}" ry="34" fill="#f6f2ea" opacity="${motif === "fog" ? 0.42 - k * 0.08 : 0.25}" filter="url(#sbb20)"/>`).join("");
+      if (motif === "autumn") svg += [...Array(30)].map(() => `<ellipse cx="${f1(rnd() * W)}" cy="${f1(rnd() * H)}" rx="5" ry="2.6" fill="${["#f0a04c", "#d0602e", "#f4c75a"][Math.floor(rnd() * 3)]}" transform="rotate(${Math.round(rnd() * 180)})" opacity=".85"/>`).join("");
+      if (motif === "rape" || motif === "sea" || motif === "beach" || motif === "wheat") svg += [...Array(18)].map(() => `<circle cx="${f1(rnd() * W)}" cy="${f1(250 + rnd() * 300)}" r="${f1(2 + rnd() * 5)}" fill="#fff8dc" opacity="${f1(0.15 + rnd() * 0.25)}" filter="url(#sbb3)"/>`).join("");
+      if (snow) svg += [...Array(120)].map(() => { const r = 0.8 + rnd() * 2.6; return `<circle cx="${f1(rnd() * W)}" cy="${f1(rnd() * H)}" r="${f1(r)}" fill="#fff" opacity="${f1(0.55 + rnd() * 0.4)}"${r > 2.6 ? ' filter="url(#sbb1)"' : ""}/>`; }).join("");
+      svg += `<rect width="${W}" height="${H}" fill="url(#sbvig)"/>`;
+      const html = `<div class="seasonbg"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" width="100%" height="100%"><defs>${defs}</defs>${svg}</svg></div>`;
       this._sbg = { mo, html };
       return html;
+    }
+    _sbTree(x, y, s, leaf, snow, night, motif, rnd, mix, sunX, haze) {
+      const f1 = (n) => n.toFixed(1);
+      let t = `<g transform="translate(${f1(x)},${f1(y)}) scale(${f1(s)})" opacity="${f1(1 - haze * 0.35)}"><ellipse cy="2" rx="34" ry="6" fill="#000" opacity=".14"/>`;
+      if (!leaf) { // bart vintertræ: rund silhuet af grene + sne på toppen
+        t += `<path d="M-3 0 L-2 -40 L2 -40 L3 0Z" fill="${night ? "#2a2630" : "#6a5648"}"/>`;
+        for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + (k - 4) * 0.28, l = 26 + rnd() * 16, by = -22 - k * 2; t += `<path d="M0 ${by} q${f1(Math.cos(a) * l * 0.4)} ${f1(Math.sin(a) * l * 0.7)} ${f1(Math.cos(a) * l)} ${f1(Math.sin(a) * l)}" stroke="${night ? "#2a2630" : "#6a5648"}" stroke-width="2" fill="none" stroke-linecap="round"/>`; }
+        if (snow) t += `<ellipse cy="-62" rx="26" ry="9" fill="#fff" opacity=".85"/><ellipse cx="-14" cy="-48" rx="10" ry="4" fill="#fff" opacity=".75"/><ellipse cx="16" cy="-44" rx="9" ry="3.5" fill="#fff" opacity=".75"/>`;
+        return t + "</g>";
+      }
+      const pine = rnd() < 0.2 && motif !== "blossom" && motif !== "apple";
+      t += `<path d="M-4 0 Q-3 -20 -2 -34 L2 -34 Q3 -20 4 0Z" fill="#6a4c3a"/>`;
+      if (pine) return t + `<path d="M-24 -18 Q0 -90 24 -18 Q0 -10 -24 -18Z" fill="${mix(leaf[1], "#1e3a2a", 0.5)}"/><path d="M-6 -70 Q0 -88 8 -60" stroke="${mix(leaf[0], "#ffffff", 0.2)}" stroke-width="3" fill="none" opacity=".5"/></g>`;
+      t += `<circle cx="-14" cy="-40" r="22" fill="url(#sbleaf)"/><circle cx="14" cy="-42" r="24" fill="url(#sbleaf)"/><circle cx="0" cy="-60" r="28" fill="url(#sbleaf)"/>`;
+      t += `<ellipse cx="${x < sunX ? 8 : -8}" cy="-72" rx="12" ry="6" fill="#fffbe6" opacity=".35"/>`;
+      return t + "</g>";
     }
     vPlan(now, head, evOn, half, lastD) {
       const C = this.cfg.calendar;
