@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.24";
+  const VERSION = "0.25";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -776,6 +776,15 @@
   .btn { background:var(--card2); border:1px solid #333338; border-radius:12px; height:42px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:14px; }
   .btn svg { color:var(--accent); }
   .btn.on { background:#2b3d39; border-color:#45605a; }
+  /* Handlingsfarver: grøn = op/høj/tænd · gul = lav · rød = ned/fra/sluk */
+  .c-up { background:rgba(139,159,150,.20) !important; border-color:#8b9f96 !important; color:#d3e3dc !important; }
+  .c-low { background:rgba(183,174,102,.18) !important; border-color:#b7ae66 !important; color:#e8dfa6 !important; }
+  .c-down { background:rgba(154,103,108,.22) !important; border-color:#9a676c !important; color:#e6bcc0 !important; }
+  .c-up svg { color:#b9d0c6 !important; } .c-low svg { color:#e0d48a !important; } .c-down svg { color:#e0a9ae !important; }
+  .c-up.sel { background:#8b9f96 !important; color:#101412 !important; } .c-up.sel svg { color:#101412 !important; }
+  .c-low.sel { background:#b7ae66 !important; color:#14120a !important; }
+  .c-down.sel { background:#9a676c !important; color:#fff !important; }
+  .c-dim { opacity:.55; }
   .btn:active { transform:scale(.97); }
   .big { font-weight:700; letter-spacing:-1px; }
   .sep { border-top:1px solid var(--line); }
@@ -1694,7 +1703,7 @@
           <button data-a="dialog" data-v="lights" aria-label="Styr lys" style="width:54px;height:54px;border-radius:50%;border:2px solid #c9b866;display:flex;align-items:center;justify-content:center;background:#2a2a2e;color:#8fb3ad">${I.lights(28)}</button>
           <div style="flex:1;min-width:0"><div class="between"><span class="lbl">${esc(this.cfg.lights.label)} · hjemmet</span><span class="pill ${lightsOn ? "yellow" : ""}">${lightsOn ? lightsOn + " tændt" : "Alt slukket"}</span></div>
             <div style="font-size:14.5px;margin-top:4px">${lightsOn ? `${lightsOn} lys er tændt lige nu` : "Ingen lys tændt"}</div>
-            <div class="row" style="gap:16px;margin-top:2px"><button data-a="dialog" data-v="lights" style="font-size:13px;color:var(--accent)">Styr lys ›</button>${lightsOn ? `<button data-a="lights_off" style="font-size:13px;color:#a7a7ad">Sluk alt</button>` : ""}</div></div>
+            <div class="row" style="gap:16px;margin-top:2px"><button data-a="dialog" data-v="lights" style="font-size:13px;color:var(--accent)">Styr lys ›</button>${lightsOn ? `<button data-a="lights_off" style="font-size:13px;color:#e0a9ae">⏻ Sluk alt</button>` : ""}</div></div>
         </div>
       </div>
 
@@ -1720,7 +1729,7 @@
         <div class="bar" style="margin-top:4px"><i style="width:${bat || 0}%"></i></div>
         <div class="muted" style="font-size:12.5px;margin-top:6px">${cab ? "Tilsluttet" : "Ikke tilsluttet"} &nbsp; Kabine ${nf(inside, 0)}°</div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px">
-          <button data-a="car_clim" class="btn ${climOn ? "on" : ""}">${I.fan(16)} Klima</button>
+          <button data-a="car_clim" class="btn ${climOn ? "c-down" : "c-up"}">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
           <button data-a="car_seat" class="btn ${seatOn ? "on" : ""}">${I.seat(16)} Sædevarme</button>
           <button data-a="car_lock" class="btn">${I.lock(16)} ${locked ? "Lås op" : "Lås"}</button>
         </div>
@@ -1772,8 +1781,8 @@
           .slice(0, 4)
           .map((o, i) => {
             const on = o === cur;
-            const hot = on && i > 0;
-            return `<button data-a="sel" data-e="${esc(e(key))}" data-v="${esc(o)}" class="btn" style="flex:1;height:44px;${hot ? "background:#2b3d39;border-color:#45605a;color:#dedcc3" : on ? "background:#3a3a3f" : ""}">${labels[i] || esc(o)}</button>`;
+            const lvl = /off/.test(o) ? "c-down" : /low|medium/.test(o) ? "c-low" : "c-up";
+            return `<button data-a="sel" data-e="${esc(e(key))}" data-v="${esc(o)}" class="btn ${lvl}${on ? " sel" : " c-dim"}" style="flex:1;height:44px">${labels[i] || esc(o)}</button>`;
           })
           .join("")}</div>`;
       };
@@ -1805,7 +1814,7 @@
           <div class="tile"><div class="k">Tilføjet</div><div class="v">${addedR == null ? "–" : "+" + nf(addedR, 0) + " km"}</div></div>
         </div>
         <div style="position:absolute;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          <button data-a="car_clim" class="btn ${climOn ? "on" : ""}" style="height:50px">${I.fan(16)} Klima</button>
+          <button data-a="car_clim" class="btn ${climOn ? "c-down" : "c-up"}" style="height:50px">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
           <button data-a="car_lock" class="btn" style="height:50px">${I.lock(16)} ${locked ? "Lås op" : "Lås"}</button>
           <button data-a="press" data-e="${esc(e("flash"))}" class="btn" style="height:50px">${I.lights(16)} Blink lys</button>
           <button data-a="press" data-e="${esc(e("honk"))}" class="btn" style="height:50px">${I.pin(16)} Find bil (dyt)</button>
@@ -1827,12 +1836,12 @@
         ]
           .map(
             ([l, k, v, u, step]) => `<div class="between" style="margin-top:12px"><span style="font-size:14px">${l}</span><div class="row" style="gap:10px">
-          <button data-a="num" data-e="${esc(e(k))}" data-v="${-step}" class="btn" style="width:46px;height:42px">−</button>
+          <button data-a="num" data-e="${esc(e(k))}" data-v="${-step}" class="btn c-down" style="width:46px;height:42px">−</button>
           <b style="width:80px;text-align:center;font-size:20px">${nf(v, 0)} ${u}</b>
-          <button data-a="num" data-e="${esc(e(k))}" data-v="${step}" class="btn" style="width:46px;height:42px">+</button></div></div>`
+          <button data-a="num" data-e="${esc(e(k))}" data-v="${step}" class="btn c-up" style="width:46px;height:42px">+</button></div></div>`
           )
           .join("")}
-        <button data-a="toggle" data-e="${esc(e("charge_switch"))}" class="btn" style="width:100%;height:46px;margin-top:12px">${I.plug(16)} ${charging ? "Stop ladning" : "Start ladning"}</button>
+        <button data-a="toggle" data-e="${esc(e("charge_switch"))}" class="btn ${charging ? "c-down" : "c-up"}" style="width:100%;height:46px;margin-top:12px">${I.plug(16)} ${charging ? "Stop ladning" : "Start ladning"}</button>
       </div>
 
       <div class="card" style="left:419px;top:379px;width:411px;height:269px">
@@ -1853,10 +1862,10 @@
         <div class="between"><span class="lbl">Klima</span><span class="pill">${climOn ? "Tændt" : "Slukket"}</span></div>
         <div class="muted" style="font-size:13px;margin-top:8px">Kabine nu ${nf(inside, 0)}°</div>
         <div class="between" style="margin-top:8px"><span style="font-size:14px">Måltemperatur</span><div class="row" style="gap:10px">
-          <button data-a="car_temp" data-v="-0.5" class="btn" style="width:46px;height:42px">−</button><b style="width:80px;text-align:center;font-size:20px">${nf(tgt, 1)}°</b><button data-a="car_temp" data-v="0.5" class="btn" style="width:46px;height:42px">+</button></div></div>
+          <button data-a="car_temp" data-v="-0.5" class="btn c-down" style="width:46px;height:42px">−</button><b style="width:80px;text-align:center;font-size:20px">${nf(tgt, 1)}°</b><button data-a="car_temp" data-v="0.5" class="btn c-up" style="width:46px;height:42px">+</button></div></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
-          <button data-a="car_clim" class="btn ${climOn ? "on" : ""}">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
-          <button data-a="toggle" data-e="${esc(e("defrost"))}" class="btn ${defrost ? "on" : ""}">${I.defrost(16)} Forrude</button>
+          <button data-a="car_clim" class="btn ${climOn ? "c-down" : "c-up"}">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
+          <button data-a="toggle" data-e="${esc(e("defrost"))}" class="btn ${defrost ? "c-up sel" : ""}">${I.defrost(16)} Forrude</button>
         </div>
       </div>
 
@@ -1949,7 +1958,7 @@
         <div class="muted" style="font-size:13px">${esc(sel?.desc || "")}</div>
         <div class="row" style="align-items:flex-end;gap:10px;margin-top:2px"><span class="big" style="font-size:56px;line-height:1.05">${nf(si.cur, 1)}°</span><span style="color:#dedcc3;font-weight:600;font-size:14px;margin-bottom:14px">${esc(si.status || "")}</span></div>
         <div class="tile between" style="margin-top:6px;padding:12px 14px"><div><div class="k">Måltemperatur</div><div style="font-size:23px;font-weight:700"><span style="color:#c9b866;font-size:14px">●</span> ${nf(si.tgt, 1)}°</div></div>
-          <div class="row" style="gap:10px"><button data-a="room_t" data-v="-0.5" class="btn" style="width:58px;height:58px;font-size:24px">−</button><button data-a="room_t" data-v="0.5" class="btn" style="width:58px;height:58px;font-size:24px">+</button></div></div>
+          <div class="row" style="gap:10px"><button data-a="room_t" data-v="-0.5" class="btn c-down" style="width:58px;height:58px;font-size:24px">−</button><button data-a="room_t" data-v="0.5" class="btn c-up" style="width:58px;height:58px;font-size:24px">+</button></div></div>
         <div class="between" style="margin-top:10px;font-size:13px"><span class="muted">Seneste døgn</span><span class="muted">${hist.length ? `min ${nf(Math.min(...hist.map((x) => x.v)), 1)}° · max ${nf(Math.max(...hist.map((x) => x.v)), 1)}°` : ""}</span></div>
         ${this.vSpark(hist, si.tgt, 370, 64)}
         <div class="between muted" style="font-size:11.5px;margin-top:2px"><span>-24 t</span><span>-12 t</span><span>nu</span></div>
@@ -2590,8 +2599,8 @@
       const st = (e) => this.s(e);
       const val = (e) => this.s(e)?.state;
       const on = (e) => val(e) === "on";
-      const btn = (label, d, primary, dis) => `<button data-a="svc" data-d='${esc(JSON.stringify(d))}' class="btn${primary ? " primary" : ""}" style="flex:1;height:46px;font-size:14px;${dis ? "opacity:.4;pointer-events:none" : ""}">${label}</button>`;
-      const tog = (e, label) => (st(e) ? `<button data-a="toggle" data-e="${esc(e)}" class="btn" style="flex:1;height:40px;font-size:13px;${on(e) ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${label}</button>` : "");
+      const btn = (label, d, primary, dis) => `<button data-a="svc" data-d='${esc(JSON.stringify(d))}' class="btn${primary ? " primary" : ""}${/Stop|Sluk|Pause/.test(label) ? " c-down" : /Start|Tænd|▶/.test(label) ? " c-up" : ""}" style="flex:1;height:46px;font-size:14px;${dis ? "opacity:.4;pointer-events:none" : ""}">${label}</button>`;
+      const tog = (e, label) => (st(e) ? `<button data-a="toggle" data-e="${esc(e)}" class="btn ${on(e) ? "c-up sel" : ""}" style="flex:1;height:40px;font-size:13px">${label}</button>` : "");
       const bar = (pct, col) => `<div style="height:8px;border-radius:5px;background:#2a2a2e;overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct))}%;background:${col || "var(--accent)"}"></div></div>`;
       const kv = (k, v) => `<div class="tile" style="padding:10px 12px"><div class="k">${k}</div><div class="v" style="font-size:17px">${v}</div></div>`;
       const ago = (t) => {
@@ -3181,8 +3190,8 @@
           return `<div class="row sep" style="gap:10px;padding:9px 0">
             <button type="button" data-a="toggle" data-e="${esc(id)}" style="width:44px;height:44px;border-radius:50%;background:${on ? "#c9b866" : "#2a2a2e"};color:${on ? "#2a2410" : "#8e8e93"};display:flex;align-items:center;justify-content:center">${I.lights(20)}</button>
             <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:15px">${esc(nm)}</div><div class="muted" style="font-size:12.5px">${on ? (pct != null ? pct + " %" : "Tændt") : st.state === "unavailable" ? "Ikke forbundet" : "Slukket"}</div></div>
-            <button type="button" data-a="dim" data-e="${esc(id)}" data-v="-25" class="btn" style="width:46px">−</button>
-            <button type="button" data-a="dim" data-e="${esc(id)}" data-v="25" class="btn" style="width:46px">+</button></div>`;
+            <button type="button" data-a="dim" data-e="${esc(id)}" data-v="-25" class="btn c-down" style="width:46px">−</button>
+            <button type="button" data-a="dim" data-e="${esc(id)}" data-v="25" class="btn c-up" style="width:46px">+</button></div>`;
         })
         .join("");
       const moods = this._moods();
