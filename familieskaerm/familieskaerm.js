@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.20";
+  const VERSION = "0.20.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -40,12 +40,12 @@
       job_prefix: "Job",
       // Arbejdskalender (ICS fra Outlook via HA "Remote Calendar"). Kun heldagsaftaler med en by
       // vises, som "<label> i <by>" i medlemmets kolonne. Detaljer fra arbejdet vises aldrig.
-      // Dage med en heldagsaftale som "Fri"/"Ferie" springes over.
+      // Dage med en heldagsaftale som "Fri"/"Ferie" springes over. Middelfart er hjemmebasen og vises ikke.
       work: {
         calendar: "calendar.jan_arbejde",
         member: "Far",
         label: "Far",
-        places: { "Aarhus": ["aarhus", "århus"], "Ballerup": ["ballerup"], "Middelfart": ["middelfart"], "København": ["københavn", "kobenhavn"] },
+        places: { "Aarhus": ["aarhus", "århus"], "Ballerup": ["ballerup"], "København": ["københavn", "kobenhavn"] },
         off: ["fri", "ferie", "syg", "afspadsering", "helligdag"],
       },
       // Fødselsdage med flag og alder i højre margen. TJEK: udfyld familie og venner
