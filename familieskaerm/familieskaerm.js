@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.37";
+  const VERSION = "0.38";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -957,6 +957,10 @@
         box.innerHTML = hits
           .map((x) => `<button type="button" data-a="todo_add" data-v="${esc(x.n)}" style="display:flex;align-items:center;gap:6px;padding:6px 11px 6px 8px;border-radius:10px;font-size:13px;font-weight:600;background:#f4f4f5;color:#111;border-left:5px solid ${CAT_META[x.c]?.[0] || "#8fb3ad"}"><span style="font-size:17px;line-height:1">${itemIcon(x.n, x.c)}</span>${esc(x.n)} <span style="color:#777;font-weight:400;font-size:11.5px">${esc(x.c)}</span></button>`)
           .join("");
+      });
+      this.shadowRoot.addEventListener("change", (e) => {
+        const t = e.target;
+        if (t?.dataset?.ch === "lbri") this.call("light", "turn_on", { entity_id: t.dataset.e, brightness_pct: +t.value });
       });
       this.shadowRoot.addEventListener("submit", (e) => {
         e.preventDefault();
@@ -3432,26 +3436,7 @@
           <div class="row" style="gap:6px;flex-wrap:wrap">${dayBox}</div>
           ${this.ui.planMsg ? `<div class="muted" style="font-size:12.5px">${esc(this.ui.planMsg)}</div>` : ""}
         </form>`;
-      if (asPage) {
-        // Lys-fanen: grupperet pr. rum (WiZ nu, Philips Hue m.fl. kommer automatisk med)
-        const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || "Øvrige"; };
-        const groups = {};
-        ids.forEach((id) => (groups[areaOf(id)] = groups[areaOf(id)] || []).push(id));
-        const on = ids.filter((id) => this.v(id) === "on").length;
-        const roomCards = Object.entries(groups).map(([room, list]) => `<div class="lbl" style="margin:12px 0 2px">${esc(room)} · ${list.filter((id) => this.v(id) === "on").length}/${list.length} tændt</div>${list.map(rowOf).join("")}`).join("");
-        return `
-        <div class="card" style="left:0;top:0;width:1248px;height:150px">
-          <div class="between"><span class="lbl">Stemninger</span><span class="muted" style="font-size:13px">${on} af ${ids.length} lys tændt${on ? ` · <button data-a="lights_off" style="color:#e0a9ae;font-size:13px">⏻ Sluk alt</button>` : ""}</span></div>
-          <div class="row" style="gap:18px;margin-top:10px">${moodBtns}</div></div>
-        <div class="card" style="left:0;top:166px;width:780px;height:482px;overflow:auto">
-          <div class="lbl">Lys i huset</div>
-          ${roomCards || `<div class="muted" style="margin-top:10px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant (Indstillinger › Enheder og tjenester).</div>`}</div>
-        <div class="card" style="left:796px;top:166px;width:452px;height:482px;overflow:auto">
-          <div class="lbl">Planlæg</div>
-          ${planRows}
-          ${planForm}
-          <div class="muted" style="font-size:12px;margin-top:14px">Philips Hue: tilføj "Philips Hue" under Indstillinger › Enheder og tjenester og tryk på knappen på Hue-broen. Lysene og Hue-scener kommer så automatisk med her.</div></div>`;
-      }
+      if (asPage) return this._lightPlan(ids, rowOf, moodBtns, planRows, planForm);
       return `<div class="overlay"><div class="dialog" style="width:620px;max-height:700px;overflow:auto">
         <div class="between"><h3>${esc(L.label || "Lys")}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
         <div class="lbl" style="margin:6px 0 10px">Stemninger</div>
@@ -3461,6 +3446,112 @@
         ${planRows}
         ${planForm}
       </div></div>`;
+    }
+
+    // Lys-fanen: lamper på husets plantegning (tryk = tænd/sluk, vælg for dæmpning)
+    _lampPos() {
+      if (!this._lpos) { try { this._lpos = JSON.parse(localStorage.getItem("fs_light_pos") || "{}"); } catch (e) { this._lpos = {}; } }
+      return this._lpos;
+    }
+    _lightPlan(ids, rowOf, moodBtns, planRows, planForm) {
+      const L = this.cfg.lights || {};
+      const f = (this.cfg.heating.floors || [])[0] || { w: 20, h: 10, rooms: [] };
+      const extra = L.rooms_extra || [{ name: "Udestue", x: 19.8, y: 7.85, w: 6, h: 4.5, glass: true }];
+      const rooms = [...(f.rooms || []), ...extra];
+      const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
+      const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || ""; };
+      const roomOf = (id) => { const a = areaOf(id); const n = AMAP[a.toLowerCase()] || a; return rooms.find((r) => !r.part && r.name.toLowerCase() === n.toLowerCase()); };
+      const W = Math.max(f.w, ...extra.map((r) => r.x + r.w)), H = Math.max(f.h, ...extra.map((r) => r.y + r.h));
+      const sc = Math.min(744 / W, 372 / H), PW = W * sc, PH = H * sc;
+      const saved = this._lampPos(), cfgPos = L.pos || {};
+      const byRoom = {};
+      ids.forEach((id) => { const r = roomOf(id); if (r) (byRoom[r.name] = byRoom[r.name] || []).push(id); });
+      const pos = {}, unplaced = [];
+      ids.forEach((id) => {
+        const p = saved[id] || cfgPos[id];
+        if (p) return void (pos[id] = p);
+        const r = roomOf(id);
+        if (!r) return void unplaced.push(id);
+        const list = byRoom[r.name], i = list.indexOf(id), n = list.length;
+        const cols = n > 3 ? Math.ceil(n / 2) : n, row = Math.floor(i / cols), rows = Math.ceil(n / cols), c = i % cols;
+        pos[id] = [r.x + (r.w * (c + 1)) / (cols + 1), r.y + (r.h * (row + 1)) / (rows + 1)];
+      });
+      const inRoom = (p) => rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h);
+      const bri = (id) => { const st = this.s(id); return st?.state === "on" ? Math.round(((st.attributes.brightness ?? 255) / 255) * 100) : 0; };
+      const edit = !!this.ui.lampEdit;
+      const litRooms = {};
+      ids.forEach((id) => { if (pos[id] && this.v(id) === "on") { const r = inRoom(pos[id]); if (r) litRooms[r.name] = Math.max(litRooms[r.name] || 0, bri(id)); } });
+      let svgR = "", svgL = "", glow = "", lamps = "";
+      for (const r of rooms) {
+        const x = r.x * sc, y = r.y * sc, w = r.w * sc, h = r.h * sc;
+        const lit = litRooms[r.name], selR = this.ui.lroom === r.name && !this.ui.lamp;
+        svgR += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${lit ? `rgba(201,184,102,${(0.06 + lit / 900).toFixed(3)})` : r.glass ? "#18201f" : "#1a1a1c"}" stroke="${selR ? "#8fb3ad" : r.glass ? "#6d8883" : "#7c7f86"}" stroke-width="${selR ? 3 : r.glass ? 2 : 4}" ${r.glass ? 'stroke-dasharray="6 4"' : ""} data-a="lplan" data-v="${esc(r.name)}" style="cursor:pointer"/>`;
+        if (!r.part) svgL += `<text x="${x + 7}" y="${y + 14}" fill="${lit ? "#dedcc3" : "#6b6b70"}" font-size="${w < 70 ? 7.5 : 9.5}" font-weight="600" letter-spacing="1.2" pointer-events="none">${esc(r.name.toUpperCase())}</text>`;
+      }
+      const BULB = `<path d="M-3 6h6M-2 8.6h4M0-9a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 0-9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      for (const id of ids) {
+        if (!pos[id]) continue;
+        const cx = pos[id][0] * sc, cy = pos[id][1] * sc, b = bri(id), on = this.v(id) === "on", un = this.v(id) === "unavailable";
+        const sel = this.ui.lamp === id;
+        if (on) glow += `<circle cx="${cx}" cy="${cy}" r="${(1.3 + b / 45) * sc}" fill="url(#lglow)" opacity="${(0.35 + b / 160).toFixed(2)}" pointer-events="none"/>`;
+        lamps += `<g data-a="lamp" data-e="${esc(id)}" transform="translate(${cx},${cy})" style="cursor:pointer;color:${on ? "#2a2410" : un ? "#5a5a5f" : "#a7a7ad"}">
+          <circle r="22" fill="transparent"/>
+          ${sel ? `<circle r="21" fill="none" stroke="#8fb3ad" stroke-width="2.5"${edit ? ' stroke-dasharray="4 3"' : ""}/>` : ""}
+          <circle r="16" fill="${on ? "#e3cf73" : "#2a2a2e"}" stroke="${on ? "#fff3b8" : "#55555a"}" stroke-width="1.5"/>${BULB}
+          ${on ? `<text y="32" text-anchor="middle" fill="#dedcc3" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="32" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
+      }
+      const on = ids.filter((id) => this.v(id) === "on").length;
+      const unpl = unplaced.length
+        ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">💡 ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>`
+        : "";
+      // Højre side: valgt lampe / valgt rum / oversigt
+      let side = "";
+      const lid = this.ui.lamp && this.s(this.ui.lamp) ? this.ui.lamp : null;
+      if (lid) {
+        const st = this.s(lid), b = bri(lid), lon = st.state === "on";
+        const modes = st.attributes.supported_color_modes || [];
+        const ct = modes.includes("color_temp"), dimmable = !modes.length || modes.some((m) => m !== "onoff");
+        const k = st.attributes.color_temp_kelvin, kmin = st.attributes.min_color_temp_kelvin || 2200, kmax = st.attributes.max_color_temp_kelvin || 6500;
+        const pre = [10, 25, 50, 75, 100];
+        const kel = [[2200, "Lys"], [2700, "Varm"], [3500, "Hvid"], [4500, "Neutral"], [6000, "Kold"]].filter(([v]) => v >= kmin - 100 && v <= kmax + 100);
+        side = `<div class="between"><span class="lbl">Valgt lampe</span><button type="button" data-a="lamp_x" class="muted" style="font-size:20px">×</button></div>
+          <div style="font-size:21px;font-weight:700;margin-top:2px" class="ellipsis">${esc(st.attributes.friendly_name || lid)}</div>
+          <div class="muted" style="font-size:12.5px">${esc(inRoom(pos[lid] || [-9, -9])?.name || areaOf(lid) || "")}${lon ? ` · ${b} %` : st.state === "unavailable" ? " · ikke forbundet" : " · slukket"}</div>
+          <div class="row" style="gap:8px;margin-top:12px"><button type="button" data-a="toggle" data-e="${esc(lid)}" class="btn ${lon ? "c-down" : "c-up"}" style="flex:1;height:50px;font-size:15px">⏻ ${lon ? "Sluk" : "Tænd"}</button></div>
+          ${dimmable ? `<div class="lbl" style="margin:14px 0 6px">Lysstyrke</div>
+          <input type="range" min="1" max="100" value="${b || 50}" data-ch="lbri" data-e="${esc(lid)}" style="width:100%;accent-color:#c9b866;margin:0 0 8px">
+          <div class="row" style="gap:6px">${pre.map((p, i) => `<button type="button" data-a="lbri" data-e="${esc(lid)}" data-v="${p}" class="btn ${i < 2 ? "c-low" : "c-up"} ${lon && Math.abs(b - p) < 5 ? "sel" : ""}" style="flex:1;height:40px;font-size:13px">${p}%</button>`).join("")}</div>` : ""}
+          ${ct ? `<div class="lbl" style="margin:14px 0 6px">Lysfarve</div><div class="row" style="gap:6px">${kel.map(([v, n], i) => `<button type="button" data-a="lct" data-e="${esc(lid)}" data-v="${v}" class="btn" style="flex:1;height:40px;font-size:12.5px;${tempBtn(1 - i / Math.max(1, kel.length - 1), lon && k && Math.abs(k - v) < 300)}">${n}</button>`).join("")}</div>` : ""}
+          ${edit ? `<div class="muted" style="font-size:12.5px;margin-top:12px">Tryk på plantegningen, hvor lampen sidder.</div>` : ""}`;
+      } else if (this.ui.lroom) {
+        const list = ids.filter((id) => pos[id] && inRoom(pos[id])?.name === this.ui.lroom);
+        const lit = list.filter((id) => this.v(id) === "on");
+        side = `<div class="between"><span class="lbl">Rum</span><button type="button" data-a="lamp_x" class="muted" style="font-size:20px">×</button></div>
+          <div style="font-size:21px;font-weight:700;margin-top:2px">${esc(this.ui.lroom)}</div>
+          <div class="muted" style="font-size:12.5px">${lit.length} af ${list.length} lys tændt</div>
+          ${list.length ? `<div class="row" style="gap:8px;margin-top:10px"><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_on", x: { entity_id: list } }))}' class="btn c-up" style="flex:1;height:44px">Tænd alle</button><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_off", x: { entity_id: list } }))}' class="btn c-down" style="flex:1;height:44px">Sluk alle</button></div>${list.map(rowOf).join("")}` : `<div class="muted" style="font-size:13px;margin-top:10px">Ingen lamper i rummet endnu.</div>`}`;
+      } else {
+        side = `<div class="lbl">Sådan virker det</div>
+          <div class="muted" style="font-size:13.5px;line-height:1.5;margin-top:6px">Tryk på en lampe for at tænde eller slukke. Den bliver valgt, så du kan dæmpe og skifte lysfarve her. Tryk på et rum for at styre alle lamper i rummet.</div>`;
+      }
+      return `
+        <div class="card" style="left:0;top:0;width:1248px;height:150px">
+          <div class="between"><span class="lbl">Stemninger</span><span class="muted" style="font-size:13px">${on} af ${ids.length} lys tændt${on ? ` · <button data-a="lights_off" style="color:#e0a9ae;font-size:13px">⏻ Sluk alt</button>` : ""}</span></div>
+          <div class="row" style="gap:18px;margin-top:10px">${moodBtns}</div></div>
+        <div class="card" style="left:0;top:166px;width:780px;height:482px">
+          <div class="between"><span class="lbl">Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
+            <span class="row" style="gap:6px">${edit && Object.keys(saved).length ? `<button type="button" data-a="lamp_reset" class="pill" style="cursor:pointer">Nulstil placering</button>` : ""}<button type="button" data-a="lamp_edit" class="pill ${edit ? "accent" : ""}" style="cursor:pointer;border:0">${edit ? "✓ Færdig" : "✥ Flyt lamper"}</button></span></div>
+          <svg width="${PW}" height="${PH}" viewBox="-6 -6 ${PW + 12} ${PH + 12}" style="display:block;margin:14px auto 0;overflow:visible">
+            <defs><radialGradient id="lglow"><stop offset="0" stop-color="#ffe9a3" stop-opacity=".9"/><stop offset=".45" stop-color="#e3cf73" stop-opacity=".35"/><stop offset="1" stop-color="#e3cf73" stop-opacity="0"/></radialGradient></defs>
+            <g data-sc="${sc}">${svgR}</g>${glow}${svgL}${lamps}</svg>
+          ${unpl}
+          ${!ids.length ? `<div class="muted" style="margin-top:10px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant.</div>` : ""}</div>
+        <div class="card" style="left:796px;top:166px;width:452px;height:482px;overflow:auto">
+          ${side}
+          <div class="lbl" style="margin-top:18px">Planlæg</div>
+          ${planRows}
+          ${planForm}
+          <div class="muted" style="font-size:12px;margin-top:14px">Nye lamper (fx Philips Hue) placeres automatisk i det rum, de har fået i Home Assistant. Brug "Flyt lamper" for at sætte dem præcist.</div></div>`;
     }
 
     vShopping() {
@@ -3762,6 +3853,44 @@
           break;
         case "skind":
           this.ui.sportKind = v;
+          break;
+        case "lamp":
+          if (this.ui.lampEdit) this.ui.lamp = this.ui.lamp === ent ? null : ent;
+          else {
+            this.call("light", "toggle", { entity_id: ent });
+            this.ui.lamp = ent;
+          }
+          this.ui.lroom = null;
+          break;
+        case "lamp_x":
+          this.ui.lamp = null;
+          this.ui.lroom = null;
+          break;
+        case "lamp_edit":
+          this.ui.lampEdit = !this.ui.lampEdit;
+          break;
+        case "lamp_reset":
+          this._lpos = {};
+          try { localStorage.removeItem("fs_light_pos"); } catch (x) {}
+          break;
+        case "lplan":
+          if (this.ui.lampEdit && this.ui.lamp) {
+            const svg = el.ownerSVGElement, g = el.closest("[data-sc]");
+            const sc = +g.dataset.sc, r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+            const px = vb.x + ((e.clientX - r.left) / r.width) * vb.width, py = vb.y + ((e.clientY - r.top) / r.height) * vb.height;
+            const P = this._lampPos();
+            P[this.ui.lamp] = [Math.round((px / sc) * 100) / 100, Math.round((py / sc) * 100) / 100];
+            try { localStorage.setItem("fs_light_pos", JSON.stringify(P)); } catch (x) {}
+          } else {
+            this.ui.lroom = this.ui.lroom === v && !this.ui.lamp ? null : v;
+            this.ui.lamp = null;
+          }
+          break;
+        case "lbri":
+          this.call("light", "turn_on", { entity_id: ent, brightness_pct: +v });
+          break;
+        case "lct":
+          this.call("light", "turn_on", { entity_id: ent, color_temp_kelvin: +v });
           break;
         case "dim": {
           const st = this.s(ent);
