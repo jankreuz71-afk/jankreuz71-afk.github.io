@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.19.0";
+  const VERSION = "0.19.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -175,9 +175,12 @@
       // Favoritter får en guldstjerne
       favorites: ["Liverpool", "Real Madrid", "GOG", "Luke Littler"],
       // Streamingtjenester I har: covers = de kanaler tjenesten giver adgang til. Vises med grønt.
+      // YouSee-pakken: skriv pakkens sportskanaler ind under covers (fx "TV3+", "TV3 Sport", "See"), så bliver de grønne
       services: [
         { name: "TV 2 Play", covers: ["TV 2"] },
-        { name: "Prime+", covers: ["Prime Video", "Viaplay"] },
+        { name: "Prime Video", covers: ["Prime Video"] },
+        { name: "DR (gratis)", covers: ["DR"] },
+        { name: "YouSee", covers: [] },
       ],
       // Fodbold hentes direkte fra ESPN (gratis, ingen opsætning). espn = holdets ESPN-id.
       football: [
@@ -224,22 +227,26 @@
         ],
       },
       // TV-kanal pr. turnering (danske rettigheder). Kan overskrives pr. kamp med tv: i fixtures.
+      // Danske rettigheder 2026/27 (tjekket 21/12-2026). Flere kanaler adskilles med " / " og vises hver for sig.
       tv: {
-        "Premier League": "Viaplay",
+        "Premier League": "Viaplay / TV3+ / TV3 Sport",
         "Superliga": "TV 2 Sport / Viaplay",
-        "Champions League": "Viaplay",
+        "Champions League": "Viaplay / TV3 Sport",
         "Europa League": "Disney+",
         "Conference League": "Disney+",
-        "LALIGA": "TV 2",
-        "FA Cup": "Viaplay",
+        "LALIGA": "Disney+",
+        "FA Cup": "Viaplay / TV3+ / TV3 Sport",
         "Carabao Cup": "Viaplay",
-        "Danish Cup": "Viaplay / DR",
-        "Nations League": "Kanal 5 / Max",
-        "Championship Qualifying": "Kanal 5 / Max",
-        "World Cup Qualifying": "Kanal 5 / Max",
-        "Handball League": "TV 2 Sport",
-        "VM 2027": "TV 2 / DR",
+        "Danish Cup": "Viaplay",
+        "Nations League": "TV 2 / TV 2 Sport",
+        "Championship Qualifying": "TV 2 / DR",
+        "World Cup Qualifying": "TV 2 / DR",
+        "International Friendly": "TV 2 / DR",
+        "Handball League": "TV 2 Sport / TV 2 Play",
+        "EHF Champions League": "Viaplay",
+        "VM 2027": "DR / TV 2",
       },
+
     },
   };
 
@@ -1079,6 +1086,7 @@
         out.push({ id: "m" + f.team + f.date, sport: f.sport || "hånd", team: f.team, date: d, comp: f.comp || "", home: { n: f.home, logo: "", sc: f.home_score ?? null }, away: { n: f.away, logo: "", sc: f.away_score ?? null }, state: d.getTime() + 2 * 3600000 < now ? "post" : d.getTime() < now ? "in" : "pre", tv: f.tv || tvFor(f.comp) });
       }
       for (const e of out) if (e.sport === "fod" && /Premier League/.test(e.comp) && e.date.getDay() === 6 && e.date.getHours() === 13 && e.date.getMinutes() === 30) e.tv = "Prime Video";
+      for (const e of out) if (e.sport === "dart" && /^VM i dart/.test(e.title || "")) e.tv = "Viaplay / TV3 Sport / See";
       const seen = new Set();
       this.data.sport = out.filter((e) => !isNaN(e.date) && !seen.has(e.id) && seen.add(e.id)).sort((x, y) => x.date - y.date);
       this.data.sportNoSdb = !hasSdb;
@@ -2355,8 +2363,12 @@
         return svcs.filter((v) => (v.covers || [v.name]).some((c) => t.includes(String(c).toLowerCase()))).map((v) => v.name);
       };
       const tvPill = (tv, big) => {
-        const mineL = viaMine(tv), mine = mineL.length > 0;
-        return `<span style="display:inline-flex;align-items:center;gap:6px;max-width:100%;background:${mine ? "rgba(141,181,150,.2)" : "rgba(201,184,102,.14)"};color:${mine ? "#a9d0b2" : "#d8c97a"};border-radius:8px;padding:${big ? "5px 9px" : "3px 8px"};font-size:${big ? 12.5 : 12}px;font-weight:600;white-space:nowrap;overflow:hidden">${I.tv(big ? 13 : 12)}<span class="ellipsis">${esc(mine ? mineL.join(" / ") : tv || "TV ukendt")}</span></span>`;
+        const parts = String(tv || "").split(" / ").map((x) => x.trim()).filter(Boolean);
+        const one = (c) => {
+          const mine = viaMine(c).length > 0;
+          return `<span title="${mine ? "I har adgang" : ""}" style="display:inline-flex;align-items:center;gap:5px;background:${mine ? "rgba(141,181,150,.22)" : "rgba(201,184,102,.12)"};color:${mine ? "#a9d0b2" : "#cfc293"};border-radius:7px;padding:${big ? "4px 8px" : "2px 7px"};font-size:${big ? 12 : 11.5}px;font-weight:600;white-space:nowrap">${mine ? "✓ " : ""}${esc(c)}</span>`;
+        };
+        return `<span style="display:inline-flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;align-items:center">${parts.length ? parts.map(one).join("") : `<span class="muted" style="font-size:11.5px">TV ukendt</span>`}</span>`;
       };
       const logo = (o, sz) => {
         if (safeUrl(o.logo)) return `<img src="${esc(o.logo)}" style="width:${sz}px;height:${sz}px;object-fit:contain;flex:none">`;
@@ -2399,8 +2411,8 @@
             <div style="width:58px;flex:none;font-size:13.5px;font-weight:600;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "Live" : e.noTime ? "–" : hhmm(e.date)}</div>
             <span style="font-size:15px;flex:none">${emo(e.sport)}</span>
             <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${name}</div>
-            <div class="muted ellipsis" style="width:150px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
-            <div style="width:150px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
+            <div class="muted ellipsis" style="width:120px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
+            <div style="width:220px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
         })
         .join("");
       const empty = this.data.sport ? (view === "fav" ? "Ingen kommende kampe for dine favoritter – tryk ‘Vis alt’ eller vælg flere favoritter." : "Ingen kommende kampe") : "Henter kampe …";
@@ -2415,7 +2427,7 @@
           return `<div class="sep row" style="gap:10px;padding:8px 0;align-items:center">${logo({ n, logo: lg }, 28)}
             <div style="flex:1;min-width:0"><div class="ellipsis" style="font-size:14px;font-weight:700">${esc(n)}${star(n)}</div>
             <div class="muted ellipsis" style="font-size:12px">${e ? `${esc(dayTxt(e.date).replace(/ · .*/, ""))} ${e.noTime ? "" : "kl. " + hhmm(e.date)} · ` : ""}${esc(opp)}</div></div>
-            ${e ? `<div style="flex:none;max-width:130px">${tvPill(e.tv)}</div>` : ""}</div>`;
+            ${e ? `<div style="flex:none;max-width:150px">${tvPill(e.tv)}</div>` : ""}</div>`;
         })
         .join("");
       const majors = (D.majors || []).map((m) => ({ ...m, f: new Date(m.from + "T00:00:00"), t: new Date(m.to + "T23:59:59") })).filter((m) => m.t >= now);
@@ -2431,7 +2443,7 @@
           .join("")}
         <div class="muted ellipsis" style="font-size:12px;margin-top:8px">Dine spillere: ${myDarts.length ? myDarts.map((n) => `<b style="color:#fff">${esc(n)}</b>${star(n)}`).join(", ") : "ingen valgt"}</div>`;
       return `${bar}
-        <div class="card" style="left:0;top:48px;width:828px;height:568px;display:flex;flex-direction:column"><div class="between"><div class="lbl">Kommende kampe · hvor ser du dem</div><span class="muted" style="font-size:11.5px">${shown.length} kampe · grøn = jeres tjenester</span></div>
+        <div class="card" style="left:0;top:48px;width:828px;height:568px;display:flex;flex-direction:column"><div class="between"><div class="lbl">Kommende kampe · hvor ser du dem</div><span class="muted" style="font-size:11.5px">${shown.length} kampe · ✓ grøn = det har I</span></div>
           <div style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:2px;padding-right:4px">${rows || `<div class="muted" style="font-size:13px;margin-top:12px">${empty}</div>`}</div></div>
         <div class="card" style="left:836px;top:48px;width:411px;height:318px;display:flex;flex-direction:column"><div class="lbl">★ Dine hold · næste kamp</div>
           <div style="flex:1;overflow-y:auto;margin-top:2px">${favRows || `<div class="muted" style="font-size:13px;margin-top:12px">Ingen favorithold valgt.</div>`}</div></div>
