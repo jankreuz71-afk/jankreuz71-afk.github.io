@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.31";
+  const VERSION = "0.31.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2747,7 +2747,7 @@
       const vacHtml = !st(V)
         ? `<div class="muted" style="margin-top:14px">Robotstøvsugeren blev ikke fundet.</div>`
         : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(VST[vState] || vState)}</div>
-             <div class="muted" style="font-size:13px">${esc(SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div><div style="font-size:44px">🤖</div></div>
+             <div class="muted" style="font-size:13px">${esc(SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div><div style="font-size:44px">🧹</div></div>
            ${!isNaN(batt) ? bar(batt, batt < 20 ? "#b9737b" : "#8db596") : ""}
            ${warn.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(185,115,123,.16);color:#e0a3aa;font-size:13px;font-weight:600">⚠ ${warn.map(esc).join(" · ")}</div>` : ""}
            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt")))))}${kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>
