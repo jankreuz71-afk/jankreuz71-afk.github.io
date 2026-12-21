@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.18.0";
+  const VERSION = "0.19.0";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -165,6 +165,12 @@
       houses: [],
     },
 
+    appliances: {
+      dishwasher: "kokken_opvaskemaskine", // prefix for Home Connect-entiteterne
+      vacuum: "vacuum.saros_20_sonic",
+      mower: null, // lawn_mower.* – findes automatisk når Navimow-integrationen er installeret
+      mower_tracker: "device_tracker.navimow_i",
+    },
     sport: {
       // Favoritter får en guldstjerne
       favorites: ["Liverpool", "Real Madrid", "GOG", "Luke Littler"],
@@ -273,6 +279,7 @@
     ["ball", "Sport"],
     ["map", "Vænget"],
     ["house", "Kameraer"],
+    ["appl", "Apparater"],
   ];
 
   // ---------------------------------------------------------------------------
@@ -1314,9 +1321,9 @@
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div></div>
-        <nav>${PAGES.map(([k]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}" aria-label="${k}">${I[k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <nav>${PAGES.map(([k]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}" aria-label="${k}">${I[k === "appl" ? "plug" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse }[this.page];
+      const fn = { home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -2446,6 +2453,126 @@
         <div class="row" style="margin-top:18px;justify-content:flex-end"><button type="button" data-a="close" class="btn primary" style="height:44px;padding:0 24px">Færdig</button></div></div></div>`;
     }
 
+    pAppl(now) {
+      const A = this.cfg.appliances || {};
+      const st = (e) => this.s(e);
+      const val = (e) => this.s(e)?.state;
+      const on = (e) => val(e) === "on";
+      const btn = (label, d, primary, dis) => `<button data-a="svc" data-d='${esc(JSON.stringify(d))}' class="btn${primary ? " primary" : ""}" style="flex:1;height:46px;font-size:14px;${dis ? "opacity:.4;pointer-events:none" : ""}">${label}</button>`;
+      const tog = (e, label) => (st(e) ? `<button data-a="toggle" data-e="${esc(e)}" class="btn" style="flex:1;height:40px;font-size:13px;${on(e) ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${label}</button>` : "");
+      const bar = (pct, col) => `<div style="height:8px;border-radius:5px;background:#2a2a2e;overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct))}%;background:${col || "var(--accent)"}"></div></div>`;
+      const kv = (k, v) => `<div class="tile" style="padding:10px 12px"><div class="k">${k}</div><div class="v" style="font-size:17px">${v}</div></div>`;
+      const ago = (t) => {
+        const d = new Date(t);
+        if (isNaN(d)) return "–";
+        const diff = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+        return `${diff === 0 ? "I dag" : diff === 1 ? "I går" : `${d.getDate()}. ${MON3[d.getMonth()]}`} kl. ${hhmm(d)}`;
+      };
+      // ---------------- opvaskemaskine
+      const P = A.dishwasher || "";
+      const de = (x) => `${x}.${P}_`;
+      const ops = { inactive: "Slukket", ready: "Klar", delayedstart: "Udskudt start", run: "Kører", pause: "Pause", actionrequired: "Kræver handling", finished: "Færdig", error: "Fejl", aborting: "Afbryder" };
+      const PROG = { intensiv_70: "Intensiv 70°", auto_2: "Auto 45–65°", eco_50: "Eco 50°", quick_45: "Kvik 45°", pre_rinse: "Forskyl", quick_65: "Kvik 65°", machine_care: "Maskinpleje", kurz_60: "Kort 60°", mixed_load: "Blandet", night_wash: "Nat (stille)", super_60: "Super 60°" };
+      const pName = (o) => PROG[String(o || "").replace(/^dishcare_dishwasher_program_/, "")] || String(o || "–").replace(/^dishcare_dishwasher_program_/, "").replace(/_/g, " ");
+      const opState = val(de("sensor") + "operation_state");
+      const running = ["run", "delayedstart", "pause"].includes(opState);
+      const prog = parseFloat(val(de("sensor") + "program_progress"));
+      const fin = new Date(val(de("sensor") + "program_finish_time"));
+      const selE = de("select") + "selected_program";
+      const sel = val(selE);
+      const opts = this.a(selE, "options") || [];
+      const door = val(de("sensor") + "dor");
+      const dwOk = !!st(de("sensor") + "operation_state");
+      const dwHtml = !dwOk
+        ? `<div class="muted" style="margin-top:14px">Opvaskemaskinen blev ikke fundet (Home Connect).</div>`
+        : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(ops[opState] || opState || "–")}</div>
+             <div class="muted" style="font-size:13px">${running && !isNaN(fin) ? `Færdig kl. ${hhmm(fin)}` : `Låge: ${door === "open" ? "åben" : door === "closed" ? "lukket" : "–"}`}</div></div>
+             <div style="font-size:44px">🍽️</div></div>
+           ${running && !isNaN(prog) ? `<div style="margin-top:10px;font-size:13px" class="between"><span>${esc(pName(val(de("select") + "active_program") || sel))}</span><b>${Math.round(prog)} %</b></div>${bar(prog)}` : ""}
+           <div class="lbl" style="margin:16px 0 8px">Program</div>
+           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${opts
+             .filter((o) => !/pre_rinse|machine_care/.test(o))
+             .slice(0, 9)
+             .map((o) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "select", s: "select_option", x: { entity_id: selE, option: o } }))}' class="btn" style="height:38px;font-size:12.5px;padding:0 6px;${o === sel ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${esc(pName(o))}</button>`)
+             .join("")}</div>
+           <div class="lbl" style="margin:14px 0 8px">Tilvalg</div>
+           <div class="row" style="gap:6px">${tog(de("switch") + "half_load", "Halv fyld")}${tog(de("switch") + "vario_speed", "VarioSpeed")}${tog(de("switch") + "intensive_zone", "Intensiv zone")}</div>
+           <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
+             ${running ? btn("■ Stop", { d: "button", s: "press", x: { entity_id: de("button") + "stop_program" } }) : btn("▶ Start " + esc(pName(sel)), { d: "select", s: "select_option", x: { entity_id: de("select") + "active_program", option: sel } }, true, !on(de("binary_sensor") + "remote_start"))}
+             ${tog(de("switch") + "power", "⏻ Tænd")}</div>
+           ${!on(de("binary_sensor") + "remote_start") && !running ? `<div class="muted" style="font-size:12px;margin-top:10px">Fjernstart skal slås til på maskinen for at kunne starte herfra.</div>` : ""}`;
+      // ---------------- robotstøvsuger
+      const V = A.vacuum;
+      const vp = String(V || "").replace(/^vacuum\./, "");
+      const vs = (x) => `sensor.${vp}_${x}`;
+      const vb = (x) => `binary_sensor.${vp}_${x}`;
+      const vState = val(V);
+      const VST = { docked: "I dock", cleaning: "Gør rent", returning: "Kører hjem", idle: "Venter", paused: "Pause", error: "Fejl" };
+      const SST = { charging: "Lader", charging_complete: "Fuldt opladet", cleaning: "Gør rent", returning_home: "Kører hjem", idle: "Venter", paused: "Pause", emptying_the_bin: "Tømmer", washing_the_mop: "Vasker moppe", drying_the_mop: "Tørrer moppe" };
+      const batt = parseFloat(val(vs("batteri")));
+      const warn = [
+        [vb("vandmangel"), "Mangler vand"],
+        [vb("dock_beholder_til_snavset_vand"), "Tøm beholder med snavset vand"],
+        [vb("dock_beholder_til_rent_vand"), "Fyld rent vand i docken"],
+        [vb("dock_rengoringsvaeske"), "Fyld rengøringsvæske"],
+      ].filter(([e]) => on(e)).map(([, t]) => t);
+      const err = val(vs("vacuum_error"));
+      if (err && !["none", "unknown", "unavailable"].includes(err)) warn.unshift("Fejl: " + err);
+      const cons = [
+        ["Hovedbørste", vs("hovedborste_restlevetid"), 300],
+        ["Sidebørste", vs("sideborste_restlevetid"), 200],
+        ["Filter", vs("filter_restlevetid"), 150],
+      ];
+      const modeE = `select.${vp}_rengoringstilstand`;
+      const MODE = { vacuum: "Støvsug", mop: "Mop", vac_and_mop: "Støvsug + mop", vac_followed_by_mop: "Støvsug, så mop" };
+      const fans = { quiet: "Stille", balanced: "Normal", turbo: "Turbo", max: "Max" };
+      const fan = this.a(V, "fan_speed");
+      const vacHtml = !st(V)
+        ? `<div class="muted" style="margin-top:14px">Robotstøvsugeren blev ikke fundet.</div>`
+        : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(VST[vState] || vState)}</div>
+             <div class="muted" style="font-size:13px">${esc(SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div><div style="font-size:44px">🤖</div></div>
+           ${!isNaN(batt) ? bar(batt, batt < 20 ? "#b9737b" : "#8db596") : ""}
+           ${warn.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(185,115,123,.16);color:#e0a3aa;font-size:13px;font-weight:600">⚠ ${warn.map(esc).join(" · ")}</div>` : ""}
+           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt")))))}${kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>
+           <div class="lbl" style="margin:14px 0 8px">Tilstand</div>
+           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${(this.a(modeE, "options") || []).filter((o) => MODE[o]).map((o) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "select", s: "select_option", x: { entity_id: modeE, option: o } }))}' class="btn" style="height:36px;font-size:12.5px;${val(modeE) === o ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${MODE[o]}</button>`).join("")}</div>
+           <div class="row" style="gap:6px;margin-top:6px">${Object.entries(fans).map(([k, l]) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "vacuum", s: "set_fan_speed", x: { entity_id: V, fan_speed: k } }))}' class="btn" style="flex:1;height:34px;font-size:12px;${fan === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`).join("")}</div>
+           <div class="lbl" style="margin:14px 0 4px">Vedligehold</div>
+           ${cons
+             .map(([n, e, max]) => {
+               const h = parseFloat(val(e));
+               if (isNaN(h)) return "";
+               const pct = (h / max) * 100;
+               return `<div style="margin-top:6px"><div class="between" style="font-size:12.5px"><span>${n}</span><span class="muted">${Math.max(0, Math.round(h))} t tilbage</span></div>${bar(pct, pct < 15 ? "#b9737b" : pct < 35 ? "#c9b866" : "#6d8883")}</div>`;
+             })
+             .join("")}
+           <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
+             ${vState === "cleaning" ? btn("❚❚ Pause", { d: "vacuum", s: "pause", x: { entity_id: V } }, true) : btn("▶ Gør rent", { d: "vacuum", s: "start", x: { entity_id: V } }, true)}
+             ${btn("⌂ Hjem", { d: "vacuum", s: "return_to_base", x: { entity_id: V } })}${btn("🔊 Find", { d: "vacuum", s: "locate", x: { entity_id: V } })}</div>`;
+      // ---------------- plæneklipper
+      const M = A.mower || Object.keys(this._hass.states).find((e) => e.startsWith("lawn_mower."));
+      const mState = val(M);
+      const MST = { mowing: "Klipper", docked: "I dock", paused: "Pause", returning: "Kører hjem", error: "Fejl", idle: "Venter" };
+      const mBattE = M && Object.keys(this._hass.states).find((e) => e.startsWith("sensor.") && e.includes(M.replace("lawn_mower.", "")) && /batter/.test(e));
+      const mBatt = parseFloat(val(mBattE));
+      const home = val(A.mower_tracker);
+      const month = now.getMonth();
+      const season = month >= 3 && month <= 9;
+      const mowHtml = !st(M)
+        ? `<div style="margin-top:10px"><div style="font-size:24px;font-weight:700">Ikke koblet på endnu</div>
+             <div class="muted" style="font-size:13px;margin-top:4px">${home ? `På hjemmenetværket: <b style="color:${home === "home" ? "#8db596" : "#c9b866"}">${home === "home" ? "ja" : "nej (vinterpause?)"}</b>` : ""}</div>
+             <div style="font-size:60px;text-align:center;margin:26px 0 10px">🌱</div>
+             <div class="tile" style="font-size:13px;line-height:1.5">Navimow-integrationen er lagt klar i Marketplace. Installér den, genstart Home Assistant og log ind med din Navimow-konto – så dukker klipperen op her af sig selv.</div></div>`
+        : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(MST[mState] || mState)}</div>
+             <div class="muted" style="font-size:13px">${!isNaN(mBatt) ? `Batteri ${Math.round(mBatt)} %` : ""}${!season ? " · vintersæson" : ""}</div></div><div style="font-size:44px">🌱</div></div>
+           ${!isNaN(mBatt) ? bar(mBatt, mBatt < 20 ? "#b9737b" : "#8db596") : ""}
+           <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
+             ${mState === "mowing" ? btn("❚❚ Pause", { d: "lawn_mower", s: "pause", x: { entity_id: M } }, true) : btn("▶ Klip", { d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }, true)}
+             ${btn("⌂ Dock", { d: "lawn_mower", s: "dock", x: { entity_id: M } })}</div>`;
+      const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
+      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
+    }
+
     pHouse(now) {
       const H = this.cfg.house || {};
       const ago = (t) => {
@@ -2998,6 +3125,13 @@
         case "press":
           this.call("button", "press", { entity_id: ent });
           break;
+        case "svc": {
+          try {
+            const d = JSON.parse(el.dataset.d || "{}");
+            this.call(d.d, d.s, d.x || {});
+          } catch (e) {}
+          break;
+        }
         case "mood":
           this._applyMood(v);
           break;
