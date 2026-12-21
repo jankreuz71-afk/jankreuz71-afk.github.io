@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.39";
+  const VERSION = "0.39.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -3525,7 +3525,7 @@
     _lightPlan(ids, rowOf, moodBtns, planRows, planForm) {
       const L = this.cfg.lights || {};
       const f = (this.cfg.heating.floors || [])[0] || { w: 20, h: 10, rooms: [] };
-      const extra = L.rooms_extra || [{ name: "Udestue", x: 19.8, y: 7.85, w: 6, h: 4.5, glass: true }];
+      const extra = L.rooms_extra || [{ name: "Udestue", x: 19.22, y: 7.85, w: 6, h: 4.5, glass: true }];
       const rooms = [...(f.rooms || []), ...extra];
       const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
       const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || ""; };
@@ -3542,7 +3542,7 @@
       const nClouds = { partlycloudy: 2, cloudy: 4, windy: 3, rainy: 4, pouring: 5, fog: 0, snowy: 4, "snowy-rainy": 4, lightning: 4, "lightning-rainy": 5, hail: 4 }[cond] || 0;
       const wind = +(wst?.attributes?.wind_speed ?? 3);
       const tnow = Date.now() / 1000;
-      this._catGeo = { sc, night, rooms: [...(f.rooms || []), ...(L.rooms_extra || [{ name: "Udestue", x: 19.8, y: 7.85, w: 6, h: 4.5 }])].filter((r) => !r.outdoor && !/garage|depot/i.test(r.name)) };
+      this._catGeo = { sc, night, rooms: [...(f.rooms || []), ...(L.rooms_extra || [{ name: "Udestue", x: 19.22, y: 7.85, w: 6, h: 4.5 }])].filter((r) => !r.outdoor && !/garage|depot/i.test(r.name)) };
       const saved = this._lampPos(), cfgPos = L.pos || {};
       const byRoom = {};
       ids.forEach((id) => { const r = roomOf(id); if (r) (byRoom[r.name] = byRoom[r.name] || []).push(id); });
