@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.50";
+  const VERSION = "0.51";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -474,7 +474,25 @@
       { x: 25.85, y: 9.6, w: 0.3, d: 0.85, h: 0.6, c: "#eef1f0" },                                                                // Daikin
       { x: 25.1, y: 11.35, w: 1.0, d: 0.85, h: 0.3, c: "#6b5546" }, { x: 25.35, y: 11.55, w: 0.5, d: 0.45, h: 0.8, z: 0.3, c: "#7d9070" }, // oliventræ i bed
     ];
-    const areas = [{ k: "drive", x: -1.4, y: -1.4, w: 1.4, h: 10.8 }, { k: "terrace", x: 12.0, y: 9.77, w: 8.3, h: 2.6 }];
+    // udenoms (dronefotos): stor flisebelagt indkørsel vest + syd for garagen, fliseterrasse syd for huset til det sorte hegn,
+    // smal fliserende mod nord ved brunt plankehegn, græsplæne øst for gavlen med hæk, naboernes trampolin og tørrestativ
+    const areas = [
+      { k: "drive", x: -9, y: -3.2, w: 9, h: 17.4 }, { k: "drive", x: 0, y: 7.85, w: 12.6, h: 6.35 },
+      { k: "terrace", x: 12.6, y: 7.85, w: 14.4, h: 6.35 }, { k: "strip", x: 0, y: -1.55, w: 27.2, h: 1.55 },
+      { k: "strip", x: 26.33, y: -1.55, w: 0.9, h: 9.4 },
+    ];
+    const outdoor = [
+      { fence: "plank", h: -1.6, a: 1.5, b: 34, c: "#5e4436" }, { fence: "black", h: 14.2, a: -3, b: 36, c: "#1f2324" },
+      { fence: "black", v: 12.6, a: 9.6, b: 14.2, c: "#1f2324" },
+      { hedge: 1, x: 35.2, y: -1.5, w: 1.0, d: 15.7 },
+      { x: 12.85, y: 12.2, w: 1.6, d: 1.7, h: 0.75, c: "#5c6163" },                       // havemøbler under overtræk
+      { x: 15.1, y: 11.0, w: 1.6, d: 0.9, h: 0.72, c: "#3b3f40" }, ...[[14.65, 11.2], [16.8, 11.2], [15.35, 12.05], [16.15, 12.05]].map(([x, y]) => ({ x, y, w: 0.42, d: 0.42, h: 0.45, c: "#55595a" })), // terrassebord + stole
+      { x: 18.6, y: 12.6, w: 0.6, d: 0.55, h: 0.95, c: "#2a2d2e" },                       // grill
+      ...[[20.05, 10.2], [20.05, 10.75], [19.4, 13.4]].map(([x, y]) => ({ pot: 1, x, y })),   // krukker
+      ...[[3.2, 13.45], [3.95, 13.45], [4.7, 13.45]].map(([x, y]) => ({ x, y, w: 0.6, d: 0.6, h: 1.05, c: "#2c3032" })), // affaldsspande
+      { tree: "pampas", x: 29.0, y: 9.2 }, { tree: "pampas", x: 27.8, y: 4.2 }, { tree: "small", x: 31.5, y: 2.5 }, { tree: "conifer", x: 33.5, y: 12.6 },
+      { tramp: 1, x: 30.5, y: -6.2 }, { dryer: 1, x: 13.5, y: -6.5 }, { tramp: 1, x: 36.5, y: 19 },
+    ];
     // vægge ud fra rummenes kanter minus døre/åbninger
     const lines = {};
     const key = (o, c) => o + ":" + c.toFixed(2);
@@ -525,7 +543,7 @@
       }
     }
     walls.push(...extraWalls);
-    return { w: 26.33, h: 12.35, rooms, openings, furniture, walls, areas };
+    return { w: 26.33, h: 12.35, rooms, openings, furniture, walls, areas, outdoor };
   })();
 
   const PICTO = {
@@ -941,6 +959,7 @@
   // Styling
   // ---------------------------------------------------------------------------
   const CSS = `
+  @keyframes fssway { from { transform: rotate(calc(var(--sw) * -1)); } to { transform: rotate(var(--sw)); } }
   @keyframes fsdrift{from{transform:translateX(-360px)}to{transform:translateX(1100px)}}
   @keyframes fsrain{from{transform:translate(0,-48px)}to{transform:translate(-10px,0)}}
   @keyframes fssnow{from{transform:translate(0,-60px)}to{transform:translate(12px,0)}}
@@ -3719,7 +3738,7 @@
       const raw = (X, Y, Z) => { const x = (X - cx) * cs - (Y - cy) * sn, y = (X - cx) * sn + (Y - cy) * cs; return [x, y * P - Z * Q, y]; };
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       const pad = L3D.pad;
-      for (const [X, Y] of [[-pad, -pad], [hs.w + pad, -pad], [-pad, hs.h + pad], [hs.w + pad, hs.h + pad]]) for (const Z of [0, L3D.wall * 0.6]) { const p = raw(X, Y, Z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      for (const [X, Y] of [[-1.2, -1.9], [hs.w + 3.6, -1.9], [-1.2, hs.h + 2.0], [hs.w + 3.6, hs.h + 2.0]]) for (const Z of [0, L3D.wall * 0.6]) { const p = raw(X, Y, Z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
       const s = Math.min(W / (x1 - x0), H / (y1 - y0));
       const ox = (W - (x1 - x0) * s) / 2 - x0 * s, oy = (H - (y1 - y0) * s) / 2 - y0 * s;
       const p = (X, Y, Z = 0) => { const r = raw(X, Y, Z); return [ox + r[0] * s, oy + r[1] * s, r[2]]; };
@@ -3799,17 +3818,19 @@
       const n = Math.max(0, Math.min(6, this.cfg.lights?.cats ?? 3));
       // hyggepladser (m, z = højde): senge, sofa, daybeds. Ude: græsplænen syd for bryggers/alrum.
       const COZY = (this.cfg.lights?.cat_spots || [[13.4, 1.75, 0.58], [23.3, 1.4, 0.61], [23.9, 4.25, 0.42], [25.75, 4.7, 0.42], [23.4, 6.0, 0.42], [18.5, 1.9, 0.45], [8.25, 1.7, 0.42], [23.5, 8.4, 0.42]]).map((q) => ({ x: q[0], y: q[1], z: q[2] || 0 }));
-      const DOOR = { in: [9.3, 7.35], d: [9.3, 7.85], out: [9.3, 8.45] };
-      const OUT = [{ x: 2.2, y: 8.5, w: 10.0, h: 3.6 }, { x: 12.4, y: 10.0, w: 7.6, h: 2.2 }];
-      const isOut = (c) => c.y > 7.85 + 0.05 && !roomAt(c.x, c.y);
-      const outSpot = () => { const o = OUT[Math.random() < 0.7 ? 0 : 1]; return [rnd(o.x + 0.3, o.x + o.w - 0.3), rnd(o.y + 0.3, o.y + o.h - 0.3)]; };
+      const DOOR = { in: [17.6, 9.25], d: [17.6, 9.77], out: [17.6, 10.45] }; // terrassedøren i gavlfremspringet
+      const OUT = [{ x: 13.3, y: 10.3, w: 6.3, h: 3.5 }, { x: 27.6, y: -0.6, w: 6.8, h: 14.0 }]; // terrasse, græsplæne øst
+      const isOut = (c) => c.y > 7.85 + 0.05 && !roomAt(c.x, c.y) || c.x > 26.4;
+      const outSpot = () => { const o = OUT[Math.random() < 0.35 ? 0 : 1]; return [rnd(o.x + 0.3, o.x + o.w - 0.3), rnd(o.y + 0.3, o.y + o.h - 0.3)]; };
+      const zone = (q) => (q[0] > 26.4 ? 1 : 0);
+      const op = (a, b) => (zone(a) === zone(b) ? [b] : zone(a) === 0 ? [[20.1, 13.6], [27.3, 13.6], b] : [[27.3, 13.6], [20.1, 13.6], b]);
       const wet = /rain|pour|snow|hail|lightning/.test(G.cond || "");
       const go = (c, to, mode) => {
         const from = [c.x, c.y], fo = isOut(c), to_ = !roomAt(to[0], to[1]);
         let p;
-        if (fo && to_) p = [to];
-        else if (fo) p = [DOOR.out, DOOR.d, DOOR.in, ...route(DOOR.in, to)];
-        else if (to_) p = [...route(from, DOOR.in), DOOR.d, DOOR.out, to];
+        if (fo && to_) p = op(from, to);
+        else if (fo) p = [...op(from, DOOR.out).slice(0, -1), DOOR.out, DOOR.d, DOOR.in, ...route(DOOR.in, to)];
+        else if (to_) p = [...route(from, DOOR.in), DOOR.d, DOOR.out, ...op(DOOR.out, to)];
         else p = route(from, to);
         c.path = p; c.mode = mode || "walk"; c.z = 0;
       };
@@ -4037,11 +4058,48 @@
         const top = f.c ? mix(f.c, "#101416", dark * 0.7) : C.furnTop, side = mix(top, "#000000", 0.32), side2 = mix(top, "#000000", 0.2);
         box(f.x, f.y, f.x + f.w, f.y + f.d, f.z || 0, (f.z || 0) + f.h, top, side, side2);
       }
+      // --- udenoms: hegn, hæk, havemøbler, krukker, buske og træer (svajer i vinden), naboernes trampolin/tørrestativ
+      const snowy = /snow/.test(cond), sway = Math.min(6, 1 + wind * 0.5);
+      const leafC = (() => { const mo = new Date().getMonth(); return mo < 2 || mo === 11 ? "#55604f" : mo < 4 ? "#6f8a5c" : mo < 8 ? "#4f7a4a" : mo < 10 ? "#8a7a45" : "#6a6448"; })();
+      for (const o of hs.outdoor || []) {
+        if (o.fence) {
+          const t = o.fence === "plank" ? 0.06 : 0.05, hh = o.fence === "plank" ? 1.5 : 1.2, col = mix(o.c, "#0c0e0f", dark * 0.6);
+          const [x0, y0, x1, y1] = o.h != null ? [o.a, o.h - t, o.b, o.h + t] : [o.v - t, o.a, o.v + t, o.b];
+          box(x0, y0, x1, y1, 0, hh, mix(col, "#ffffff", 0.12), col, mix(col, "#000000", 0.15));
+          continue;
+        }
+        if (o.hedge) { const hc = mix(snowy ? "#c9d1cf" : "#3f5a3c", "#0e1410", dark * 0.7); box(o.x, o.y, o.x + o.w, o.y + o.d, 0, 1.7, mix(hc, "#ffffff", 0.08), mix(hc, "#000000", 0.25), mix(hc, "#000000", 0.15)); continue; }
+        if (o.pot) { const c = P(o.x, o.y, 0.5), k = pr.s; prisms.push({ d: P(o.x, o.y)[2], svg: `<ellipse cx="${c[0].toFixed(1)}" cy="${(c[1] + k * 0.25).toFixed(1)}" rx="${(k * 0.2).toFixed(1)}" ry="${(k * 0.14).toFixed(1)}" fill="${mix("#6a6f70", "#15191a", dark)}"/><circle cx="${c[0].toFixed(1)}" cy="${(c[1] - k * 0.05).toFixed(1)}" r="${(k * 0.26).toFixed(1)}" fill="${mix(leafC, "#0e1410", dark * 0.7)}" style="transform-box:fill-box;transform-origin:50% 100%;animation:fssway ${(3 + o.x % 2).toFixed(1)}s ease-in-out infinite alternate;--sw:${sway}deg"/>` }); continue; }
+        if (o.tree) {
+          const base = P(o.x, o.y, 0), k = pr.s, sh = o.tree === "conifer" ? 3.2 : o.tree === "small" ? 2.6 : 1.4;
+          const top = P(o.x, o.y, sh);
+          let svg = `<ellipse cx="${(base[0] + k * 0.5).toFixed(1)}" cy="${(base[1] + k * 0.2).toFixed(1)}" rx="${(k * 0.8).toFixed(1)}" ry="${(k * 0.35).toFixed(1)}" fill="#000" opacity="${night ? 0.1 : 0.22}"/>`;
+          const anim = `style="transform-box:fill-box;transform-origin:50% 100%;animation:fssway ${(2.6 + (o.x % 3) * 0.4).toFixed(1)}s ease-in-out infinite alternate;--sw:${sway}deg"`;
+          if (o.tree === "pampas") { const pc = mix(snowy ? "#e8ece9" : "#d8c49a", "#1a1812", dark * 0.7); svg += `<g ${anim}>${[-0.5, -0.25, 0, 0.25, 0.5].map((dx, j) => `<path d="M${base[0].toFixed(1)} ${base[1].toFixed(1)} Q${(base[0] + dx * k * 0.6).toFixed(1)} ${(base[1] - k * 0.8).toFixed(1)} ${(base[0] + dx * k * 1.1).toFixed(1)} ${(top[1] - (j % 2) * k * 0.2).toFixed(1)}" stroke="${pc}" stroke-width="${(k * 0.16).toFixed(1)}" stroke-linecap="round" fill="none"/>`).join("")}</g>`; }
+          else if (o.tree === "conifer") { const cc = mix(snowy ? "#c7d0cc" : "#2f4a35", "#0b120e", dark * 0.7); svg += `<g ${anim}><path d="M${(base[0] - k * 0.75).toFixed(1)} ${base[1].toFixed(1)} L${top[0].toFixed(1)} ${top[1].toFixed(1)} L${(base[0] + k * 0.75).toFixed(1)} ${base[1].toFixed(1)}Z" fill="${cc}"/></g>`; }
+          else { const lc = mix(snowy ? "#d6dcda" : leafC, "#0e1410", dark * 0.7); svg += `<path d="M${base[0].toFixed(1)} ${base[1].toFixed(1)} L${top[0].toFixed(1)} ${(top[1] + k * 0.6).toFixed(1)}" stroke="${mix("#5d4a3c", "#15110d", dark * 0.7)}" stroke-width="${(k * 0.12).toFixed(1)}"/><g ${anim}>${[[-0.35, 0.2], [0.3, 0.1], [0, -0.25], [0.1, 0.35]].map(([dx, dy]) => `<circle cx="${(top[0] + dx * k).toFixed(1)}" cy="${(top[1] + k * 0.4 + dy * k).toFixed(1)}" r="${(k * 0.55).toFixed(1)}" fill="${lc}" opacity=".92"/>`).join("")}</g>`; }
+          prisms.push({ d: base[2], svg });
+          continue;
+        }
+        if (o.tramp) { const k = pr.s, c0 = P(o.x, o.y, 0.9), r = 1.8; const ring = [...Array(24)].map((_, j) => P(o.x + Math.cos(j / 24 * 6.283) * r, o.y + Math.sin(j / 24 * 6.283) * r, 0.9)); prisms.push({ d: P(o.x, o.y)[2], svg: `<polygon points="${pts(ring)}" fill="${mix("#1a1c1d", "#08090a", dark)}" stroke="${mix("#4a5052", "#15191a", dark)}" stroke-width="${(k * 0.12).toFixed(1)}"/>${[0, 6, 12, 18].map((j) => `<line x1="${ring[j][0].toFixed(1)}" y1="${ring[j][1].toFixed(1)}" x2="${ring[j][0].toFixed(1)}" y2="${(ring[j][1] + k * 0.9 * pr.Q).toFixed(1)}" stroke="#3a3f41" stroke-width="1.5"/>`).join("")}` }); continue; }
+        if (o.dryer) { const k = pr.s, b = P(o.x, o.y, 0), t = P(o.x, o.y, 1.7), arms = [0, 1, 2, 3].map((j) => P(o.x + Math.cos(j * 1.571 + 0.4) * 1.3, o.y + Math.sin(j * 1.571 + 0.4) * 1.3, 1.6)); prisms.push({ d: b[2], svg: `<line x1="${b[0]}" y1="${b[1]}" x2="${t[0]}" y2="${t[1]}" stroke="#9aa0a2" stroke-width="1.5"/>${arms.map((a) => `<line x1="${t[0]}" y1="${t[1]}" x2="${a[0]}" y2="${a[1]}" stroke="#b8bec0" stroke-width="1"/>`).join("")}<polygon points="${pts(arms)}" fill="none" stroke="#b8bec0" stroke-width=".6" opacity=".7"/>` }); continue; }
+        const top = mix(o.c, "#101416", dark * 0.7);
+        box(o.x, o.y, o.x + o.w, o.y + o.d, o.z || 0, (o.z || 0) + o.h, top, mix(top, "#000000", 0.32), mix(top, "#000000", 0.2));
+      }
       prisms.sort((a, b) => a.d - b.d);
       // --- terræn, skygger og vejr
       const g0 = [P(-5, -4), P(hs.w + 5, -4), P(hs.w + 5, hs.h + 4), P(-5, hs.h + 4)];
       let ground = `<radialGradient id="gfade" cx=".5" cy=".5" r=".62"><stop offset=".55" stop-color="${C.grass}"/><stop offset="1" stop-color="${C.grass}" stop-opacity="0"/></radialGradient><polygon points="${pts(g0)}" fill="url(#gfade)"/>`;
-      for (const a of hs.areas || []) ground += `<polygon points="${pts([P(a.x, a.y), P(a.x + a.w, a.y), P(a.x + a.w, a.y + a.h), P(a.x, a.y + a.h)])}" fill="${a.k === "drive" ? mix("#3a3f41", "#15191b", dark) : mix("#323a39", "#141a1a", dark)}" ${a.k === "terrace" ? 'style="fill:url(#tileP)"' : ""}/>`;
+      { const mo = new Date().getMonth(), snowy = /snow/.test(cond), wet = /rain|pour/.test(cond);
+        const lawn = snowy ? "#d9dfdd" : mo < 2 || mo === 11 ? "#4d5a45" : mo < 4 ? "#56704a" : mo < 8 ? "#4f7346" : mo < 10 ? "#66703f" : "#535c41";
+        const lawnC = mix(mix(lawn, "#1d2a29", wet ? 0.35 : 0.18), "#0b100e", dark * 0.85);
+        const big = [P(-40, -30), P(70, -30), P(70, 45), P(-40, 45)];
+        ground = `<polygon points="${pts(big)}" fill="${lawnC}"/><polygon points="${pts(big)}" fill="url(#grassP)" opacity="${snowy ? 0.15 : 0.5}"/>`;
+        for (const a of hs.areas || []) ground += `<polygon points="${pts([P(a.x, a.y), P(a.x + a.w, a.y), P(a.x + a.w, a.y + a.h), P(a.x, a.y + a.h)])}" style="fill:url(#paveP)" opacity="${a.k === "strip" ? 0.85 : 1}"/>`;
+        if (snowy) ground += (hs.areas || []).map((a) => `<polygon points="${pts([P(a.x, a.y), P(a.x + a.w, a.y), P(a.x + a.w, a.y + a.h), P(a.x, a.y + a.h)])}" fill="#e6ebea" opacity=".55"/>`).join("");
+        if (wet) ground += (hs.areas || []).map((a) => `<polygon points="${pts([P(a.x, a.y), P(a.x + a.w, a.y), P(a.x + a.w, a.y + a.h), P(a.x, a.y + a.h)])}" fill="#9fb6c4" opacity=".08"/>`).join("");
+        defs += `<pattern id="paveP" width="26" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-16)"><rect width="26" height="13" fill="${mix(wet ? "#4b5254" : "#5e6466", "#16191a", dark * 0.85)}"/><path d="M0 12.5H26M12.5 0V13" stroke="#000" stroke-opacity=".25" stroke-width=".8"/></pattern>
+          <pattern id="grassP" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M2 8 l1 -4 M6 6 l-1 -4 M8 9 l.5 -3" stroke="${mix(lawn, "#ffffff", 0.18)}" stroke-width=".7" opacity=".45"/></pattern>`; }
       let shadow = "";
       if (!night && clear && el > 2) {
         const k = Math.min(3, 1 / Math.tan((Math.max(el, 6) * Math.PI) / 180)) * WH;
