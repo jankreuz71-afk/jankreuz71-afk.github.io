@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.17.1";
+  const VERSION = "0.17.2";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -168,8 +168,11 @@
     sport: {
       // Favoritter får en guldstjerne
       favorites: ["Liverpool", "Real Madrid", "GOG", "Luke Littler"],
-      // Streamingtjenester I har (vises fremhævet, når en kamp sendes der)
-      services: ["Prime Video"],
+      // Streamingtjenester I har: covers = de kanaler tjenesten giver adgang til. Vises med grønt.
+      services: [
+        { name: "TV 2 Play", covers: ["TV 2"] },
+        { name: "Prime+", covers: ["Prime Video", "Viaplay"] },
+      ],
       // Fodbold hentes direkte fra ESPN (gratis, ingen opsætning). espn = holdets ESPN-id.
       football: [
         { name: "Liverpool", espn: 364 },
@@ -1055,6 +1058,7 @@
         if (isNaN(d)) continue;
         out.push({ id: "m" + f.team + f.date, sport: f.sport || "hånd", team: f.team, date: d, comp: f.comp || "", home: { n: f.home, logo: "", sc: f.home_score ?? null }, away: { n: f.away, logo: "", sc: f.away_score ?? null }, state: d.getTime() + 2 * 3600000 < now ? "post" : d.getTime() < now ? "in" : "pre", tv: f.tv || tvFor(f.comp) });
       }
+      for (const e of out) if (e.sport === "fod" && /Premier League/.test(e.comp) && e.date.getDay() === 6 && e.date.getHours() === 13 && e.date.getMinutes() === 30) e.tv = "Prime Video";
       const seen = new Set();
       this.data.sport = out.filter((e) => !isNaN(e.date) && !seen.has(e.id) && seen.add(e.id)).sort((x, y) => x.date - y.date);
       this.data.sportNoSdb = !hasSdb && (S.handball || []).some((t) => t.sdb);
@@ -2303,7 +2307,11 @@
       const favs = (S.favorites || []).map((x) => String(x).toLowerCase());
       const isFav = (n) => !!n && favs.some((f) => String(n).toLowerCase().includes(f) || f.includes(String(n).toLowerCase()));
       const star = (n) => (isFav(n) ? `<span style="color:#d8c97a;font-size:.95em;margin-left:3px">★</span>` : "");
-      const subs = (S.services || []).map((x) => String(x).toLowerCase());
+      const svcs = (S.services || []).map((x) => (typeof x === "string" ? { name: x, covers: [x] } : x));
+      const viaMine = (tv) => {
+        const t = String(tv || "").toLowerCase();
+        return svcs.filter((v) => (v.covers || [v.name]).some((c) => t.includes(String(c).toLowerCase()))).map((v) => v.name);
+      };
       const emo = (sp) => (sp === "hånd" ? "🤾" : sp === "dart" ? "🎯" : "⚽");
       const logo = (o, sz) => {
         if (safeUrl(o.logo)) return `<img src="${esc(o.logo)}" style="width:${sz}px;height:${sz}px;object-fit:contain;flex:none">`;
@@ -2316,8 +2324,8 @@
       };
       const when = (d) => `${dayTxt(d)} · ${hhmm(d)}`;
       const tvPill = (tv, big) => {
-        const mine = tv && subs.some((x) => tv.toLowerCase().includes(x));
-        return `<span style="display:inline-flex;align-items:center;gap:6px;max-width:100%;background:${mine ? "rgba(141,181,150,.2)" : "rgba(201,184,102,.14)"};color:${mine ? "#a9d0b2" : "#d8c97a"};border-radius:8px;padding:${big ? "5px 9px" : "3px 8px"};font-size:${big ? 12.5 : 12}px;font-weight:600;white-space:nowrap;overflow:hidden">${I.tv(big ? 13 : 12)}<span class="ellipsis">${esc(tv || "TV ukendt")}</span></span>`;
+        const mineL = viaMine(tv), mine = mineL.length > 0;
+        return `<span style="display:inline-flex;align-items:center;gap:6px;max-width:100%;background:${mine ? "rgba(141,181,150,.2)" : "rgba(201,184,102,.14)"};color:${mine ? "#a9d0b2" : "#d8c97a"};border-radius:8px;padding:${big ? "5px 9px" : "3px 8px"};font-size:${big ? 12.5 : 12}px;font-weight:600;white-space:nowrap;overflow:hidden">${I.tv(big ? 13 : 12)}<span class="ellipsis">${esc(mine ? mineL.join(" / ") : tv || "TV ukendt")}</span></span>`;
       };
       const isMine = (side, t) => String(side.n || "").toLowerCase().includes(String(t.name).toLowerCase()) || (t.name === "FC København" && /k(ø|o)benhavn/i.test(side.n));
       const standing = (s) => {
