@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.32";
+  const VERSION = "0.33";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -3050,6 +3050,11 @@
         const src = N.tiles || "https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
         const fb = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
         const url = (t, X, Y) => t.replace("{z}", TZ).replace("{y}", Y).replace("{x}", X);
+        // grundlag i normal zoom (findes altid) – skarpe fliser lægges ovenpå og skjules, hvis de mangler
+        if (TZ > z)
+          for (let tx = Math.floor(x0 / 256); tx <= Math.floor((x0 + vw) / 256); tx++)
+            for (let ty = Math.floor(y0 / 256); ty <= Math.floor((y0 + vh) / 256); ty++)
+              tiles += `<img data-tile src="${fb.replace("{z}", z).replace("{y}", ty).replace("{x}", tx)}" style="position:absolute;left:${(tx * 256 - x0) * scale}px;top:${(ty * 256 - y0) * scale}px;width:${256 * scale + 1}px;height:${256 * scale + 1}px" alt="">`;
         for (let tx = Math.floor(x0 / tsz); tx <= Math.floor((x0 + vw) / tsz); tx++)
           for (let ty = Math.floor(y0 / tsz); ty <= Math.floor((y0 + vh) / tsz); ty++)
             tiles += `<img data-tile data-fb="${url(fb, tx, ty)}" src="${url(src, tx, ty)}" style="position:absolute;left:${(tx * tsz - x0) * scale}px;top:${(ty * tsz - y0) * scale}px;width:${tsz * scale + 0.6}px;height:${tsz * scale + 0.6}px;image-rendering:auto" alt="">`;
@@ -3213,7 +3218,8 @@
         <div class="row" style="gap:12px"><label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Mødt</div><input name="s" type="time" value="${hm(ev.start)}" required></label>
         <label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Gået</div><input name="e" type="time" value="${hm(ev.end)}" required></label></div>
         <div class="muted" style="font-size:12px;margin:4px 0 10px">Over- og undertid regnes ud fra den planlagte vagt og lægges ind i ugen og i timeoversigten.</div>
-        <div class="row" style="margin-top:6px;gap:8px"><button type="button" data-a="close" class="btn" style="flex:1">Annuller</button>${pl.edited ? `<button type="button" data-a="shiftreset" class="btn" style="flex:1">Som planlagt</button>` : ""}<button type="submit" class="btn primary" style="flex:1">Gem</button></div>
+        <div class="row" style="margin-top:6px;gap:8px"><button type="button" data-a="shiftdel" class="btn c-down" style="flex:1">${this.ui.shiftDelAsk ? "Ja, slet vagten" : "🗑 Slet vagt"}</button>${pl.edited ? `<button type="button" data-a="shiftreset" class="btn" style="flex:1">Som planlagt</button>` : ""}<button type="submit" class="btn primary" style="flex:1">Gem</button></div>
+        ${this.ui.shiftDelAsk ? `<div class="muted" style="font-size:12.5px;margin-top:8px;color:#e6bcc0">Vagten fjernes kun denne dag (fx ved ferie eller sygdom). Tryk igen for at slette.</div>` : ""}
       </form></div>`;
     }
     async _loadTimesheet() {
@@ -3600,7 +3606,20 @@
         case "calday":
           this.ui.calDay = new Date(+v);
           break;
+        case "shiftdel": {
+          if (!this.ui.shiftDelAsk) { this.ui.shiftDelAsk = true; break; }
+          this.ui.shiftDelAsk = false;
+          const ev = (this._shifts || {})[this.ui.shiftKey];
+          this.ui.dialog = null;
+          if (ev) {
+            const msg = { type: "calendar/event/delete", entity_id: ev.cal, uid: ev.uid };
+            if (ev.rid) msg.recurrence_id = ev.rid;
+            this._hass.callWS(msg).then(() => this._toast("Vagten er slettet")).catch((e) => this._toast("Kunne ikke slette: " + (e.message || e.code || "fejl"))).then(() => this._loadEvents()).then(() => { if (this.ui.tsName) this._loadTimesheet(); this._render(); });
+          }
+          break;
+        }
         case "shift":
+          this.ui.shiftDelAsk = false;
           this.ui.shiftKey = v;
           this.ui.dialog = "shift";
           break;
