@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.16.0";
+  const VERSION = "0.16.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2320,14 +2320,14 @@
             ${body}${lastHtml}</div>`;
         })
         .join("");
-      const upcoming = all.filter((e) => e.state !== "post" && e.date > now - 3 * 3600000).slice(0, 7);
+      const upcoming = all.filter((e) => e.state !== "post" && e.date > now - 3 * 3600000).slice(0, 5);
       const row = (e) => `<div class="sep row" style="gap:12px;padding:8px 0;align-items:center">
           <div style="width:118px;flex:none"><div style="font-size:13.5px;font-weight:600;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "● Live nu" : when(e.date).split(" · ")[0]}</div><div class="muted" style="font-size:12px">${e.state === "in" ? esc(e.clock) : "kl. " + hhmm(e.date)}</div></div>
           <span style="font-size:16px;flex:none">${emo(e.sport)}</span>
           <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${logo(e.home, 24)}<b class="ellipsis" style="font-size:14px">${esc(e.home.n)} – ${esc(e.away.n)}</b>${logo(e.away, 24)}</div>
           <div class="muted ellipsis" style="width:150px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
           <div style="width:170px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
-      const results = all.filter((e) => e.state === "post" && e.home.sc !== null && e.home.sc !== undefined).slice(-7).reverse();
+      const results = all.filter((e) => e.state === "post" && e.home.sc !== null && e.home.sc !== undefined).slice(-5).reverse();
       const rrow = (e) => {
         const t = teams.find((x) => (x.key || x.name) === e.team);
         return `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><span class="row ellipsis" style="gap:6px;font-size:13.5px;font-weight:600;min-width:0"><span style="flex:none">${emo(e.sport)}</span><span class="ellipsis">${esc(e.home.n)} – ${esc(e.away.n)}</span></span><b style="flex:none;color:${res(e, t)};font-size:14px">${esc(e.home.sc)}–${esc(e.away.sc)}</b></div>
