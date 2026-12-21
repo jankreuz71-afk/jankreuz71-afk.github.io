@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.26";
+  const VERSION = "0.27";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1373,8 +1373,48 @@
       return Object.keys(d).length > 2 ? this.call("todo", "update_item", d) : Promise.resolve();
     }
 
-    call(domain, service, data) {
-      return this._hass.callService(domain, service, data).catch((e) => this._toast(e.message || "Fejl"));
+    async call(domain, service, data) {
+      // Tesla: bilen skal være vågen før en kommando. Væk den automatisk og prøv igen, hvis den er offline.
+      const cp = this.cfg?.car?.prefix;
+      const ids = [].concat(data?.entity_id || []);
+      const isCar = cp && ids.some((i) => String(i).includes(cp)) && !ids.some((i) => /_wake$/.test(i));
+      const off = (e) => /online|offline|asleep|sleep|sover|not available|unavailable|timed? ?out/i.test(e?.message || "");
+      try {
+        if (isCar) await this._carAwake();
+        return await this._hass.callService(domain, service, data);
+      } catch (e) {
+        if (isCar && off(e)) {
+          try {
+            await this._carAwake(true);
+            return await this._hass.callService(domain, service, data);
+          } catch (e2) {
+            this._toast("Bilen svarer ikke – prøv igen om lidt");
+            return;
+          }
+        }
+        this._toast(e.message || "Fejl");
+      }
+    }
+    // Vækker Teslaen (button.*_wake venter selv til bilen er online) – deles af samtidige kommandoer
+    _carAwake(force) {
+      const st = this._hass?.states?.[this.ce("status")]?.state;
+      if (!force && st === "on" && Date.now() - (this._carWokeAt || 0) < 9e5) return Promise.resolve();
+      if (!force && st === "on") return Promise.resolve();
+      if (this._carWaking) return this._carWaking;
+      this._toast("💤 Vækker bilen … et øjeblik");
+      this._carWaking = (async () => {
+        try {
+          await this._hass.callService("button", "press", { entity_id: this.ce("wake") });
+        } catch (e) {}
+        const t0 = Date.now();
+        while (Date.now() - t0 < 40000) {
+          if (this._hass?.states?.[this.ce("status")]?.state === "on") break;
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+        this._carWokeAt = Date.now();
+      })().finally(() => (this._carWaking = null));
+      return this._carWaking;
     }
     _toast(msg) {
       const ov = this.shadowRoot.getElementById("ov");
