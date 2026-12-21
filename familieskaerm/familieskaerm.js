@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.35";
+  const VERSION = "0.35.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -3536,10 +3536,12 @@
           break;
         case "page":
           this.ui.sub = this.ui.sub || {};
-          if (SUBS[v] && mainOf(this.page) !== v) v = this.ui.sub[v] || v;
-          this.page = v;
-          this.ui.sub[mainOf(v)] = v;
-          history.replaceState(null, "", "#" + v);
+          {
+            const pg = SUBS[v] && mainOf(this.page) !== v ? this.ui.sub[v] || v : v;
+            this.page = pg;
+            this.ui.sub[mainOf(pg)] = pg;
+            history.replaceState(null, "", "#" + pg);
+          }
           break;
         case "room":
           this.ui.room = v;
