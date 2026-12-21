@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.25";
+  const VERSION = "0.26";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -342,6 +342,17 @@
     return out.slice(0, 3).join("");
   };
   const evT = (e) => { const ic = evIcons(e); return (ic ? `<span style="margin-right:4px">${ic}</span>` : "") + esc(e.title); };
+  // Temperaturfarver: koldt = dæmpet blå, varmt = dæmpet rød; t 0..1 graduerer hen over knapperne
+  const tempCol = (t) => {
+    const a = [111, 146, 163], b = [154, 103, 108];
+    return a.map((x, i) => Math.round(x + (b[i] - x) * Math.max(0, Math.min(1, t))));
+  };
+  const tempBtn = (t, on) => {
+    const [r, g, b] = tempCol(t);
+    return on
+      ? `background:rgb(${r},${g},${b}) !important;border-color:rgb(${r},${g},${b}) !important;color:#fff !important`
+      : `background:rgba(${r},${g},${b},.2) !important;border-color:rgba(${r},${g},${b},.75) !important;color:rgb(${Math.min(255, r + 70)},${Math.min(255, g + 70)},${Math.min(255, b + 70)}) !important;opacity:.75`;
+  };
   const nf = (n, d = 1) =>
     n == null || isNaN(n) ? "–" : Number(n).toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d });
   const pad = (n) => String(n).padStart(2, "0");
@@ -1781,8 +1792,8 @@
           .slice(0, 4)
           .map((o, i) => {
             const on = o === cur;
-            const lvl = /off/.test(o) ? "c-down" : /low|medium/.test(o) ? "c-low" : "c-up";
-            return `<button data-a="sel" data-e="${esc(e(key))}" data-v="${esc(o)}" class="btn ${lvl}${on ? " sel" : " c-dim"}" style="flex:1;height:44px">${labels[i] || esc(o)}</button>`;
+            const n4 = Math.min(4, options.length);
+            return `<button data-a="sel" data-e="${esc(e(key))}" data-v="${esc(o)}" class="btn" style="flex:1;height:44px;${tempBtn(n4 > 1 ? i / (n4 - 1) : 1, on)}">${labels[i] || esc(o)}</button>`;
           })
           .join("")}</div>`;
       };
@@ -1862,7 +1873,7 @@
         <div class="between"><span class="lbl">Klima</span><span class="pill">${climOn ? "Tændt" : "Slukket"}</span></div>
         <div class="muted" style="font-size:13px;margin-top:8px">Kabine nu ${nf(inside, 0)}°</div>
         <div class="between" style="margin-top:8px"><span style="font-size:14px">Måltemperatur</span><div class="row" style="gap:10px">
-          <button data-a="car_temp" data-v="-0.5" class="btn c-down" style="width:46px;height:42px">−</button><b style="width:80px;text-align:center;font-size:20px">${nf(tgt, 1)}°</b><button data-a="car_temp" data-v="0.5" class="btn c-up" style="width:46px;height:42px">+</button></div></div>
+          <button data-a="car_temp" data-v="-0.5" class="btn" style="width:46px;height:42px;${tempBtn(0, false)};opacity:1">−</button><b style="width:80px;text-align:center;font-size:20px">${nf(tgt, 1)}°</b><button data-a="car_temp" data-v="0.5" class="btn" style="width:46px;height:42px;${tempBtn(1, false)};opacity:1">+</button></div></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
           <button data-a="car_clim" class="btn ${climOn ? "c-down" : "c-up"}">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
           <button data-a="toggle" data-e="${esc(e("defrost"))}" class="btn ${defrost ? "c-up sel" : ""}">${I.defrost(16)} Forrude</button>
@@ -1958,7 +1969,7 @@
         <div class="muted" style="font-size:13px">${esc(sel?.desc || "")}</div>
         <div class="row" style="align-items:flex-end;gap:10px;margin-top:2px"><span class="big" style="font-size:56px;line-height:1.05">${nf(si.cur, 1)}°</span><span style="color:#dedcc3;font-weight:600;font-size:14px;margin-bottom:14px">${esc(si.status || "")}</span></div>
         <div class="tile between" style="margin-top:6px;padding:12px 14px"><div><div class="k">Måltemperatur</div><div style="font-size:23px;font-weight:700"><span style="color:#c9b866;font-size:14px">●</span> ${nf(si.tgt, 1)}°</div></div>
-          <div class="row" style="gap:10px"><button data-a="room_t" data-v="-0.5" class="btn c-down" style="width:58px;height:58px;font-size:24px">−</button><button data-a="room_t" data-v="0.5" class="btn c-up" style="width:58px;height:58px;font-size:24px">+</button></div></div>
+          <div class="row" style="gap:10px"><button data-a="room_t" data-v="-0.5" class="btn" style="width:58px;height:58px;font-size:24px;${tempBtn(0, false)};opacity:1">−</button><button data-a="room_t" data-v="0.5" class="btn" style="width:58px;height:58px;font-size:24px;${tempBtn(1, false)};opacity:1">+</button></div></div>
         <div class="between" style="margin-top:10px;font-size:13px"><span class="muted">Seneste døgn</span><span class="muted">${hist.length ? `min ${nf(Math.min(...hist.map((x) => x.v)), 1)}° · max ${nf(Math.max(...hist.map((x) => x.v)), 1)}°` : ""}</span></div>
         ${this.vSpark(hist, si.tgt, 370, 64)}
         <div class="between muted" style="font-size:11.5px;margin-top:2px"><span>-24 t</span><span>-12 t</span><span>nu</span></div>
