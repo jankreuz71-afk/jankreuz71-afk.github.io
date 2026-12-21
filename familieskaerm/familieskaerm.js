@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.21";
+  const VERSION = "0.22";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -310,6 +310,32 @@
   };
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Ikoner på kalenderaftaler: ord i titlen → ikon (flere ord = flere ikoner). Ordet matches fra ordets start.
+  const EV_ICONS = [
+    ["🚗", "kør*|bil|køretur"], ["✂️", "frisør|klip*"], ["🦷", "tandlæge|tandpleje"], ["🐾", "dyrlæge|kat|hund"],
+    ["🩺", "læge*|doktor|sygehus|hospital|skadestue|speciallæge|fysioterap*|kiropraktor"], ["👓", "optiker|briller"],
+    ["💆", "massage|spa|wellness"], ["🎂", "fødselsdag*|fødsdag"], ["💍", "bryllup|bryllupsdag"],
+    ["⛪", "kirke|dåb|konfirmation|nadver"], ["🕊️", "begravelse|bisættelse"], ["🎄", "jul|juleaften|juledag|juleferie|julefrokost"],
+    ["🎆", "nytår|nytårsaften"], ["🐣", "påske"], ["🎉", "fest|reception|jubilæum|polterabend"],
+    ["🃏", "kort|kortspil|bridge|whist|poker"], ["🎲", "spilleaften|brætspil|banko|bingo"],
+    ["🍴", "spisning|spis|middag|frokost|brunch|restaurant|aftensmad|grill|buffet"], ["☕", "kaffe|kage"], ["🍷", "vin|øl|bar|drinks"],
+    ["✈️", "fly|lufthavn|kastrup|billund"], ["🚆", "tog"], ["⛴️", "færge"], ["🏖️", "ferie|strand"], ["🧳", "rejse|tur"], ["🏡", "sommerhus|hytte"],
+    ["⚽", "fodbold*"], ["🤾", "håndbold*"], ["⛳", "golf*|disc*"], ["🎾", "padel*|tennis*|badminton*"], ["🏊", "svøm*"], ["🏃", "løb*|marathon"],
+    ["🚴", "cykel|cykling|spinning"], ["🏋️", "fitness|træning|gym|crossfit"], ["🧘", "yoga|pilates"], ["🎣", "fisk|lystfisk*"],
+    ["🎵", "koncert|musik|kor|festival"], ["🎭", "teater|musical|revy"], ["🎬", "biograf|bio|film"], ["📚", "bibliotek|bog|lektie*"],
+    ["🏫", "skole|forældremøde|skolefest|gymnasie|studie"], ["🧸", "børnehave|vuggestue|dagpleje|sfo"],
+    ["💼", "møde|job|arbejde|vagt|kursus|konference|messe"], ["🏦", "bank|skat|revisor|advokat"],
+    ["🔧", "værksted|syn|dækskift|dæk|håndværker|vvs|elektriker"], ["🧹", "rengøring|vinduespudser|oprydning"], ["🛒", "indkøb|handle"],
+    ["🌱", "have|haven|græs|plæne"], ["🌿", "afspadsering|fri|fridag"], ["🏠", "besøg|gæster|overnatning"], ["📦", "flytning|flytte"],
+    ["💈", "barber"], ["💅", "negle|manicure"], ["🛍️", "shopping"],
+  ].map(([ic, w]) => [ic, new RegExp("(^|[^a-zæøåé])(" + w.split("|").map((x) => (x.endsWith("*") ? x.slice(0, -1) : x + "(en|et|er|erne|ne|e|n|s)?(?![a-zæøåé])")).join("|") + ")", "i")]);
+  const evIcons = (e) => {
+    const t = String(e.title || "");
+    const out = e.work ? ["🚗"] : [];
+    for (const [ic, re] of EV_ICONS) if (re.test(t) && !out.includes(ic)) out.push(ic);
+    return out.slice(0, 3).join("");
+  };
+  const evT = (e) => { const ic = evIcons(e); return (ic ? `<span style="margin-right:4px">${ic}</span>` : "") + esc(e.title); };
   const nf = (n, d = 1) =>
     n == null || isNaN(n) ? "–" : Number(n).toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d });
   const pad = (n) => String(n).padStart(2, "0");
@@ -1629,7 +1655,7 @@
           .map(
             (e) => `<div class="row sep" style="gap:14px;padding:8px 0">
             <div style="width:40px;height:40px;border-radius:8px;background:#26262a;text-align:center;line-height:1.05;padding-top:4px;border-left:3px solid ${esc(e.color || "#6d8883")}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10px">${MON3[e.start.getMonth()].toUpperCase()}</div></div>
-            <div style="min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(e.title)}</div><div class="muted" style="font-size:12.5px">${cap(DAYS[e.start.getDay()])} · ${e.allDay ? "hele dagen" : hhmm(e.start)}${e.who ? ` · <span style="color:${esc(e.color)}">${esc(e.who)}</span>` : ""}</div></div></div>`
+            <div style="min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</div><div class="muted" style="font-size:12.5px">${cap(DAYS[e.start.getDay()])} · ${e.allDay ? "hele dagen" : hhmm(e.start)}${e.who ? ` · <span style="color:${esc(e.color)}">${esc(e.who)}</span>` : ""}</div></div></div>`
           )
           .join("")}</div>
         <div style="position:absolute;left:16px;right:16px;bottom:16px">${this.vWaste()}</div>
@@ -2013,8 +2039,8 @@
       const H0 = C.day_start ?? 7, H1 = C.day_end ?? 22;
       const chip = (e, fs = 12) =>
         e.allDay
-          ? `<div class="ellipsis" style="font-size:${fs}px;background:${esc(e.color)}33;border-left:3px solid ${esc(e.color)};border-radius:4px;padding:1px 5px;margin-top:3px">${esc(e.title)}</div>`
-          : `<div class="ellipsis" style="font-size:${fs}px;margin-top:3px"><span style="color:${esc(e.color)}">●</span> ${hhmm(e.start)} ${esc(e.title)}</div>`;
+          ? `<div class="ellipsis" style="font-size:${fs}px;background:${esc(e.color)}33;border-left:3px solid ${esc(e.color)};border-radius:4px;padding:1px 5px;margin-top:3px">${evT(e)}</div>`
+          : `<div class="ellipsis" style="font-size:${fs}px;margin-top:3px"><span style="color:${esc(e.color)}">●</span> ${hhmm(e.start)} ${evT(e)}</div>`;
 
       // ---- titel + navigation
       // "Uge" = de 7 dage fra den valgte dag (på en væg er det mere nyttigt end man–søn)
@@ -2074,7 +2100,7 @@
             const top = (s0 - H0) * ph, h = Math.max(20, (e0 - s0) * ph - 2);
             const w = colW / nl;
             body += `<button data-a="calday" data-v="${startOfDay(d).getTime()}" style="position:absolute;top:${top}px;left:calc(${i * colW + e._lane * w}% + 2px);width:calc(${w}% - 4px);height:${h}px;background:${esc(e.color)}38;border-left:3px solid ${esc(e.color)};border-radius:6px;padding:3px 6px;text-align:left;overflow:hidden">
-              <div class="ellipsis" style="font-size:12.5px;font-weight:600">${esc(e.title)}</div>${h > 34 ? `<div class="muted" style="font-size:11px">${hhmm(e.start)}–${hhmm(e.end)}${days.length === 1 && e.where ? " · " + esc(e.where) : ""}</div>` : ""}${days.length === 1 && h > 50 ? `<div style="font-size:11px;color:${esc(e.color)}">${esc(e.who)}</div>` : ""}</button>`;
+              <div class="ellipsis" style="font-size:12.5px;font-weight:600">${evT(e)}</div>${h > 34 ? `<div class="muted" style="font-size:11px">${hhmm(e.start)}–${hhmm(e.end)}${days.length === 1 && e.where ? " · " + esc(e.where) : ""}</div>` : ""}${days.length === 1 && h > 50 ? `<div style="font-size:11px;color:${esc(e.color)}">${esc(e.who)}</div>` : ""}</button>`;
           });
         });
         let lines = "";
@@ -2116,7 +2142,7 @@
       // ---- højre kolonne
       const dayEvs = evOn(sd);
       const coming = evs.filter((e) => e.start >= addDays(startOfDay(sd), 1)).slice(0, 6);
-      const evRow = (e) => `<div style="margin-top:8px;border-radius:10px;background:${esc(e.color)}22;padding:8px 12px;border-left:3px solid ${esc(e.color)}"><div class="between"><span class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(e.title)}</span><span style="font-size:11.5px;color:${esc(e.color)};flex:none;margin-left:8px">${esc(e.who || "")}</span></div><div class="muted" style="font-size:12.5px">${e.allDay ? "Hele dagen" : `${hhmm(e.start)}–${hhmm(e.end)}`}${e.where ? " · " + esc(e.where) : ""}</div></div>`;
+      const evRow = (e) => `<div style="margin-top:8px;border-radius:10px;background:${esc(e.color)}22;padding:8px 12px;border-left:3px solid ${esc(e.color)}"><div class="between"><span class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</span><span style="font-size:11.5px;color:${esc(e.color)};flex:none;margin-left:8px">${esc(e.who || "")}</span></div><div class="muted" style="font-size:12.5px">${e.allDay ? "Hele dagen" : `${hhmm(e.start)}–${hhmm(e.end)}`}${e.where ? " · " + esc(e.where) : ""}</div></div>`;
       return `
       <div class="card" style="left:0;top:0;width:877px;height:648px">${head}${main}</div>
       <div class="card" style="left:885px;top:0;width:363px;height:648px">
@@ -2127,7 +2153,7 @@
         <div style="margin-top:2px">${coming
           .map(
             (e) => `<div class="row sep" style="gap:12px;padding:6px 0"><div style="width:34px;text-align:center;line-height:1.05;border-left:3px solid ${esc(e.color)}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10.5px">${MON3[e.start.getMonth()]}</div></div>
-          <div class="ellipsis" style="flex:1;font-weight:600;font-size:14px">${esc(e.title)}</div><div class="muted" style="font-size:12px">${e.allDay ? "" : hhmm(e.start)}</div></div>`
+          <div class="ellipsis" style="flex:1;font-weight:600;font-size:14px">${evT(e)}</div><div class="muted" style="font-size:12px">${e.allDay ? "" : hhmm(e.start)}</div></div>`
           )
           .join("")}</div>
         <button data-a="dialog" data-v="event" class="btn" style="position:absolute;left:16px;right:16px;bottom:14px;height:50px;background:#2b3d39;border-color:#45605a;font-size:15px">${I.plus(16)} Ny aftale</button>
@@ -2168,7 +2194,7 @@
         const multi = !e.allDay && !sameDay(e.start, addDays(e.end, e.end.getHours() || e.end.getMinutes() ? 0 : -1));
         const cont = e.start < d;
         const t = e.allDay ? "" : cont ? "" : `kl. ${e.start.getHours()}${e.start.getMinutes() ? "." + pad(e.start.getMinutes()) : ""} `;
-        let s = `${cont ? "↳ " : ""}${t}${esc(e.title)}`;
+        let s = `${cont ? "↳ " : ""}${t}${evT(e)}`;
         if (jobRe.test(e.title) && !e.allDay) s += ` <b>= ${halfH((e.end - e.start) / 3600000)} t</b>`;
         return s;
       };
@@ -2205,7 +2231,7 @@
             const label = (e) => {
               if (e.allDay && (e.end - e.start) > 86400000 * 1.5) {
                 const last = addDays(e.end, -1);
-                return `<span style="white-space:nowrap;background:${esc(c.color)}40;border-radius:4px;padding:0 5px">${esc(e.title)} <span style="opacity:.75;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span></span>`;
+                return `<span style="white-space:nowrap;background:${esc(c.color)}40;border-radius:4px;padding:0 5px">${evT(e)} <span style="opacity:.75;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span></span>`;
               }
               return pill(e, d, c.color);
             };
