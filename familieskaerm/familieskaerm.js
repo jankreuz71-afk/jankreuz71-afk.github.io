@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.45";
+  const VERSION = "0.46";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -433,8 +433,8 @@
       { x: 9.5, y: 0.25, w: 1.5, d: 0.7, h: 0.74, c: "#2a2d30" }, { x: 9.75, y: 0.3, w: 0.5, d: 0.05, h: 0.3, z: 0.74, c: "#0d0f10" }, { x: 10.3, y: 0.3, w: 0.5, d: 0.05, h: 0.3, z: 0.74, c: "#0d0f10" },
       { x: 10.0, y: 1.05, w: 0.55, d: 0.55, h: 0.5, c: "#1c1f20" }, { x: 11.1, y: 0.25, w: 0.3, d: 0.3, h: 1.0, c: "#3d4b45" }, // stol, golfbag
       { x: 11.1, y: 1.1, w: 0.4, d: 1.4, h: 0.4, c: "#d7cbb5" }, { x: 11.42, y: 1.2, w: 0.06, d: 1.2, h: 0.7, z: 0.5, c: "#0d0f10" }, // TV-bord + TV
-      { x: 12.0, y: 0.35, w: 0.95, d: 2.0, h: 0.42, c: "#a7b48f" }, { x: 12.1, y: 0.4, w: 0.75, d: 0.4, h: 0.12, z: 0.42, c: "#e3e8e6" }, { x: 13.1, y: 0.35, w: 0.45, d: 0.4, h: 0.5, c: "#a08c72" },
-      { x: 12.4, y: 2.3, w: 1.6, d: 1.0, h: 0.02, c: "#885359" },
+      // værelse 20 (brugeren): kun en dobbeltseng op ad venstre væg
+      { x: 11.72, y: 0.9, w: 2.05, d: 1.6, h: 0.45, c: "#a7b48f" }, { x: 11.75, y: 0.98, w: 0.4, d: 0.65, h: 0.13, z: 0.45, c: "#e3e8e6" }, { x: 11.75, y: 1.78, w: 0.4, d: 0.65, h: 0.13, z: 0.45, c: "#e3e8e6" },
       // kontor (fotos): hvidt skrivebord ved vinduesdøren m. skærm og sort stol, daybed m. lysegrønt tæppe, mørk kommode ved hovedgærdet
       { x: 16.75, y: 0.3, w: 1.3, d: 0.7, h: 0.74, c: "#e6e9e8" }, { x: 17.15, y: 0.35, w: 0.55, d: 0.06, h: 0.35, z: 0.74, c: "#15181a" },
       { x: 17.15, y: 1.1, w: 0.55, d: 0.55, h: 0.5, c: "#1c1f20" },
@@ -443,7 +443,8 @@
       { x: 20.65, y: 0.3, w: 0.42, d: 0.65, h: 0.45, c: "#eef1f0" }, { x: 19.15, y: 0.75, w: 0.48, d: 0.9, h: 0.85, c: "#d9dddc" },
       { x: 19.7, y: 0.3, w: 0.85, d: 0.85, h: 0.02, c: "#4a5458" }, { x: 19.7, y: 1.12, w: 0.85, d: 0.04, h: 1.1, c: "rgba(171,214,223,.35)" },
       { x: 19.55, y: 2.75, w: 0.95, d: 0.45, h: 0.45, c: "#c9a77a" },
-      { x: 22.6, y: 0.9, w: 2.6, d: 2.1, h: 0.02, c: "#6f7a78" }, { x: 23.0, y: 0.3, w: 1.8, d: 2.1, h: 0.48, c: "#c4ccca" }, { x: 23.1, y: 0.38, w: 0.75, d: 0.42, h: 0.13, z: 0.48, c: "#eef1f0" }, { x: 23.95, y: 0.38, w: 0.75, d: 0.42, h: 0.13, z: 0.48, c: "#eef1f0" }, { x: 23.0, y: 1.3, w: 1.8, d: 1.1, h: 0.05, z: 0.48, c: "#9aa8a6" }, { x: 22.45, y: 0.3, w: 0.45, d: 0.4, h: 0.5 }, { x: 24.9, y: 0.3, w: 0.45, d: 0.4, h: 0.5 }, { x: 25.75, y: 0.3, w: 0.5, d: 2.8, h: 1.2 },
+      // soveværelse (brugeren): dobbeltseng mellem de to vinduer, garderobeskabe på gavlvæggen (tegning)
+      { x: 22.33, y: 0.3, w: 2.0, d: 2.1, h: 0.48, c: "#c4ccca" }, { x: 22.45, y: 0.38, w: 0.8, d: 0.42, h: 0.13, z: 0.48, c: "#eef1f0" }, { x: 23.4, y: 0.38, w: 0.8, d: 0.42, h: 0.13, z: 0.48, c: "#eef1f0" }, { x: 22.33, y: 1.3, w: 2.0, d: 1.1, h: 0.05, z: 0.48, c: "#9aa8a6" }, { x: 25.75, y: 0.3, w: 0.5, d: 2.8, h: 1.2 },
       // bryggers (tegning): kosteskabe langs garagevæggen, bordplade m. vask og plads til vask/tørretumbler
       { x: 7.75, y: 4.45, w: 0.6, d: 2.65, h: 1.25, c: "#d9dddc" }, { x: 10.05, y: 4.95, w: 0.6, d: 2.75, h: 0.9, c: "#cfd6d4" }, { x: 10.15, y: 5.9, w: 0.4, d: 0.5, h: 0.01, z: 0.9, c: "#8a9496" },
       // bad 2 (tegning): toilet m. høj cisterne, vask, brusenische 900 × 905
