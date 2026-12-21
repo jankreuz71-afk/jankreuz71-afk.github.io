@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.39.2";
+  const VERSION = "0.40";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -377,6 +377,117 @@
   const fmtDiff = (m) => { if (!m) return "±0"; const a = Math.abs(m), h = Math.floor(a / 60), r = a % 60; return (m > 0 ? "+" : "−") + (h ? h + " t" + (r ? " " + r + " m" : "") : r + " m"); };
   const diffPill = (m, small) => m ? `<span style="display:inline-block;margin-left:6px;border-radius:9px;padding:0 6px;line-height:${small ? 16 : 18}px;font-size:${small ? 11 : 12}px;font-weight:700;background:${m > 0 ? "rgba(183,174,102,.22);color:#e3d68e;border:1px solid #b7ae66" : "rgba(111,146,163,.22);color:#a9c8d6;border:1px solid #6f92a3"}">${fmtDiff(m)}</span>` : "";
   // Odense Renovations piktogrammer (hvid figur på farvet felt)
+  // 3D-huset (Lys-fanen). Mål i meter fra stueplanen (tegning 40): x mod øst langs huset fra garagegavlen, y mod syd.
+  const L3D = { yaw: 17, pitch: 0.6, rise: 0.8, wall: 1.25, pad: 0.25 };
+  const HOUSE3D = (() => {
+    const rooms = [
+      { name: "Garage", x: 0, y: 0, w: 7.57, h: 7.85, floor: "conc" },
+      { name: "Værelse 10", x: 7.57, y: 0, w: 4.02, h: 3.5 },
+      { name: "Værelse 20", x: 11.59, y: 0, w: 3.36, h: 3.5 },
+      { name: "Depot", x: 14.95, y: 0, w: 1.64, h: 3.5, nolabel: true },
+      { name: "Kontor", x: 16.59, y: 0, w: 2.47, h: 3.5 },
+      { name: "Bad 1", x: 19.06, y: 0, w: 2.57, h: 3.5, floor: "tile" },
+      { name: "Soveværelse", x: 21.63, y: 0, w: 4.7, h: 3.5 },
+      { name: "Bryggers", x: 7.57, y: 3.5, w: 3.13, h: 4.35, floor: "tile" },
+      { name: "Gang", x: 10.7, y: 3.5, w: 2.28, h: 1.3, nolabel: true },
+      { name: "Bad 2", x: 10.7, y: 4.8, w: 2.28, h: 3.05, floor: "tile" },
+      { name: "Alrum", x: 12.98, y: 3.5, w: 6.13, h: 4.35 },
+      { name: "Alrum", x: 12.78, y: 7.85, w: 7.01, h: 1.92, part: true },
+      { name: "Opholdsstue", x: 19.11, y: 3.5, w: 7.22, h: 4.35 },
+      { name: "Udestue", x: 20.33, y: 7.85, w: 6, h: 4.5, floor: "glass", glass: true },
+    ];
+    const openings = [
+      // nordfacade: vinduer
+      ...[[1.91, 3.24], [4.79, 6.12], [9.53, 10.56], [13.19, 14.22], [16.43, 17.46], [19.73, 20.46], [21.47, 22.2], [24.47, 25.2]].map(([a, b]) => ({ h: 0, a, b, k: "win" })),
+      // sydfacade
+      { h: 7.85, a: 6.47, b: 7.56, k: "door" }, { h: 7.85, a: 8.75, b: 9.84, k: "door" }, { h: 7.85, a: 11.15, b: 12.48, k: "win" },
+      { h: 7.85, a: 12.98, b: 19.79, k: "open" }, { h: 7.85, a: 20.03, b: 22.08, k: "door" }, { h: 7.85, a: 24.71, b: 25.74, k: "win" },
+      { h: 9.77, a: 13.91, b: 15.96, k: "win" }, { h: 9.77, a: 16.61, b: 18.66, k: "door" }, { v: 19.79, a: 8.09, b: 9.12, k: "win" },
+      // gavle
+      { v: 0, a: 2.15, b: 5.76, k: "door" }, { v: 26.33, a: 6.23, b: 7.26, k: "win" },
+      // indvendige døre
+      { v: 7.57, a: 3.9, b: 4.9, k: "door" },
+      { h: 3.5, a: 10.0, b: 10.9, k: "door" }, { h: 3.5, a: 11.75, b: 12.65, k: "door" }, { h: 3.5, a: 15.55, b: 16.4, k: "door" },
+      { h: 3.5, a: 17.4, b: 18.3, k: "door" }, { h: 3.5, a: 19.9, b: 20.8, k: "door" }, { h: 3.5, a: 22.0, b: 22.9, k: "door" },
+      { v: 10.7, a: 3.6, b: 4.7, k: "door" }, { h: 4.8, a: 11.3, b: 12.2, k: "door" },
+      { v: 12.98, a: 3.55, b: 4.75, k: "open" }, { v: 19.11, a: 3.6, b: 6.7, k: "open" },
+    ];
+    const furniture = [
+      { x: 1.3, y: 2.95, w: 4.75, d: 1.95, h: 0.75, c: "#45605a" },          // bilen
+      { x: 0.4, y: 0.4, w: 2.6, d: 0.6, h: 0.9, c: "#5f6a6a" },             // reol/bænk
+      { x: 8.0, y: 0.35, w: 0.95, d: 2.0, h: 0.42, c: "#8fa6b4" }, { x: 8.1, y: 0.4, w: 0.75, d: 0.4, h: 0.12, z: 0.42, c: "#e3e8e6" }, { x: 9.1, y: 0.35, w: 0.45, d: 0.4, h: 0.5, c: "#a08c72" },
+      { x: 12.0, y: 0.35, w: 0.95, d: 2.0, h: 0.42, c: "#a7b48f" }, { x: 12.1, y: 0.4, w: 0.75, d: 0.4, h: 0.12, z: 0.42, c: "#e3e8e6" }, { x: 13.1, y: 0.35, w: 0.45, d: 0.4, h: 0.5, c: "#a08c72" },
+      { x: 9.3, y: 2.3, w: 1.5, d: 1.0, h: 0.02, c: "#6d8883" }, { x: 12.4, y: 2.3, w: 1.6, d: 1.0, h: 0.02, c: "#885359" },
+      { x: 16.8, y: 0.3, w: 1.5, d: 0.7, h: 0.75, c: "#8a7a66" }, { x: 17.25, y: 1.15, w: 0.55, d: 0.55, h: 0.5 },
+      { x: 19.3, y: 0.3, w: 0.4, d: 0.6, h: 0.45, c: "#dfe5e3" }, { x: 20.6, y: 0.3, w: 0.9, d: 0.5, h: 0.85, c: "#cfd6d4" }, { x: 20.6, y: 2.4, w: 0.9, d: 0.9, h: 0.1, c: "#9fb0b0" },
+      { x: 22.6, y: 0.9, w: 2.6, d: 2.1, h: 0.02, c: "#6f7a78" }, { x: 23.0, y: 0.3, w: 1.8, d: 2.1, h: 0.48, c: "#c4ccca" }, { x: 23.1, y: 0.38, w: 0.75, d: 0.42, h: 0.13, z: 0.48, c: "#eef1f0" }, { x: 23.95, y: 0.38, w: 0.75, d: 0.42, h: 0.13, z: 0.48, c: "#eef1f0" }, { x: 23.0, y: 1.3, w: 1.8, d: 1.1, h: 0.05, z: 0.48, c: "#9aa8a6" }, { x: 22.45, y: 0.3, w: 0.45, d: 0.4, h: 0.5 }, { x: 24.9, y: 0.3, w: 0.45, d: 0.4, h: 0.5 }, { x: 25.75, y: 0.3, w: 0.5, d: 2.8, h: 1.2 },
+      { x: 7.75, y: 4.55, w: 0.62, d: 1.35, h: 0.9, c: "#cfd6d4" }, { x: 9.9, y: 6.6, w: 0.7, d: 1.1, h: 0.9 },
+      { x: 11.0, y: 7.05, w: 0.4, d: 0.65, h: 0.45, c: "#dfe5e3" }, { x: 12.3, y: 5.0, w: 0.6, d: 0.9, h: 0.85, c: "#cfd6d4" },
+      { x: 14.0, y: 4.4, w: 0.62, d: 5.2, h: 0.9, c: "#b7c0be" },           // køkkenrække
+      { x: 15.42, y: 4.6, w: 0.96, d: 3.2, h: 0.9, c: "#c7cfcd" },          // ø
+      { x: 16.7, y: 8.0, w: 2.0, d: 1.0, h: 0.75, c: "#8a7a66" },           // spisebord
+      { x: 16.85, y: 7.5, w: 0.45, d: 0.4, h: 0.45 }, { x: 17.5, y: 7.5, w: 0.45, d: 0.4, h: 0.45 }, { x: 18.15, y: 7.5, w: 0.45, d: 0.4, h: 0.45 },
+      { x: 16.85, y: 9.1, w: 0.45, d: 0.4, h: 0.45 }, { x: 17.5, y: 9.1, w: 0.45, d: 0.4, h: 0.45 }, { x: 18.15, y: 9.1, w: 0.45, d: 0.4, h: 0.45 },
+      { x: 21.4, y: 4.75, w: 3.0, d: 1.9, h: 0.02, c: "#a6984f" },                                                            // tæppe
+      { x: 21.0, y: 3.75, w: 3.2, d: 0.95, h: 0.42, c: "#7d8a88" }, { x: 21.0, y: 4.7, w: 0.95, d: 1.3, h: 0.42, c: "#7d8a88" }, // sofa
+      { x: 21.0, y: 3.75, w: 3.2, d: 0.25, h: 0.8, c: "#6f7c7a" }, { x: 21.0, y: 3.75, w: 0.25, d: 2.25, h: 0.8, c: "#6f7c7a" },
+      { x: 21.6, y: 4.05, w: 0.45, d: 0.4, h: 0.15, z: 0.42, c: "#abd6df" }, { x: 23.4, y: 4.05, w: 0.45, d: 0.4, h: 0.15, z: 0.42, c: "#dedcc3" },
+      { x: 22.2, y: 5.15, w: 1.4, d: 0.75, h: 0.4, c: "#8a7a66" }, { x: 25.85, y: 4.2, w: 0.4, d: 2.0, h: 0.55 },              // sofabord, tv-bænk
+      { x: 21.0, y: 10.9, w: 2.4, d: 0.9, h: 0.7, c: "#7d8a88" }, { x: 21.6, y: 9.5, w: 1.2, d: 0.8, h: 0.42, c: "#8a7a66" }, { x: 25.2, y: 8.3, w: 0.6, d: 0.6, h: 0.9, c: "#4f6b58" }, // udestue
+    ];
+    const areas = [{ k: "drive", x: -1.4, y: -1.4, w: 1.4, h: 10.8 }, { k: "terrace", x: 12.0, y: 9.77, w: 8.3, h: 2.6 }];
+    // vægge ud fra rummenes kanter minus døre/åbninger
+    const lines = {};
+    const key = (o, c) => o + ":" + c.toFixed(2);
+    const add = (o, c, a, b, glass) => (lines[key(o, c)] = lines[key(o, c)] || { o, c, iv: [] }).iv.push([a, b, glass]);
+    for (const r of rooms) {
+      if (r.part) continue;
+      add("h", r.y, r.x, r.x + r.w, r.glass); add("h", r.y + r.h, r.x, r.x + r.w, r.glass);
+      add("v", r.x, r.y, r.y + r.h, r.glass); add("v", r.x + r.w, r.y, r.y + r.h, r.glass);
+    }
+    const pt = rooms.find((r) => r.part);
+    add("h", pt.y + pt.h, pt.x, pt.x + pt.w); add("v", pt.x, pt.y, pt.y + pt.h); add("v", pt.x + pt.w, pt.y, pt.y + pt.h);
+    const inHouse = (x, y) => rooms.some((r) => !r.glass && x > r.x - 0.01 && x < r.x + r.w + 0.01 && y > r.y - 0.01 && y < r.y + r.h + 0.01);
+    const walls = [];
+    for (const ln of Object.values(lines)) {
+      // union af intervaller (husvæg vinder over glas)
+      const ev = ln.iv.slice().sort((p, q) => p[0] - q[0]);
+      const segs = [];
+      for (const [a, b, g] of ev) {
+        const last = segs[segs.length - 1];
+        if (last && a <= last[1] + 0.01) { if (g === last[2]) last[1] = Math.max(last[1], b); else if (b > last[1]) segs.push([last[1], b, g]); else if (!g) last[2] = false; }
+        else segs.push([a, b, g]);
+      }
+      for (let [a, b, g] of segs) {
+        if (g) { // glasvæg kun hvor den ikke rører huset
+          const m = (a + b) / 2, other = ln.o === "h" ? inHouse(m, ln.c - 0.2) && inHouse(m, ln.c + 0.2) : false;
+          if (ln.o === "h" && inHouse(m, ln.c - 0.2)) g = false;
+          if (other) continue;
+        }
+        // skær åbninger ud
+        let parts = [[a, b, g ? "glass" : "wall"]];
+        for (const o of openings) {
+          if ((ln.o === "h" ? o.h : o.v) == null || Math.abs((ln.o === "h" ? o.h : o.v) - ln.c) > 0.02) continue;
+          const nx = [];
+          for (const [p, q, k] of parts) {
+            if (o.b <= p || o.a >= q || k !== "wall" && k !== "glass") { nx.push([p, q, k]); continue; }
+            if (o.a > p) nx.push([p, o.a, k]);
+            if (o.k === "win") nx.push([Math.max(p, o.a), Math.min(q, o.b), "win"]);
+            if (o.b < q) nx.push([o.b, q, k]);
+          }
+          parts = nx;
+        }
+        for (const [p, q, k] of parts) {
+          if (q - p < 0.05) continue;
+          const m = (p + q) / 2, ext = ln.o === "h" ? !(inHouse(m, ln.c - 0.2) && inHouse(m, ln.c + 0.2)) : !(inHouse(ln.c - 0.2, m) && inHouse(ln.c + 0.2, m));
+          const t = k === "glass" ? 0.14 : ext ? 0.32 : 0.12;
+          walls.push(ln.o === "h" ? { h: ln.c, a: p - (k === "wall" ? t / 2 : 0), b: q + (k === "wall" ? t / 2 : 0), t, k } : { v: ln.c, a: p - (k === "wall" ? t / 2 : 0), b: q + (k === "wall" ? t / 2 : 0), t, k });
+        }
+      }
+    }
+    return { w: 26.33, h: 12.35, rooms, openings, furniture, walls, areas };
+  })();
+
   const PICTO = {
     mad: ["#2e9e48", '<path d="M12 4c-.6 0-1 .4-1 1v1.2C9 6.6 8 8.3 8 10c0 1.5.8 2.5 1.6 3.2.5.5.6 1.1.4 1.8-.3 1-.9 2-.9 3 0 1.4 1.3 2 2.9 2s2.9-.6 2.9-2c0-1-.6-2-.9-3-.2-.7-.1-1.3.4-1.8.8-.7 1.6-1.7 1.6-3.2 0-1.7-1-3.4-3-3.8V5c0-.6-.4-1-1-1z"/>'],
     rest: ["#1d1d1f", '<path d="M10 4h4l-1 2.2c2.9 1.2 5 4.4 5 8.3C18 18.6 15.3 20 12 20s-6-1.4-6-5.5c0-3.9 2.1-7.1 5-8.3z"/>'],
@@ -3455,18 +3566,59 @@
     }
 
     // Lys-fanen: lamper på husets plantegning (tryk = tænd/sluk, vælg for dæmpning)
+    // Lys-fanen: 3D-hus (isometrisk, mørkt) med lamper, lys, vejr og tre katte
+    // ---------------------------------------------------------------------------
+    _house() {
+      const L = this.cfg.lights || {};
+      if (L.house) return L.house;
+      return HOUSE3D;
+    }
+    _proj3d(W, H) {
+      const hs = this._house(), yaw = ((L3D.yaw) * Math.PI) / 180, cs = Math.cos(yaw), sn = Math.sin(yaw);
+      const cx = hs.w / 2, cy = hs.h / 2, P = L3D.pitch, Q = L3D.rise;
+      const raw = (X, Y, Z) => { const x = (X - cx) * cs - (Y - cy) * sn, y = (X - cx) * sn + (Y - cy) * cs; return [x, y * P - Z * Q, y]; };
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      const pad = L3D.pad;
+      for (const [X, Y] of [[-pad, -pad], [hs.w + pad, -pad], [-pad, hs.h + pad], [hs.w + pad, hs.h + pad]]) for (const Z of [0, L3D.wall * 0.6]) { const p = raw(X, Y, Z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      const s = Math.min(W / (x1 - x0), H / (y1 - y0));
+      const ox = (W - (x1 - x0) * s) / 2 - x0 * s, oy = (H - (y1 - y0) * s) / 2 - y0 * s;
+      const p = (X, Y, Z = 0) => { const r = raw(X, Y, Z); return [ox + r[0] * s, oy + r[1] * s, r[2]]; };
+      const inv = (sx, sy) => { const x = (sx - ox) / s, y = (sy - oy) / s / P; return [cx + x * cs + y * sn, cy - x * sn + y * cs]; };
+      return { p, inv, s, cs, sn, P, Q };
+    }
     _lampPos() {
       if (!this._lpos) { try { this._lpos = JSON.parse(localStorage.getItem("fs_light_pos") || "{}"); } catch (e) { this._lpos = {}; } }
       return this._lpos;
     }
-    // Tre røde katte der strejfer rundt på plantegningen (ren pynt, ingen data)
-    _catSprite(c) {
-      const d = "#8f4a1c";
-      return `<g class="walk"><path class="tail" d="M-8 0 q-6 0 -11 -4" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/>
-        <ellipse rx="8.5" ry="4.8" fill="${c}"/><path d="M-4 -4.2v8.4M-0.5 -4.7v9.4M3 -4.4v8.8" stroke="${d}" stroke-width="1.1" opacity=".55"/>
-        <path d="M8.4 -2.2l1.6 -3.6l2.2 2.8zM8.4 2.2l1.6 3.6l2.2 -2.8z" fill="${c}"/><circle cx="9.3" r="4" fill="${c}"/><path d="M10.4 -1.6v3.2" stroke="${d}" stroke-width=".9" opacity=".6"/></g>
-        <g class="sleep" style="display:none"><circle r="7" fill="${c}"/><path d="M-6 3 a7 7 0 0 0 9 3.5" fill="none" stroke="${d}" stroke-width="1" opacity=".5"/><path d="M5.5 4 q-6 6 -12 1" fill="none" stroke="${c}" stroke-width="2.8" stroke-linecap="round"/>
-        <circle cx="3.2" cy="-2.6" r="3.6" fill="${c}"/><path d="M1.2 -5.6l0.6 -2.6l1.8 1.6zM4.4 -5.8l1.4 -2.2l0.8 2.3z" fill="${c}"/><path d="M-3 -4a6 6 0 0 1 5 -2" stroke="${d}" stroke-width="1" fill="none" opacity=".5"/></g>`;
+    _catSprite(c, i, kitten) {
+      // naturtro rød/orange tabby set ovenfra (krop m. skuldre/hofter, striber, ører, poter, hale)
+      const id = "fsc" + i, dk = "#7a3a12", lt = kitten ? "#f2c08a" : "#eab07a";
+      const stripes = [-6.5, -3.8, -1.2, 1.4, 4].map((x, k) => `<path d="M${x} -4.6 q${k % 2 ? 1.2 : -1.2} 4.6 0 9.2" fill="none" stroke="${dk}" stroke-width="${k === 2 ? 1.5 : 1.1}" opacity=".45" stroke-linecap="round"/>`).join("");
+      const tailStr = [-12, -15, -18].map((x) => `<path d="M${x} -1.6 v3.2" stroke="${dk}" stroke-width="1.1" opacity=".5"/>`).join("");
+      return `<defs><radialGradient id="${id}" cx=".55" cy=".45" r=".7"><stop offset="0" stop-color="${lt}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="#9c5220"/></radialGradient>
+        <radialGradient id="${id}h" cx=".6" cy=".45" r=".7"><stop offset="0" stop-color="${lt}"/><stop offset="1" stop-color="${c}"/></radialGradient></defs>
+        <ellipse rx="12" ry="5.5" cx="1" cy="3.5" fill="#000" opacity=".32"/>
+        <g class="walk">
+          <g class="tail"><path d="M-8.5 0 C-13 0.5 -17 -1 -21 -4.5" fill="none" stroke="url(#${id})" stroke-width="3" stroke-linecap="round"/>${tailStr}</g>
+          <g class="lf"><ellipse cx="5.5" cy="-4.6" rx="1.8" ry="1.3" fill="${lt}"/><ellipse cx="-5.5" cy="4.6" rx="1.8" ry="1.3" fill="${lt}"/></g>
+          <g class="rf"><ellipse cx="5.5" cy="4.6" rx="1.8" ry="1.3" fill="${lt}"/><ellipse cx="-5.5" cy="-4.6" rx="1.8" ry="1.3" fill="${lt}"/></g>
+          <path d="M-9 0 C-9 -4.6 -5 -5.2 -1 -4.4 C3 -3.8 6 -5 8 -3.4 C9.6 -2 9.6 2 8 3.4 C6 5 3 3.8 -1 4.4 C-5 5.2 -9 4.6 -9 0Z" fill="url(#${id})"/>
+          ${stripes}
+          <path d="M-7.5 0 H6" stroke="${dk}" stroke-width="1.4" opacity=".35" stroke-linecap="round"/>
+          <g transform="translate(10.2,0)">
+            <path d="M-0.6 -2.6 L1.2 -5.8 L3 -2.4Z M-0.6 2.6 L1.2 5.8 L3 2.4Z" fill="${c}" stroke="#9c5220" stroke-width=".4"/>
+            <path d="M0.4 -2.9 L1.3 -4.7 L2.2 -2.7Z M0.4 2.9 L1.3 4.7 L2.2 2.7Z" fill="#e7a7a0" opacity=".8"/>
+            <ellipse rx="3.9" ry="3.6" fill="url(#${id}h)"/>
+            <path d="M-2.4 -1 q1.5 1 0 2 M-1 -1.7 q1.6 1.7 0 3.4" fill="none" stroke="${dk}" stroke-width=".7" opacity=".5"/>
+            <ellipse cx="3.3" rx="1.6" ry="1.5" fill="#f6dcc0"/><circle cx="4.6" r=".55" fill="#c97b74"/>
+          </g>
+        </g>
+        <g class="sleep" style="display:none">
+          <circle r="7.6" fill="url(#${id})"/>
+          ${[0, 1, 2, 3].map((k) => `<path d="M${-5 + k * 2.6} -6.5 q2 6.5 0 13" fill="none" stroke="${dk}" stroke-width="1" opacity=".38"/>`).join("")}
+          <path d="M6.5 3.5 C4 8.5 -3 9.2 -7 5" fill="none" stroke="url(#${id})" stroke-width="3" stroke-linecap="round"/>
+          <g transform="translate(3.6,-2.4) rotate(-30)"><path d="M-0.8 -2.4 L0.8 -5 L2.4 -2.2Z M-0.8 2.4 L0.8 5 L2.4 2.2Z" fill="${c}"/><ellipse rx="3.6" ry="3.3" fill="url(#${id}h)"/><path d="M1.2 -1.2 q.8 .5 1.6 0 M1.2 1.2 q.8 -.5 1.6 0" stroke="${dk}" stroke-width=".55" fill="none"/></g>
+        </g>`;
     }
     _catStart() {
       if (this._catRAF) return;
@@ -3485,64 +3637,81 @@
       const G = this._catGeo, R = G.rooms;
       if (!R.length) return;
       const rnd = (a, b) => a + Math.random() * (b - a);
-      const spot = () => { const r = R[Math.floor(Math.random() * R.length)]; return [rnd(r.x + 0.4, r.x + r.w - 0.4), rnd(r.y + 0.4, r.y + r.h - 0.4)]; };
+      const roomAt = (x, y) => R.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      const spot = (r) => { r = r || R[Math.floor(Math.random() * R.length)]; return { p: [rnd(r.x + 0.45, r.x + r.w - 0.45), rnd(r.y + 0.45, r.y + r.h - 0.45)], r }; };
+      // vej gennem døre (BFS over rum)
+      const route = (from, to) => {
+        const a = roomAt(from[0], from[1])?.name, b = roomAt(to[0], to[1])?.name;
+        if (!a || !b || a === b) return [to];
+        const prev = { [a]: null }, q = [a];
+        while (q.length) { const n = q.shift(); if (n === b) break; for (const d of G.doors) { const m = d.a === n ? d.b : d.b === n ? d.a : null; if (m && !(m in prev)) { prev[m] = { n, d }; q.push(m); } } }
+        if (!(b in prev)) return [to];
+        const path = []; let n = b;
+        while (prev[n]) { const { n: pn, d } = prev[n]; const fwd = d.a === pn; path.unshift(fwd ? d.pb : d.pa, d.p, fwd ? d.pa : d.pb); n = pn; }
+        // path er bygget baglæns pr. dør: [før, dør, efter] skal være [i pn, dør, i n]
+        const out = []; n = b;
+        const seq = [];
+        while (prev[n]) { seq.unshift(prev[n]); n = prev[n].n; }
+        for (const { n: pn, d } of seq) { const inA = d.a === pn; out.push(inA ? d.pa : d.pb, d.p, inA ? d.pb : d.pa); }
+        out.push(to);
+        return out;
+      };
       const n = Math.max(0, Math.min(6, this.cfg.lights?.cats ?? 3));
       if (!this._cats || this._cats.length !== n) {
-        const cols = ["#d9843a", "#c56a2a", "#e49b55", "#d17a35", "#b9632a", "#e8a865"];
-        this._cats = [...Array(n)].map((_, i) => { const p = spot(); return { x: p[0], y: p[1], tx: p[0], ty: p[1], mode: "sit", until: t + rnd(1, 5), ang: rnd(0, 6.28), ph: rnd(0, 6), col: cols[i] }; });
+        // 2 voksne + 1 killing (lights.kittens = antal killinger, sidst i rækken)
+        const cols = ["#d27a32", "#c46a26", "#de8a40", "#cf7633", "#b9632a", "#e08f4a"], kits = this.cfg.lights?.kittens ?? 1;
+        this._cats = [...Array(n)].map((_, i) => { const s = spot(); return { x: s.p[0], y: s.p[1], path: [], mode: "sit", until: t + rnd(1, 5), ang: rnd(0, 6.28), ph: rnd(0, 6), col: cols[i], kit: i >= n - kits }; });
       }
-      if (g.childElementCount !== n) g.innerHTML = this._cats.map((c, i) => `<g data-cat="${i}">${this._catSprite(c.col)}</g>`).join("");
-      const sc = G.sc;
+      if (g.childElementCount !== n) g.innerHTML = this._cats.map((c, i) => `<g data-cat="${i}">${this._catSprite(c.col, i, c.kit)}</g>`).join("");
+      const pr = G.pr;
       this._cats.forEach((c, i) => {
         if (c.mode === "walk" || c.mode === "run") {
-          const dx = c.tx - c.x, dy = c.ty - c.y, dist = Math.hypot(dx, dy), sp = c.mode === "run" ? 2.2 : 0.7;
-          if (dist < 0.05) {
-            const r = Math.random(), sleepy = G.night ? 0.6 : 0.3;
-            c.mode = r < sleepy ? "sleep" : "sit";
-            c.until = t + (c.mode === "sleep" ? rnd(15, 45) : rnd(2, 8));
-          } else {
-            const k = Math.min(1, (sp * dt) / dist);
-            c.x += dx * k; c.y += dy * k;
-            const want = Math.atan2(dy, dx);
-            let da = want - c.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-            c.ang += da * Math.min(1, dt * 8);
-            c.ph += dt * (c.mode === "run" ? 16 : 7);
+          const tg = c.path[0];
+          if (!tg) { const r = Math.random(), sleepy = G.night ? 0.6 : 0.3; c.mode = r < sleepy ? "sleep" : "sit"; c.until = t + (c.mode === "sleep" ? rnd(15, 45) : rnd(2, 8)); }
+          else {
+            const dx = tg[0] - c.x, dy = tg[1] - c.y, dist = Math.hypot(dx, dy), sp = (c.mode === "run" ? 2.0 : 0.65) * (c.kit ? 1.15 : 1);
+            if (dist < 0.06) c.path.shift();
+            else {
+              const k = Math.min(1, (sp * dt) / dist);
+              c.x += dx * k; c.y += dy * k;
+              const a0 = pr.p(c.x, c.y), a1 = pr.p(c.x + dx, c.y + dy);
+              const want = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]);
+              let da = want - c.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+              c.ang += da * Math.min(1, dt * 9);
+              c.ph += dt * (c.mode === "run" ? 16 : 7);
+            }
           }
         } else if (t > c.until) {
-          const r = Math.random(), other = this._cats[(i + 1 + Math.floor(Math.random() * (n - 1 || 1))) % n];
-          if (n > 1 && r < 0.3 && other !== c) { c.tx = other.x + rnd(-0.4, 0.4); c.ty = other.y + rnd(-0.4, 0.4); c.mode = "run"; if (other.mode !== "walk") { const p = spot(); other.tx = p[0]; other.ty = p[1]; other.mode = "run"; } }
-          else { const p = spot(); c.tx = p[0]; c.ty = p[1]; c.mode = "walk"; }
+          const others = this._cats.filter((o) => o !== c);
+          if (others.length && Math.random() < (c.kit ? 0.55 : 0.25)) {
+            const o = others[Math.floor(Math.random() * others.length)];
+            c.path = route([c.x, c.y], [o.x + rnd(-0.3, 0.3), o.y + rnd(-0.3, 0.3)]); c.mode = "run";
+            if (o.mode !== "walk" && o.mode !== "run") { const s = spot(); o.path = route([o.x, o.y], s.p); o.mode = "run"; }
+          } else { const s = spot(Math.random() < 0.35 ? roomAt(c.x, c.y) : null); c.path = route([c.x, c.y], s.p); c.mode = "walk"; }
         } else c.ph += dt * (c.mode === "sleep" ? 0.8 : 2);
         const el = g.children[i];
         if (!el) return;
         const asleep = c.mode === "sleep";
         if (el._m !== asleep) { el._m = asleep; el.querySelector(".walk").style.display = asleep ? "none" : ""; el.querySelector(".sleep").style.display = asleep ? "" : "none"; }
-        const bob = asleep ? 1 + Math.sin(c.ph) * 0.03 : 1;
-        el.setAttribute("transform", `translate(${(c.x * sc).toFixed(1)},${(c.y * sc).toFixed(1)}) rotate(${((c.ang * 180) / Math.PI).toFixed(1)}) scale(${(0.95 * bob).toFixed(3)})`);
-        if (!asleep) el.querySelector(".tail").setAttribute("transform", `rotate(${(Math.sin(c.ph) * (c.mode === "sit" ? 12 : 22)).toFixed(1)} -8 0)`);
+        const bob = asleep ? 1 + Math.sin(c.ph) * 0.03 : 1, sp = pr.p(c.x, c.y), k = (pr.s / 27) * bob * (c.kit ? 0.62 : 1);
+        el.setAttribute("transform", `translate(${sp[0].toFixed(1)},${sp[1].toFixed(1)}) rotate(${((c.ang * 180) / Math.PI).toFixed(1)}) scale(${k.toFixed(3)},${(k * 0.82).toFixed(3)})`);
+        if (!asleep) {
+          el.querySelector(".tail").setAttribute("transform", `rotate(${(Math.sin(c.ph) * (c.mode === "sit" ? 12 : 22)).toFixed(1)} -8.5 0)`);
+          const st = c.mode === "walk" || c.mode === "run" ? Math.sin(c.ph * 1.3) * 1.6 : 0;
+          el.querySelector(".lf").setAttribute("transform", `translate(${st.toFixed(2)},0)`);
+          el.querySelector(".rf").setAttribute("transform", `translate(${(-st).toFixed(2)},0)`);
+        }
       });
     }
     _lightPlan(ids, rowOf, moodBtns, planRows, planForm) {
       const L = this.cfg.lights || {};
-      const f = (this.cfg.heating.floors || [])[0] || { w: 20, h: 10, rooms: [] };
-      const extra = L.rooms_extra || [{ name: "Udestue", x: 20.33, y: 7.85, w: 6, h: 4.5, glass: true }];
-      const rooms = [...(f.rooms || []), ...extra];
+      const hs = this._house(), rooms = hs.rooms;
+      const W = 884, H = 586;
+      const pr = this._proj3d(W, H), P = pr.p, s = pr.s;
       const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
       const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || ""; };
       const roomOf = (id) => { const a = areaOf(id); const n = AMAP[a.toLowerCase()] || a; return rooms.find((r) => !r.part && r.name.toLowerCase() === n.toLowerCase()); };
-      const W = Math.max(f.w, ...extra.map((r) => r.x + r.w)), H = Math.max(f.h, ...extra.map((r) => r.y + r.h));
-      const M = 22, sc = Math.min((744 - 2 * M) / W, (372 - 2 * M) / H), PW = W * sc, PH = H * sc;
-      // Vejr + sol
-      const wst = this.s(this.cfg.weather?.entity), cond = wst?.state || "";
-      const sun = this.s(this.cfg.weather?.sun || "sun.sun");
-      const night = sun ? sun.state === "below_horizon" : new Date().getHours() < 7 || new Date().getHours() > 17;
-      const az = +(sun?.attributes?.azimuth ?? 180) + (+L.north_deg || 0), el = +(sun?.attributes?.elevation ?? 20);
-      const sdx = Math.sin((az * Math.PI) / 180), sdy = -Math.cos((az * Math.PI) / 180);
-      const clear = /sunny|partlycloudy|windy|clear/.test(cond);
-      const nClouds = { partlycloudy: 2, cloudy: 4, windy: 3, rainy: 4, pouring: 5, fog: 0, snowy: 4, "snowy-rainy": 4, lightning: 4, "lightning-rainy": 5, hail: 4 }[cond] || 0;
-      const wind = +(wst?.attributes?.wind_speed ?? 3);
-      const tnow = Date.now() / 1000;
-      this._catGeo = { sc, night, rooms: [...(f.rooms || []), ...(L.rooms_extra || [{ name: "Udestue", x: 20.33, y: 7.85, w: 6, h: 4.5 }])].filter((r) => !r.outdoor && !/garage|depot/i.test(r.name)) };
+      const inRoom = (p) => rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h);
       const saved = this._lampPos(), cfgPos = L.pos || {};
       const byRoom = {};
       ids.forEach((id) => { const r = roomOf(id); if (r) (byRoom[r.name] = byRoom[r.name] || []).push(id); });
@@ -3556,35 +3725,122 @@
         const cols = n > 3 ? Math.ceil(n / 2) : n, row = Math.floor(i / cols), rows = Math.ceil(n / cols), c = i % cols;
         pos[id] = [r.x + (r.w * (c + 1)) / (cols + 1), r.y + (r.h * (row + 1)) / (rows + 1)];
       });
-      const inRoom = (p) => rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h);
       const bri = (id) => { const st = this.s(id); return st?.state === "on" ? Math.round(((st.attributes.brightness ?? 255) / 255) * 100) : 0; };
       const edit = !!this.ui.lampEdit;
-      const litRooms = {};
-      ids.forEach((id) => { if (pos[id] && this.v(id) === "on") { const r = inRoom(pos[id]); if (r) litRooms[r.name] = Math.max(litRooms[r.name] || 0, bri(id)); } });
-      let svgR = "", svgL = "", glow = "", lamps = "";
-      for (const r of rooms) {
-        const x = r.x * sc, y = r.y * sc, w = r.w * sc, h = r.h * sc;
-        const lit = litRooms[r.name], selR = this.ui.lroom === r.name && !this.ui.lamp;
-        svgR += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${lit ? `rgba(201,184,102,${(0.06 + lit / 900).toFixed(3)})` : night ? (r.glass ? "#0f1517" : "#111316") : r.glass ? "#1b2423" : "#1d1d20"}" stroke="${selR ? "#8fb3ad" : r.glass ? "#6d8883" : "#7c7f86"}" stroke-width="${selR ? 3 : r.glass ? 2 : 4}" ${r.glass ? 'stroke-dasharray="6 4"' : ""} data-a="lplan" data-v="${esc(r.name)}" style="cursor:pointer"/>`;
-        if (!r.part) svgL += `<text x="${x + 7}" y="${y + 14}" fill="${lit ? "#dedcc3" : "#6b6b70"}" font-size="${w < 70 ? 7.5 : 9.5}" font-weight="600" letter-spacing="1.2" pointer-events="none">${esc(r.name.toUpperCase())}</text>`;
+      // Vejr og sol
+      const wst = this.s(this.cfg.weather?.entity), cond = wst?.state || "";
+      const sun = this.s(this.cfg.weather?.sun || "sun.sun");
+      const night = sun ? sun.state === "below_horizon" : new Date().getHours() < 7 || new Date().getHours() > 17;
+      const az = +(sun?.attributes?.azimuth ?? 180) + (+L.north_deg || 0), el = +(sun?.attributes?.elevation ?? 20);
+      const sdx = Math.sin((az * Math.PI) / 180), sdy = -Math.cos((az * Math.PI) / 180);
+      const clear = /sunny|partlycloudy|windy|clear/.test(cond);
+      const nClouds = { partlycloudy: 2, cloudy: 4, windy: 3, rainy: 4, pouring: 5, snowy: 4, "snowy-rainy": 4, lightning: 4, "lightning-rainy": 5, hail: 4 }[cond] || 0;
+      const wind = +(wst?.attributes?.wind_speed ?? 3), tnow = Date.now() / 1000;
+      const lit = {};
+      ids.forEach((id) => { if (pos[id] && this.v(id) === "on") { const r = inRoom(pos[id]); if (r) lit[r.name] = Math.max(lit[r.name] || 0, bri(id)); } });
+      const anyLit = Object.keys(lit).length;
+      const dark = night ? 1 : /rain|pour|light|cloud|fog|snow/.test(cond) ? 0.35 : 0;
+      const mix = (a, b, t) => { const A = a.match(/\w\w/g).map((x) => parseInt(x, 16)), B = b.match(/\w\w/g).map((x) => parseInt(x, 16)); return "#" + A.map((x, i) => Math.round(x + (B[i] - x) * t).toString(16).padStart(2, "0")).join(""); };
+      const pts = (arr) => arr.map((q) => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" ");
+      // farver: mørkt, teal-tonet (som eksempel 2) men med detaljer (eksempel 1)
+      const C = {
+        ground: mix("#1d2a29", "#0c1214", dark), grass: mix("#22302a", "#0e1513", dark),
+        wood: mix("#3f4b4c", "#1b2224", dark), tile: mix("#353d42", "#171c20", dark), conc: mix("#2e3436", "#151a1c", dark), glass: mix("#33403f", "#161d1e", dark),
+        wallTop: mix("#cfd6d2", "#5d6a6a", dark), wallS: mix("#7d8b89", "#2c3637", dark), wallE: mix("#97a4a1", "#38443f", dark),
+        furn: mix("#7f8e8c", "#3a4646", dark), furnTop: mix("#9fadab", "#4a5757", dark),
+      };
+      const floorCol = (r) => (r.floor === "tile" ? C.tile : r.floor === "conc" ? C.conc : r.floor === "glass" ? C.glass : C.wood);
+      // --- gulve
+      let defs = "", floors = "", glows = "", tints = "";
+      rooms.forEach((r, i) => {
+        const poly = [P(r.x, r.y), P(r.x + r.w, r.y), P(r.x + r.w, r.y + r.h), P(r.x, r.y + r.h)];
+        defs += `<clipPath id="rc${i}"><polygon points="${pts(poly)}"/></clipPath>`;
+        const selR = this.ui.lroom === r.name && !this.ui.lamp;
+        floors += `<polygon points="${pts(poly)}" fill="${floorCol(r)}" ${r.floor === "tile" || !r.floor ? `style="fill:url(#${r.floor === "tile" ? "tileP" : "woodP"})"` : ""} data-a="lplan" data-v="${esc(r.name)}"/>`;
+        if (r.floor === "tile" || !r.floor) floors += `<polygon points="${pts(poly)}" fill="${floorCol(r)}" opacity=".0" data-a="lplan" data-v="${esc(r.name)}"/>`;
+        const lv = lit[r.name];
+        if (lv) tints += `<polygon points="${pts(poly)}" fill="#ffcf85" opacity="${(0.08 + lv / 600).toFixed(3)}" pointer-events="none"/>`;
+        else if (night) tints += `<polygon points="${pts(poly)}" fill="#05080a" opacity=".35" pointer-events="none"/>`;
+        if (selR) tints += `<polygon points="${pts(poly)}" fill="none" stroke="#8fb3ad" stroke-width="2.5" pointer-events="none"/>`;
+      });
+      for (const id of ids) {
+        if (!pos[id] || this.v(id) !== "on") continue;
+        const r = inRoom(pos[id]); const ri = rooms.indexOf(r); const b = bri(id);
+        const c = P(pos[id][0], pos[id][1]), rad = (2.2 + b / 30) * s;
+        glows += `<g clip-path="${ri >= 0 ? `url(#rc${ri})` : ""}" pointer-events="none"><ellipse cx="${c[0]}" cy="${c[1]}" rx="${rad}" ry="${rad * pr.P}" fill="url(#lglow)" opacity="${(0.45 + b / 180).toFixed(2)}"/></g>`;
       }
+      // --- prismer (vægge og møbler), malet bagfra og frem
+      const prisms = [];
+      const box = (x0, y0, x1, y1, z0, z1, top, side, side2, extra = "") => {
+        const lx = x1 - x0, ly = y1 - y0, n = Math.max(1, Math.ceil(Math.max(lx, ly) / 0.9));
+        for (let k = 0; k < n; k++) {
+          const ov = k < n - 1 ? 0.04 : 0, a0 = lx >= ly ? x0 + (lx * k) / n : x0, a1 = lx >= ly ? x0 + (lx * (k + 1)) / n + ov : x1;
+          const b0 = lx >= ly ? y0 : y0 + (ly * k) / n, b1 = lx >= ly ? y1 : y0 + (ly * (k + 1)) / n + ov;
+          const c = P((a0 + a1) / 2, (b0 + b1) / 2, 0);
+          let svg = "";
+          const face = (q, f) => (svg += `<polygon points="${pts(q)}" fill="${f}" stroke="${f.startsWith("rgba") ? "none" : f}" stroke-width=".5" stroke-linejoin="round" ${extra}/>`);
+          // synlige sider: syd (+y) og øst/vest alt efter yaw
+          const lastY = lx >= ly || k === n - 1, lastX = lx < ly || k === n - 1, firstX = lx < ly || k === 0;
+          if (pr.cs > 0 && lastY) face([P(a0, b1, z0), P(a1, b1, z0), P(a1, b1, z1), P(a0, b1, z1)], side);
+          if (pr.sn > 0) { if (lastX) face([P(a1, b0, z0), P(a1, b1, z0), P(a1, b1, z1), P(a1, b0, z1)], side2); }
+          else if (firstX) face([P(a0, b0, z0), P(a0, b1, z0), P(a0, b1, z1), P(a0, b0, z1)], side2);
+          face([P(a0, b0, z1), P(a1, b0, z1), P(a1, b1, z1), P(a0, b1, z1)], top);
+          prisms.push({ d: c[2] + z0 * 0.001, svg });
+        }
+      };
+      const WH = L3D.wall;
+      for (const w of hs.walls) {
+        const t = w.t / 2, [x0, y0, x1, y1] = w.h != null ? [w.a, w.h - t, w.b, w.h + t] : [w.v - t, w.a, w.v + t, w.b];
+        if (w.k === "win") {
+          box(x0, y0, x1, y1, 0, 0.55, C.wallTop, C.wallS, C.wallE);
+          box(x0, y0, x1, y1, 0.55, WH, "rgba(171,214,223,.22)", "rgba(171,214,223,.30)", "rgba(171,214,223,.22)", "");
+        } else if (w.k === "glass") {
+          box(x0, y0, x1, y1, 0, 0.5, mix("#8a6f5c", "#3a3029", dark), mix("#6b5546", "#2b231e", dark), mix("#7a6252", "#30271f", dark));
+          box(x0, y0, x1, y1, 0.5, WH, "rgba(171,214,223,.18)", "rgba(171,214,223,.26)", "rgba(171,214,223,.2)");
+        } else box(x0, y0, x1, y1, 0, WH, C.wallTop, C.wallS, C.wallE);
+      }
+      for (const f of hs.furniture) {
+        const top = f.c ? mix(f.c, "#101416", dark * 0.7) : C.furnTop, side = mix(top, "#000000", 0.32), side2 = mix(top, "#000000", 0.2);
+        box(f.x, f.y, f.x + f.w, f.y + f.d, f.z || 0, (f.z || 0) + f.h, top, side, side2);
+      }
+      prisms.sort((a, b) => a.d - b.d);
+      // --- terræn, skygger og vejr
+      const g0 = [P(-5, -4), P(hs.w + 5, -4), P(hs.w + 5, hs.h + 4), P(-5, hs.h + 4)];
+      let ground = `<radialGradient id="gfade" cx=".5" cy=".5" r=".62"><stop offset=".55" stop-color="${C.grass}"/><stop offset="1" stop-color="${C.grass}" stop-opacity="0"/></radialGradient><polygon points="${pts(g0)}" fill="url(#gfade)"/>`;
+      for (const a of hs.areas || []) ground += `<polygon points="${pts([P(a.x, a.y), P(a.x + a.w, a.y), P(a.x + a.w, a.y + a.h), P(a.x, a.y + a.h)])}" fill="${a.k === "drive" ? mix("#3a3f41", "#15191b", dark) : mix("#323a39", "#141a1a", dark)}" ${a.k === "terrace" ? 'style="fill:url(#tileP)"' : ""}/>`;
+      let shadow = "";
+      if (!night && clear && el > 2) {
+        const k = Math.min(3, 1 / Math.tan((Math.max(el, 6) * Math.PI) / 180)) * WH;
+        const ox = -sdx * k, oy = -sdy * k;
+        shadow = `<g opacity=".45" filter="url(#fsblur2)" pointer-events="none">${hs.walls.map((w) => { const t = w.t / 2, [x0, y0, x1, y1] = w.h != null ? [w.a, w.h - t, w.b, w.h + t] : [w.v - t, w.a, w.v + t, w.b]; return `<polygon points="${pts([P(x0, y0), P(x1, y0), P(x1 + ox, y0 + oy), P(x1 + ox, y1 + oy), P(x0 + ox, y1 + oy), P(x0, y1)])}" fill="#000"/>`; }).join("")}</g>`;
+      }
+      const stars = night ? [...Array(34)].map((_, i) => `<circle cx="${((i * 97) % 100) * W / 100}" cy="${((i * 61) % 100) * H / 100}" r="${i % 3 ? 0.8 : 1.3}" fill="#dfe6f2" style="animation:fstwinkle ${3 + (i % 5)}s ${-i * 0.7}s infinite"/>`).join("") : "";
+      const weather = `<g pointer-events="none">
+            ${[...Array(nClouds)].map((_, i) => { const dur = Math.max(40, 140 - wind * 8) + i * 17; return `<ellipse cx="0" cy="${((i * 0.37 + 0.15) % 1) * H}" rx="${150 + (i % 3) * 50}" ry="${60 + (i % 2) * 22}" fill="#000" opacity="${/rain|pour|light/.test(cond) ? 0.3 : 0.2}" filter="url(#fsblur)" style="animation:fsdrift ${dur}s linear ${-((tnow + i * 31) % dur)}s infinite"/>`; }).join("")}
+            ${cond === "fog" ? `<rect width="${W}" height="${H}" fill="#c9ced4" opacity=".14"/>` : ""}
+            ${/rain|pour|lightning-rainy|hail/.test(cond) ? `<rect x="-48" y="-48" width="${W + 96}" height="${H + 96}" fill="url(#rainP)" opacity="${cond === "pouring" ? 0.55 : 0.32}" style="animation:fsrain ${cond === "pouring" ? 0.35 : 0.55}s linear infinite"/>` : ""}
+            ${/snow/.test(cond) ? `<rect x="-60" y="-60" width="${W + 120}" height="${H + 120}" fill="url(#snowP)" opacity=".6" style="animation:fssnow 5s linear infinite"/>` : ""}
+            ${/lightning/.test(cond) ? `<rect width="${W}" height="${H}" fill="#e8eefc" style="animation:fsflash 9s linear ${-(tnow % 9)}s infinite"/>` : ""}</g>`;
+      // --- lamper
       const BULB = `<path d="M-3 6h6M-2 8.6h4M0-9a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 0-9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      let lamps = "";
       for (const id of ids) {
         if (!pos[id]) continue;
-        const cx = pos[id][0] * sc, cy = pos[id][1] * sc, b = bri(id), on = this.v(id) === "on", un = this.v(id) === "unavailable";
-        const sel = this.ui.lamp === id;
-        if (on) glow += `<circle cx="${cx}" cy="${cy}" r="${(1.3 + b / 45) * sc}" fill="url(#lglow)" opacity="${(0.35 + b / 160).toFixed(2)}" pointer-events="none"/>`;
-        lamps += `<g data-a="lamp" data-e="${esc(id)}" transform="translate(${cx},${cy})" style="cursor:pointer;color:${on ? "#2a2410" : un ? "#5a5a5f" : "#a7a7ad"}">
-          <circle r="22" fill="transparent"/>
-          ${sel ? `<circle r="21" fill="none" stroke="#8fb3ad" stroke-width="2.5"${edit ? ' stroke-dasharray="4 3"' : ""}/>` : ""}
-          <circle r="16" fill="${on ? "#e3cf73" : "#2a2a2e"}" stroke="${on ? "#fff3b8" : "#55555a"}" stroke-width="1.5"/>${BULB}
-          ${on ? `<text y="32" text-anchor="middle" fill="#dedcc3" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="32" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
+        const c = P(pos[id][0], pos[id][1], 0.25), b = bri(id), on = this.v(id) === "on", un = this.v(id) === "unavailable", sel = this.ui.lamp === id;
+        const f = P(pos[id][0], pos[id][1], 0);
+        lamps += `<line x1="${f[0]}" y1="${f[1]}" x2="${c[0]}" y2="${c[1]}" stroke="${on ? "#ffe3a0" : "#8fa3a0"}" stroke-width="1" stroke-dasharray="2 3" opacity=".5" pointer-events="none"/>
+          <g data-a="lamp" data-e="${esc(id)}" transform="translate(${c[0].toFixed(1)},${c[1].toFixed(1)})" style="cursor:pointer;color:${on ? "#2a2410" : un ? "#5a5a5f" : "#dfe6e4"}">
+          <circle r="24" fill="transparent"/>
+          ${on ? `<circle r="22" fill="url(#lglow)" opacity=".9"/>` : ""}
+          <circle r="16" fill="${on ? "#f1d98a" : "rgba(28,36,37,.75)"}" stroke="${sel ? "#8fb3ad" : on ? "#fff3c4" : "rgba(223,230,228,.55)"}" stroke-width="${sel ? 3 : 1.4}"/>${BULB}
+          ${on ? `<text y="31" text-anchor="middle" fill="#ffe9b0" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="31" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
       }
+      // rumnavne
+      const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); return `<text x="${c[0].toFixed(1)}" y="${(c[1] + 4).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(223,230,228,.5)"}" font-size="${r.w * s < 70 ? 8 : 10}" font-weight="600" letter-spacing="1.3" pointer-events="none">${esc(r.name.toUpperCase())}</text>`; }).join("");
+      this._catGeo = { pr, night, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
       const on = ids.filter((id) => this.v(id) === "on").length;
-      const unpl = unplaced.length
-        ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">💡 ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>`
-        : "";
-      // Højre side: valgt lampe / valgt rum / oversigt
+      const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">💡 ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
+      // Højre panel
       let side = "";
       const lid = this.ui.lamp && this.s(this.ui.lamp) ? this.ui.lamp : null;
       if (lid) {
@@ -3592,64 +3848,60 @@
         const modes = st.attributes.supported_color_modes || [];
         const ct = modes.includes("color_temp"), dimmable = !modes.length || modes.some((m) => m !== "onoff");
         const k = st.attributes.color_temp_kelvin, kmin = st.attributes.min_color_temp_kelvin || 2200, kmax = st.attributes.max_color_temp_kelvin || 6500;
-        const pre = [10, 25, 50, 75, 100];
         const kel = [[2200, "Lys"], [2700, "Varm"], [3500, "Hvid"], [4500, "Neutral"], [6000, "Kold"]].filter(([v]) => v >= kmin - 100 && v <= kmax + 100);
-        side = `<div class="between"><span class="lbl">Valgt lampe</span><button type="button" data-a="lamp_x" class="muted" style="font-size:20px">×</button></div>
-          <div style="font-size:21px;font-weight:700;margin-top:2px" class="ellipsis">${esc(st.attributes.friendly_name || lid)}</div>
-          <div class="muted" style="font-size:12.5px">${esc(inRoom(pos[lid] || [-9, -9])?.name || areaOf(lid) || "")}${lon ? ` · ${b} %` : st.state === "unavailable" ? " · ikke forbundet" : " · slukket"}</div>
-          <div class="row" style="gap:8px;margin-top:12px"><button type="button" data-a="toggle" data-e="${esc(lid)}" class="btn ${lon ? "c-down" : "c-up"}" style="flex:1;height:50px;font-size:15px">⏻ ${lon ? "Sluk" : "Tænd"}</button></div>
-          ${dimmable ? `<div class="lbl" style="margin:14px 0 6px">Lysstyrke</div>
-          <input type="range" min="1" max="100" value="${b || 50}" data-ch="lbri" data-e="${esc(lid)}" style="width:100%;accent-color:#c9b866;margin:0 0 8px">
-          <div class="row" style="gap:6px">${pre.map((p, i) => `<button type="button" data-a="lbri" data-e="${esc(lid)}" data-v="${p}" class="btn ${i < 2 ? "c-low" : "c-up"} ${lon && Math.abs(b - p) < 5 ? "sel" : ""}" style="flex:1;height:40px;font-size:13px">${p}%</button>`).join("")}</div>` : ""}
-          ${ct ? `<div class="lbl" style="margin:14px 0 6px">Lysfarve</div><div class="row" style="gap:6px">${kel.map(([v, n], i) => `<button type="button" data-a="lct" data-e="${esc(lid)}" data-v="${v}" class="btn" style="flex:1;height:40px;font-size:12.5px;${tempBtn(1 - i / Math.max(1, kel.length - 1), lon && k && Math.abs(k - v) < 300)}">${n}</button>`).join("")}</div>` : ""}
-          ${edit ? `<div class="muted" style="font-size:12.5px;margin-top:12px">Tryk på plantegningen, hvor lampen sidder.</div>` : ""}`;
+        side = `<div class="between"><span class="lbl">${esc(inRoom(pos[lid] || [-9, -9])?.name || areaOf(lid) || "Lampe")}</span><button type="button" data-a="lamp_x" class="muted" style="font-size:20px">×</button></div>
+          <div style="font-size:19px;font-weight:700;margin-top:2px" class="ellipsis">${esc(st.attributes.friendly_name || lid)}</div>
+          <div style="display:flex;justify-content:center;margin:14px 0 6px"><button type="button" data-a="toggle" data-e="${esc(lid)}" style="width:118px;height:118px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${lon ? "radial-gradient(circle,#2b3d39 55%,#45605a 56%,#45605a 60%,transparent 61%),radial-gradient(circle,rgba(241,217,138,.55),transparent 70%)" : "radial-gradient(circle,#26262a 55%,#3a3a3f 56%,#3a3a3f 60%,transparent 61%)"};color:${lon ? "#f1d98a" : "#8e8e93"}"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button></div>
+          <div class="muted" style="text-align:center;font-size:13px">${lon ? `Tændt · ${b} %` : st.state === "unavailable" ? "Ikke forbundet" : "Slukket"}</div>
+          ${dimmable ? `<div class="row" style="gap:8px;margin-top:14px;align-items:center"><span style="color:#8e8e93">☾</span><input type="range" min="1" max="100" value="${b || 50}" data-ch="lbri" data-e="${esc(lid)}" style="flex:1;accent-color:#c9b866;margin:0"><span style="color:#c9b866">☀</span></div>` : ""}
+          ${ct ? `<div class="row" style="gap:5px;margin-top:12px">${kel.map(([v, n], i) => `<button type="button" data-a="lct" data-e="${esc(lid)}" data-v="${v}" class="btn" style="flex:1;height:36px;font-size:11.5px;padding:0;${tempBtn(1 - i / Math.max(1, kel.length - 1), lon && k && Math.abs(k - v) < 300)}">${n}</button>`).join("")}</div>` : ""}
+          ${edit ? `<div class="muted" style="font-size:12.5px;margin-top:12px">Tryk på gulvet, hvor lampen sidder.</div>` : ""}`;
       } else if (this.ui.lroom) {
         const list = ids.filter((id) => pos[id] && inRoom(pos[id])?.name === this.ui.lroom);
-        const lit = list.filter((id) => this.v(id) === "on");
+        const litN = list.filter((id) => this.v(id) === "on");
         side = `<div class="between"><span class="lbl">Rum</span><button type="button" data-a="lamp_x" class="muted" style="font-size:20px">×</button></div>
-          <div style="font-size:21px;font-weight:700;margin-top:2px">${esc(this.ui.lroom)}</div>
-          <div class="muted" style="font-size:12.5px">${lit.length} af ${list.length} lys tændt</div>
-          ${list.length ? `<div class="row" style="gap:8px;margin-top:10px"><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_on", x: { entity_id: list } }))}' class="btn c-up" style="flex:1;height:44px">Tænd alle</button><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_off", x: { entity_id: list } }))}' class="btn c-down" style="flex:1;height:44px">Sluk alle</button></div>${list.map(rowOf).join("")}` : `<div class="muted" style="font-size:13px;margin-top:10px">Ingen lamper i rummet endnu.</div>`}`;
-      } else {
-        side = `<div class="lbl">Sådan virker det</div>
-          <div class="muted" style="font-size:13.5px;line-height:1.5;margin-top:6px">Tryk på en lampe for at tænde eller slukke. Den bliver valgt, så du kan dæmpe og skifte lysfarve her. Tryk på et rum for at styre alle lamper i rummet.</div>`;
-      }
+          <div style="font-size:19px;font-weight:700;margin-top:2px">${esc(this.ui.lroom)}</div>
+          <div class="muted" style="font-size:12.5px">${litN.length} af ${list.length} lys tændt</div>
+          ${list.length ? `<div class="row" style="gap:8px;margin-top:10px"><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_on", x: { entity_id: list } }))}' class="btn c-up" style="flex:1;height:42px">Tænd alle</button><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_off", x: { entity_id: list } }))}' class="btn c-down" style="flex:1;height:42px">Sluk alle</button></div>${list.map(rowOf).join("")}` : `<div class="muted" style="font-size:13px;margin-top:10px">Ingen lamper i rummet endnu.</div>`}`;
+      } else side = `<div class="muted" style="font-size:13px;line-height:1.5">Tryk på en lampe for at tænde eller slukke. Den bliver valgt, så du kan dæmpe og skifte lysfarve her. Tryk på et gulv for at styre hele rummet.</div>`;
       return `
-        <div class="card" style="left:0;top:0;width:1248px;height:150px">
-          <div class="between"><span class="lbl">Stemninger</span><span class="muted" style="font-size:13px">${on} af ${ids.length} lys tændt${on ? ` · <button data-a="lights_off" style="color:#e0a9ae;font-size:13px">⏻ Sluk alt</button>` : ""}</span></div>
-          <div class="row" style="gap:18px;margin-top:10px">${moodBtns}</div></div>
-        <div class="card" style="left:0;top:166px;width:780px;height:482px">
-          <div class="between"><span class="lbl">Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
+        <div class="card" style="left:0;top:0;width:916px;height:648px;padding:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 40%,${night ? "#152024" : "#1b2a2b"},#101617)">
+          <div class="between" style="position:absolute;left:18px;right:18px;top:14px;z-index:2"><span class="lbl">Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
             <span class="row" style="gap:6px">${wst ? `<span class="row muted" style="gap:4px;font-size:12.5px;margin-right:6px">${wIcon(cond, 20, night)} ${nf(wst.attributes.temperature, 0)}° ${esc(COND[cond] || cond)}</span>` : ""}${edit && Object.keys(saved).length ? `<button type="button" data-a="lamp_reset" class="pill" style="cursor:pointer">Nulstil placering</button>` : ""}<button type="button" data-a="lamp_edit" class="pill ${edit ? "accent" : ""}" style="cursor:pointer;border:0">${edit ? "✓ Færdig" : "✥ Flyt lamper"}</button></span></div>
-          <svg width="${PW + 2 * M}" height="${PH + 2 * M}" viewBox="${-M} ${-M} ${PW + 2 * M} ${PH + 2 * M}" style="display:block;margin:10px auto 0;border-radius:14px;overflow:hidden">
-            <defs><radialGradient id="lglow"><stop offset="0" stop-color="#ffe9a3" stop-opacity=".9"/><stop offset=".45" stop-color="#e3cf73" stop-opacity=".35"/><stop offset="1" stop-color="#e3cf73" stop-opacity="0"/></radialGradient>
-              <linearGradient id="sunL" x1="${0.5 + 0.5 * sdx}" y1="${0.5 + 0.5 * sdy}" x2="${0.5 - 0.5 * sdx}" y2="${0.5 - 0.5 * sdy}"><stop offset="0" stop-color="#ffd98a" stop-opacity="${clear ? Math.min(0.22, 0.06 + Math.max(0, el) / 200) : 0.05}"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></linearGradient>
-              <filter id="fsblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter><filter id="fsblur2"><feGaussianBlur stdDeviation="3"/></filter>
+          <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:16px;top:46px">
+            <defs>${defs}<radialGradient id="lglow"><stop offset="0" stop-color="#fff0c0" stop-opacity=".95"/><stop offset=".35" stop-color="#f1d98a" stop-opacity=".45"/><stop offset="1" stop-color="#f1d98a" stop-opacity="0"/></radialGradient>
+              <filter id="fsblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter><filter id="fsblur2"><feGaussianBlur stdDeviation="2.5"/></filter>
+              <pattern id="woodP" width="40" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI})"><rect width="40" height="7" fill="${C.wood}"/><path d="M0 6.5H40M22 0v7" stroke="#000" stroke-opacity=".18" stroke-width=".8"/></pattern>
+              <pattern id="tileP" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-20)"><rect width="12" height="12" fill="${C.tile}"/><path d="M0 11.5H12M11.5 0V12" stroke="#000" stroke-opacity=".22" stroke-width=".8"/></pattern>
               <pattern id="rainP" width="24" height="48" patternUnits="userSpaceOnUse"><line x1="12" y1="0" x2="8" y2="14" stroke="#a9c4d6" stroke-width="1.2" stroke-linecap="round"/><line x1="2" y1="26" x2="-2" y2="40" stroke="#a9c4d6" stroke-width="1" stroke-linecap="round"/><line x1="22" y1="30" x2="18" y2="44" stroke="#a9c4d6" stroke-width="1" stroke-linecap="round"/></pattern>
               <pattern id="snowP" width="60" height="60" patternUnits="userSpaceOnUse"><circle cx="8" cy="10" r="1.8" fill="#fff"/><circle cx="38" cy="22" r="1.3" fill="#fff"/><circle cx="22" cy="44" r="2.1" fill="#fff"/><circle cx="52" cy="52" r="1.4" fill="#fff"/></pattern></defs>
-            <rect x="${-M}" y="${-M}" width="${PW + 2 * M}" height="${PH + 2 * M}" fill="${night ? "#0c1016" : cond === "snowy" ? "#2a2f33" : "#1a231d"}"/>
-            ${night ? [...Array(26)].map((_, i) => { const px = ((i * 97) % 100) / 100, py = ((i * 61) % 100) / 100; return `<circle cx="${-M + px * (PW + 2 * M)}" cy="${py < 0.5 ? -M + 4 + py * 24 : PH + 4 + (py - 0.5) * 24}" r="${i % 3 ? 0.8 : 1.2}" fill="#dfe6f2" style="animation:fstwinkle ${3 + (i % 5)}s ${-i * 0.7}s infinite"/>`; }).join("") : ""}
-            ${!night && clear && el > 0 ? `<g filter="url(#fsblur2)" opacity=".55" transform="translate(${(-sdx * Math.min(14, 40 / Math.max(el, 3))).toFixed(1)},${(-sdy * Math.min(14, 40 / Math.max(el, 3))).toFixed(1)})">${rooms.map((r) => `<rect x="${r.x * sc}" y="${r.y * sc}" width="${r.w * sc}" height="${r.h * sc}" fill="#000"/>`).join("")}</g>` : ""}
-            <g data-sc="${sc}">${svgR}</g>${glow}
-            ${!night ? `<rect x="${-M}" y="${-M}" width="${PW + 2 * M}" height="${PH + 2 * M}" fill="url(#sunL)" pointer-events="none"/>` : ""}
-            ${svgL}
-            <g pointer-events="none">
-            ${[...Array(nClouds)].map((_, i) => { const dur = Math.max(40, 140 - wind * 8) + i * 17; return `<ellipse cx="0" cy="${-M + ((i * 0.37 + 0.15) % 1) * (PH + 2 * M)}" rx="${110 + (i % 3) * 40}" ry="${46 + (i % 2) * 18}" fill="#000" opacity="${/rain|pour|light/.test(cond) ? 0.3 : 0.2}" filter="url(#fsblur)" style="animation:fsdrift ${dur}s linear ${-((tnow + i * 31) % dur)}s infinite"/>`; }).join("")}
-            ${cond === "fog" ? `<rect x="${-M}" y="${-M}" width="${PW + 2 * M}" height="${PH + 2 * M}" fill="#c9ced4" opacity=".14"/>${[0, 1, 2].map((i) => `<ellipse cx="0" cy="${(i + 0.5) * (PH / 3)}" rx="260" ry="36" fill="#d8dde2" opacity=".12" filter="url(#fsblur)" style="animation:fsdrift ${120 + i * 30}s linear ${-((tnow + i * 50) % 120)}s infinite"/>`).join("")}` : ""}
-            ${/rain|pour|lightning-rainy|hail/.test(cond) ? `<rect x="${-M - 48}" y="${-M - 48}" width="${PW + 2 * M + 96}" height="${PH + 2 * M + 96}" fill="url(#rainP)" opacity="${cond === "pouring" ? 0.55 : 0.32}" style="animation:fsrain ${cond === "pouring" ? 0.35 : 0.55}s linear infinite"/>` : ""}
-            ${/snow/.test(cond) ? `<rect x="${-M - 60}" y="${-M - 60}" width="${PW + 2 * M + 120}" height="${PH + 2 * M + 120}" fill="url(#snowP)" opacity=".6" style="animation:fssnow 5s linear infinite"/>` : ""}
-            ${/lightning/.test(cond) ? `<rect x="${-M}" y="${-M}" width="${PW + 2 * M}" height="${PH + 2 * M}" fill="#e8eefc" style="animation:fsflash 9s linear ${-(tnow % 9)}s infinite"/>` : ""}
-            </g>
+            ${stars}
+            <g pointer-events="none">${ground}</g>${shadow}
+            <g data-pr="1">${floors}</g>${tints}${glows}
             <g id="fscats" pointer-events="none"></g>
-            ${lamps}</svg>
+            <g pointer-events="none">${prisms.map((x) => x.svg).join("")}</g>
+            ${labels}${weather}${lamps}</svg>
           ${unpl}
-          ${!ids.length ? `<div class="muted" style="margin-top:10px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant.</div>` : ""}</div>
-        <div class="card" style="left:796px;top:166px;width:452px;height:482px;overflow:auto">
-          ${side}
-          <div class="lbl" style="margin-top:18px">Planlæg</div>
+          ${!ids.length ? `<div class="muted" style="position:absolute;left:18px;bottom:14px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant.</div>` : ""}</div>
+        <div class="card" style="left:925px;top:0;width:323px;height:648px;overflow:auto">
+          <div class="between"><span class="lbl">Stemninger</span><span class="muted" style="font-size:12.5px">${on}/${ids.length} tændt${on ? ` · <button data-a="lights_off" style="color:#e0a9ae;font-size:12.5px">⏻ Sluk alt</button>` : ""}</span></div>
+          <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:8px">${moodBtns}</div>
+          <div style="border-top:1px solid #2c2c30;margin:12px 0;padding-top:12px">${side}</div>
+          <div class="lbl">Planlæg</div>
           ${planRows}
-          ${planForm}
-          <div class="muted" style="font-size:12px;margin-top:14px">Nye lamper (fx Philips Hue) placeres automatisk i det rum, de har fået i Home Assistant. Brug "Flyt lamper" for at sætte dem præcist.</div></div>`;
+          ${planForm}</div>`;
+    }
+    _doorGraph(hs) {
+      const roomAt = (x, y) => hs.rooms.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      const out = [];
+      for (const o of hs.openings) {
+        if (o.k !== "door" && o.k !== "open") continue;
+        const m = (o.a + o.b) / 2;
+        const [pa, pb, p] = o.h != null ? [[m, o.h - 0.45], [m, o.h + 0.45], [m, o.h]] : [[o.v - 0.45, m], [o.v + 0.45, m], [o.v, m]];
+        const a = roomAt(...pa)?.name, b = roomAt(...pb)?.name;
+        if (a && b && a !== b) out.push({ a, b, pa, pb, p });
+      }
+      return out;
     }
 
     vShopping() {
@@ -3973,11 +4225,10 @@
           break;
         case "lplan":
           if (this.ui.lampEdit && this.ui.lamp) {
-            const svg = el.ownerSVGElement, g = el.closest("[data-sc]");
-            const sc = +g.dataset.sc, r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+            const svg = el.ownerSVGElement, r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
             const px = vb.x + ((e.clientX - r.left) / r.width) * vb.width, py = vb.y + ((e.clientY - r.top) / r.height) * vb.height;
-            const P = this._lampPos();
-            P[this.ui.lamp] = [Math.round((px / sc) * 100) / 100, Math.round((py / sc) * 100) / 100];
+            const q = this._catGeo.pr.inv(px, py), P = this._lampPos();
+            P[this.ui.lamp] = [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100];
             try { localStorage.setItem("fs_light_pos", JSON.stringify(P)); } catch (x) {}
           } else {
             this.ui.lroom = this.ui.lroom === v && !this.ui.lamp ? null : v;
