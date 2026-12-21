@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.27";
+  const VERSION = "0.28";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2329,6 +2329,11 @@
                 const last = addDays(e.end, -1);
                 return `<span style="white-space:nowrap;background:${esc(c.color)}40;border-radius:4px;padding:0 5px">${evT(e)} <span style="opacity:.75;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span></span>`;
               }
+              if (c.hours && !e.allDay) {
+                const tt = (x) => `${x.getHours()}.${pad(x.getMinutes())}`;
+                const cont = e.start < d;
+                return `<span style="white-space:nowrap">${c.icon || "🧒"} ${cont ? "↳ " : tt(e.start)}–${tt(e.end)}</span>`;
+              }
               return pill(e, d, c.color);
             };
             let items = shown.map((e) => {
@@ -2343,7 +2348,7 @@
               badge = `<span style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700;background:#141416">${halfH(weekJob[ci])} t/uge</span>`;
               weekJob[ci] = 0;
             }
-            return `<div class="ellipsis" style="position:relative;flex:${c === fam ? 1.15 : 1};min-width:0;border-left:1px solid #2e2e33;padding:0 ${badge ? 74 : 8}px 0 ${bars.length ? 12 : 8}px;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}${items.join(" · ")}${badge}</div>`;
+            return `<div class="ellipsis" style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;box-sizing:border-box;min-width:0;border-left:1px solid #2e2e33;padding:0 ${badge ? 74 : 8}px 0 ${bars.length ? 12 : 8}px;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}${items.join(" · ")}${badge}</div>`;
           })
           .join("");
         body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "#1d2826" : weekend ? "#19191c" : "transparent"}">
@@ -2359,7 +2364,7 @@
       }
       const colHead = `<div style="display:flex;margin-top:12px;height:26px;align-items:flex-end;padding-bottom:4px">
         <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:11px;color:#77777d;letter-spacing:1px">UGE · DAG</div>
-        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1};padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
+        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1} 1 0;box-sizing:border-box;padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
       return `<div class="card" style="left:0;top:0;width:1248px;height:648px">
         <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn" style="position:absolute;right:0;top:44px;height:34px;padding:0 14px;background:#2b3d39;border-color:#45605a;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
         ${colHead}<div style="border-bottom:1px solid #2e2e33">${body}</div></div>`;
