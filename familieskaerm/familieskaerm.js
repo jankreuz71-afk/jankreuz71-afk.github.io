@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.40";
+  const VERSION = "0.41";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -348,7 +348,9 @@
     return out.slice(0, 3).join("");
   };
   const CAR_W = `<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path fill="#f4f4f6" d="M4.6 10.4 6.2 6A2.2 2.2 0 0 1 8.3 4.6h7.4A2.2 2.2 0 0 1 17.8 6l1.6 4.4A2 2 0 0 1 21 12.4V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1V18h-7v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-4.6a2 2 0 0 1 1.6-2zM6.8 10.2h10.4l-1.2-3.4a.8.8 0 0 0-.8-.5H8.8a.8.8 0 0 0-.8.5zM6.5 15.3a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm11 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/></svg>`;
+  const WASTE_PICTO = [["mad", /mad(?!karton)/i], ["rest", /rest/i], ["glas", /glas/i], ["metal", /metal/i], ["papir", /papir/i], ["pap", /pap(?!ir)/i], ["plast", /plast/i], ["karton", /karton/i]];
   const evT = (e) => {
+    if (e.waste) { const ks = WASTE_PICTO.filter(([, re]) => re.test(e.title)).map(([k]) => k); return `<span style="margin-right:5px;display:inline-flex;gap:1px;vertical-align:-3px">${ks.map((k) => picto(k, 16)).join("")}</span>${esc(e.title)}`; }
     const bm = /^(.*?)\s*\((f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.title || "");
     if (bm) { const n = e.start.getFullYear() - +bm[3]; const love = /gift/i.test(bm[2]); return `<span style="margin-right:4px">${love ? "💍" : "🎂"}</span>${esc(bm[1])} <span style="opacity:.75">· ${n} år${love ? " gift" : ""}</span>`; }
     const ic = evIcons(e).replace("🚗", CAR_W); return (ic ? `<span style="margin-right:4px">${ic}</span>` : "") + esc(e.title); };
@@ -1166,8 +1168,28 @@
         }
       }
       await this._loadWork(start, end, out);
+      await this._loadWaste(start, end, out);
       out.sort((a, b) => a.start - b.start);
       this.data.events = out;
+    }
+
+    async _loadWaste(start, end, out) {
+      // Affaldstømning som almindelige heldagsnoter med Odense-piktogrammer (calendar.waste = { calendar, member })
+      const Wc = this.cfg.calendar.waste || {};
+      const cal = Wc.calendar || Object.keys(this._hass.states).find((k) => k.startsWith("calendar.affalddk"));
+      if (!cal || Wc === false) return;
+      const mems = this._members();
+      const mem = mems.find((m) => m.name === (Wc.member || "Andet")) || mems[mems.length - 1] || { name: "Affald", color: "#6b6b70" };
+      try {
+        const evs = await this._hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+        for (const e of evs || []) {
+          const d = new Date(e.start.date ? e.start.date + "T00:00:00" : e.start.dateTime);
+          const s0 = startOfDay(d);
+          out.push({ title: e.summary || "Affald", start: s0, end: addDays(s0, 1), allDay: true, cal, who: mem.name, color: mem.color || "#6b6b70", where: "", uid: e.uid, desc: "", waste: true, ro: true });
+        }
+      } catch (err) {
+        console.warn("Familieskærm: affaldskalender", err);
+      }
     }
 
     async _loadWork(start, end, out) {
@@ -1892,7 +1914,7 @@
     // ------------------------------------------------------------------ pages
     pHome(now) {
       const today = this._todayAllDay(now);
-      const up = this._upcoming(now, 3).filter((e) => e !== today);
+      const up = this._upcoming(now, 4).filter((e) => e !== today);
       const bat = this.n(this.ce("battery"));
       const cab = this.v(this.ce("cable")) === "on";
       const inside = this.n(this.ce("inside_temp"));
@@ -1917,10 +1939,9 @@
           .map(
             (e) => `<div class="row sep" style="gap:14px;padding:8px 0">
             <div style="width:40px;height:40px;border-radius:8px;background:#26262a;text-align:center;line-height:1.05;padding-top:4px;border-left:3px solid ${esc(e.color || "#6d8883")}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10px">${MON3[e.start.getMonth()].toUpperCase()}</div></div>
-            <div style="min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</div><div class="muted" style="font-size:12.5px">${cap(DAYS[e.start.getDay()])} · ${e.allDay ? "hele dagen" : hhmm(e.start)}${isHoliday(e) ? ` · <span style="color:#c2777f">Helligdag</span>` : e.who ? ` · <span style="color:${esc(e.color)}">${esc(e.who)}</span>` : ""}</div></div></div>`
+            <div style="min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</div><div class="muted" style="font-size:12.5px">${cap(DAYS[e.start.getDay()])} · ${e.allDay ? "hele dagen" : hhmm(e.start)}${isHoliday(e) ? ` · <span style="color:#c2777f">Helligdag</span>` : e.waste ? ` · <span style="color:#8e8e93">Tømning</span>` : e.who ? ` · <span style="color:${esc(e.color)}">${esc(e.who)}</span>` : ""}</div></div></div>`
           )
           .join("")}</div>
-        <div style="position:absolute;left:16px;right:16px;bottom:16px">${this.vWaste()}</div>
       </div>
 
       <div class="card" style="left:${C1}px;top:417px;width:${W}px;height:111px">
