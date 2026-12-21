@@ -603,6 +603,14 @@
       this.ui = { room: null, calMonth: startOfDay(new Date()), calDay: startOfDay(new Date()), musicTab: "playlists", musicPage: 0, ballTab: "next", dialog: null, calView: null, calHide: [] };
       this.lastTouch = Date.now();
       this.saver = false;
+      // Hvis HA satte panel/hass før elementet blev defineret (fx via loader.js), så hent dem ind
+      for (const k of ["panel", "narrow", "route", "hass"]) {
+        if (Object.prototype.hasOwnProperty.call(this, k)) {
+          const val = this[k];
+          delete this[k];
+          if (k === "panel" || k === "hass") queueMicrotask(() => (this[k] = val));
+        }
+      }
     }
 
     set panel(p) {
