@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.15.0";
+  const VERSION = "0.15.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -75,7 +75,6 @@
 
     car: {
       name: "Tesla Model Y",
-      plate: "",
       image: null, // fx "/local/familieskaerm/model-y.png" (transparent PNG)
       charger_name: "Clever carport",
       prefix: "model_y", // Tesla Fleet / Teslemetry / Tessie navngiver entiteter efter bilens navn
@@ -610,10 +609,6 @@
   const WDAYS = [["mon", "Ma"], ["tue", "Ti"], ["wed", "On"], ["thu", "To"], ["fri", "Fr"], ["sat", "Lø"], ["sun", "Sø"]];
   const moodGlow = (m) => (m.off ? "#5a5a60" : m.k <= 2400 ? "#e9b464" : m.k <= 3000 ? "#efcd86" : "#f3ead2");
   const CAR_LOCAL = "/local/familieskaerm/tesla.svg";
-  // Dansk nummerplade (hvid med rød kant)
-  const plateHtml = (p, big) =>
-    !p ? "" : `<span style="display:inline-flex;align-items:center;height:${big ? 30 : 22}px;border:2px solid #c8102e;border-radius:4px;background:#fafafa;color:#111;font-weight:700;letter-spacing:${big ? 2.5 : 1.6}px;font-size:${big ? 17 : 12.5}px;padding:0 ${big ? 10 : 6}px;font-family:'DIN Alternate','Arial Narrow',Arial,sans-serif">${esc(p.replace(/^([A-Z]{2})(\d{2})(\d{3})$/, "$1 $2 $3"))}</span>`;
-
   // ---------------------------------------------------------------------------
   // Styling
   // ---------------------------------------------------------------------------
@@ -1466,7 +1461,7 @@
       <div class="card" style="left:${C2}px;top:219px;width:${W}px;height:132px;padding:18px 18px 10px">${this.vPriceBars(now, 100)}</div>
 
       <div class="card" style="left:${C2}px;top:360px;width:${W}px;height:288px">
-        <div class="between"><span class="row" style="gap:10px"><span class="lbl">${esc(this.cfg.car.name)}</span>${plateHtml(this.cfg.car.plate)}</span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
+        <div class="between"><span class="row" style="gap:10px"><span class="lbl">${esc(this.cfg.car.name)}</span></span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
         <div style="height:84px;margin:0 80px 0">${this.carVis()}</div>
         <div class="row" style="align-items:baseline;margin-top:-4px"><span class="big" style="font-size:34px">${nf(bat, 0)}</span><span style="color:var(--accent);font-weight:700;font-size:18px">%</span></div>
         <div class="bar" style="margin-top:4px"><i style="width:${bat || 0}%"></i></div>
@@ -1540,7 +1535,6 @@
       <div class="card" style="left:0;top:0;width:411px;height:648px">
         <div class="between"><span class="lbl">${esc(this.cfg.car.name)}</span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
         <div style="height:200px;margin:6px 20px 0">${this.carVis()}</div>
-        <div style="text-align:center;margin-top:4px">${plateHtml(this.cfg.car.plate, true)}</div>
         <div class="between" style="align-items:baseline;margin-top:6px"><div><span class="big" style="font-size:52px">${nf(bat, 0)}</span> <span style="color:var(--accent);font-weight:700;font-size:20px">%</span></div><span class="muted" style="font-size:13px">Ladegrænse ${nf(limit, 0)} %</span></div>
         <div class="bar" style="height:9px;margin-top:4px"><i style="width:${bat || 0}%"></i></div>
         <div style="font-size:13px;margin-top:8px;color:#ddd">${cab ? "Tilsluttet" : "Ikke tilsluttet"} · Kabine ${nf(inside, 0)}°</div>
