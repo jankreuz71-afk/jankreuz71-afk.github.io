@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.23";
+  const VERSION = "0.23.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -176,9 +176,9 @@
     },
 
     network: {
-      // UniFi Network-integrationen findes automatisk (entitetsregistret, platform "unifi").
-      guest: "gæst|guest", // Wi-Fi-netværk hvis navn matcher kan tændes/slukkes fra skærmen
-      speedtest: null, // fx { download: "sensor.speedtest_download", upload: "...", ping: "..." } – ellers findes Speedtest.net selv
+      // UniFi findes automatisk i entitetsregistret (UniFi Network Plus eller den indbyggede UniFi Network)
+      platforms: ["unifi_network_plus", "unifi"],
+      speedtest: null, // valgfrit: { download: "sensor.x", upload: "sensor.y", ping: "sensor.z" }
     },
     appliances: {
       dishwasher: "kokken_opvaskemaskine", // prefix for Home Connect-entiteterne
@@ -2677,141 +2677,137 @@
       return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
     }
 
-    // UniFi Network: finder selv alt udstyr via entitetsregistret (platform "unifi")
+    // UniFi: finder selv alt udstyr via entitetsregistret (UniFi Network Plus eller den indbyggede UniFi Network)
     pNet(now) {
       const N = this.cfg.network || {};
       const H = this._hass;
       const ents = H.entities || {};
       const devs = H.devices || {};
+      const PLAT = N.platforms || ["unifi_network_plus", "unifi"];
       const val = (e) => this.s(e)?.state;
       const num = (e) => { const x = parseFloat(val(e)); return isNaN(x) ? null : x; };
-      const dc = (e) => this.a(e, "device_class");
+      const ok = (e) => e && !["unavailable", "unknown"].includes(val(e));
       const unit = (e) => this.a(e, "unit_of_measurement");
-      const tk = (e) => `${ents[e]?.translation_key || ""} ${e}`.toLowerCase();
+      const key = (e) => `${ents[e]?.translation_key || ""} ${e}`.toLowerCase();
       const bar = (pct, col) => `<div style="height:7px;border-radius:5px;background:#2a2a2e;overflow:hidden;margin-top:5px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct || 0))}%;background:${col || "var(--accent)"}"></div></div>`;
       const dot = (ok) => `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ok === true ? "#8db596" : ok === false ? "#b9737b" : "#6b6b70"};margin-right:7px;flex:none"></span>`;
       const kv = (k, v) => `<div class="tile" style="padding:8px 11px"><div class="k" style="font-size:11.5px">${k}</div><div class="v" style="font-size:16px;margin-top:2px">${v}</div></div>`;
+      const r0 = (x, d = 0) => (x == null ? "–" : x.toLocaleString("da-DK", { maximumFractionDigits: d, minimumFractionDigits: d }));
       const since = (t) => {
-        const d = new Date(t);
+        const d = typeof t === "number" ? new Date(t * 1000) : new Date(t);
         if (isNaN(d)) return "–";
         const m = Math.max(0, Math.round((now - d) / 60000));
         return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} t` : `${Math.round(m / 1440)} d`;
       };
-      const unifi = Object.keys(ents).filter((e) => ents[e].platform === "unifi" && this.s(e) && !ents[e].hidden);
-      if (!unifi.length)
+      const all = Object.keys(ents).filter((e) => PLAT.includes(ents[e].platform) && this.s(e));
+      if (!all.length)
         return `<div class="card" style="left:0;top:0;width:1247px;height:616px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
           <div style="font-size:64px">🛜</div><div style="font-size:26px;font-weight:700;margin-top:10px">UniFi er ikke koblet på endnu</div>
-          <div class="muted" style="font-size:15px;max-width:560px;margin-top:10px;line-height:1.5">Tilføj integrationen <b>UniFi Network</b> i Home Assistant (Indstillinger › Enheder og tjenester) med adressen på Dream Machine og et lokalt UniFi-login. Så dukker routeren, switchen, access points og alle enheder op her af sig selv.</div></div>`;
-      // gruppér pr. enhed
+          <div class="muted" style="font-size:15px;max-width:560px;margin-top:10px;line-height:1.5">Tilføj UniFi-integrationen i Home Assistant med adressen på Dream Machine og et lokalt UniFi-login. Så dukker routeren, switchen, access points og alle enheder op her af sig selv.</div></div>`;
       const byDev = {};
-      unifi.forEach((e) => { const d = ents[e].device_id || "_"; (byDev[d] ||= []).push(e); });
-      const infra = [], wlans = [], clients = [];
+      all.forEach((e) => { (byDev[ents[e].device_id || "_"] ||= []).push(e); });
+      const find = (list, re, dom = "sensor.") => list.find((e) => e.startsWith(dom) && re.test(key(e)));
+      let ctl = null;
+      const infra = [], clients = [];
       Object.entries(byDev).forEach(([id, list]) => {
         const dv = devs[id] || {};
         const model = String(dv.model || "");
-        const name = dv.name_by_user || dv.name || this.a(list[0], "friendly_name") || id;
-        const pick = (fn) => list.find(fn);
-        if (/wlan/i.test(model)) {
-          const s = pick((e) => e.startsWith("sensor."));
-          wlans.push({ id, name, sensor: s, sw: pick((e) => e.startsWith("switch.")), qr: pick((e) => e.startsWith("image.")) });
+        const name = dv.name_by_user || dv.name || id;
+        const tracker = list.find((e) => e.startsWith("device_tracker."));
+        if (/controller/i.test(model) || list.some((e) => /wan_download|wan_link/.test(key(e)))) {
+          ctl = { list };
           return;
         }
-        const tracker = pick((e) => e.startsWith("device_tracker."));
-        const sensors = list.filter((e) => e.startsWith("sensor."));
-        const isInfra = /ubiquiti/i.test(dv.manufacturer || "") && model && sensors.some((e) => dc(e) === "timestamp" || /cpu|memory|hukommelse|temperat/.test(tk(e)));
-        if (isInfra) {
-          const kind = /udm|uxg|usg|ucg|dream|gateway|udr|ux/i.test(model) ? "gw" : /usw|switch|us-|usl|usm|usp/i.test(model) ? "sw" : /uap|u6|u7|ac-|nano|lite|pro|mesh|ap/i.test(model) ? "ap" : "other";
-          const poe = sensors.filter((e) => unit(e) === "W" && /poe/.test(tk(e)));
+        if (/ubiquiti/i.test(dv.manufacturer || "") && model && !tracker) {
+          const kind = /^(udm|uxg|usg|ucg|udr|ux)|dream|gateway/i.test(model) ? "gw" : /^us|switch/i.test(model) ? "sw" : /^(ua|u6|u7|uap)|ap/i.test(model) ? "ap" : "other";
+          const cpu = find(list, /cpu/);
           infra.push({
-            id, name, model, kind, sw: dv.sw_version,
-            state: val(sensors.find((e) => dc(e) === "enum" && /state|tilstand/.test(tk(e)))) || (tracker ? (val(tracker) === "home" ? "connected" : "disconnected") : null),
-            up: val(sensors.find((e) => dc(e) === "timestamp")),
-            temp: num(sensors.find((e) => dc(e) === "temperature")),
-            cpu: num(sensors.find((e) => unit(e) === "%" && /cpu/.test(tk(e)))),
-            mem: num(sensors.find((e) => unit(e) === "%" && /memory|hukommelse/.test(tk(e)))),
-            cl: num(sensors.find((e) => /client|klient/.test(tk(e)) && !unit(e))),
-            poe: poe.reduce((a, e) => a + (num(e) || 0), 0),
-            poePorts: poe.filter((e) => (num(e) || 0) > 0.05).length,
+            id, name, model, kind, list,
+            on: cpu ? ok(cpu) : null,
+            hot: val(find(list, /overheat/, "binary_sensor.")) === "on",
+            cpu: num(cpu), mem: num(find(list, /memory|hukommelse/)),
+            cl: num(find(list, /client|klient/)),
+            sat: num(find(list, /satisfaction/)),
+            poe: num(list.find((e) => e.startsWith("sensor.") && unit(e) === "W" && /poe/.test(key(e)) && !/port_\d/.test(e))),
+            ports: num(find(list, /active_ports/)),
+            uplink: val(find(list, /uplink/)),
             upd: list.find((e) => e.startsWith("update.") && val(e) === "on"),
-            restart: list.find((e) => e.startsWith("button.") && /restart|genstart/.test(tk(e)) && !/port|power_cycle|strøm/.test(tk(e))),
+            locate: find(list, /locate/, "switch."),
           });
           return;
         }
         if (tracker) {
-          const rx = num(sensors.find((e) => /rx|modtag/.test(tk(e)) && unit(e)));
-          const tx = num(sensors.find((e) => /tx|send/.test(tk(e)) && unit(e)));
-          clients.push({ e: tracker, name: this.a(tracker, "friendly_name") || name, on: val(tracker) === "home", ip: this.a(tracker, "ip"), host: this.a(tracker, "host_name"), rx, tx, last: this.s(tracker)?.last_changed });
+          const A = this.s(tracker).attributes;
+          clients.push({ e: tracker, name: A.friendly_name || name, on: val(tracker) === "home", ip: A.ip, wired: A.is_wired === true, guest: A.is_guest === true, ssid: A.essid, net: A.network, last: A.last_seen || this.s(tracker).last_changed });
         }
       });
-      // klienter uden enhed (ældre opsætning)
-      unifi.filter((e) => e.startsWith("device_tracker.") && !ents[e].device_id).forEach((e) => clients.push({ e, name: this.a(e, "friendly_name") || e, on: val(e) === "home", ip: this.a(e, "ip"), last: this.s(e)?.last_changed }));
       const ORDER = { gw: 0, sw: 1, ap: 2, other: 3 };
       infra.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.name.localeCompare(b.name, "da"));
       const gw = infra.find((d) => d.kind === "gw");
-      const okState = (s) => (s == null ? null : /^(connected|online|forbundet)$/i.test(s));
       // ---------------- Internet (venstre)
-      const all = Object.keys(H.states);
-      const findS = (re) => (N.speedtest && N.speedtest[re]) || all.find((e) => e.startsWith("sensor.") && /speedtest/.test(e) && new RegExp(re).test(e));
-      const dl = num(findS("download")), ul = num(findS("upload")), ping = num(findS("ping"));
-      const wanOk = gw ? okState(gw.state) : null;
-      const IK = { gw: "🌐", sw: "🔀", ap: "📶", other: "▫️" };
-      const gwHtml = gw
-        ? `<div class="between" style="margin-top:12px"><div><div style="font-size:28px;font-weight:700;display:flex;align-items:center">${dot(wanOk)}${wanOk === false ? "Afbrudt" : "Online"}</div>
-             <div class="muted" style="font-size:13px;margin-top:2px">${esc(gw.name)} · ${esc(gw.model)}</div></div><div style="font-size:44px">🌐</div></div>
-           ${dl != null || ul != null ? `<div class="lbl" style="margin:16px 0 8px">Internethastighed</div>
-           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${kv("↓ Download", `${dl != null ? Math.round(dl) : "–"} <small class="muted">Mbit/s</small>`)}${kv("↑ Upload", `${ul != null ? Math.round(ul) : "–"} <small class="muted">Mbit/s</small>`)}${kv("Ping", `${ping != null ? Math.round(ping) : "–"} <small class="muted">ms</small>`)}</div>`
-             : `<div class="tile muted" style="margin-top:14px;font-size:12.5px;line-height:1.45">Internethastighed: tilføj integrationen <b>Speedtest.net</b> i Home Assistant, så vises download, upload og ping her.</div>`}
-           <div class="lbl" style="margin:16px 0 6px">Router</div>
+      const C = ctl ? ctl.list : [];
+      const cs = (re) => find(C, re);
+      const wanE = C.find((e) => e.startsWith("binary_sensor.") && /wan_link/.test(key(e)) && !/wan2/.test(e));
+      const wanOk = wanE ? val(wanE) === "on" : gw ? gw.on : null;
+      const isp = val(cs(/isp_name/));
+      const dl = num(cs(/wan_download/)), ul = num(cs(/wan_upload/)), lat = num(cs(/wan_latency/));
+      const avail = num(cs(/wan_availability/)), usage = num(cs(/monthly_usage/));
+      const stRun = val(cs(/speedtest_last_run/));
+      const sDl = num(cs(/speedtest_download/)) || num(N.speedtest?.download), sUl = num(cs(/speedtest_upload/)) || num(N.speedtest?.upload), sPing = num(cs(/speedtest_ping/)) || num(N.speedtest?.ping);
+      const hasSt = sDl > 0 || sUl > 0;
+      const gwHtml = `<div class="between" style="margin-top:12px"><div><div style="font-size:28px;font-weight:700;display:flex;align-items:center">${dot(wanOk)}${wanOk === false ? "Ingen forbindelse" : "Online"}</div>
+             <div class="muted" style="font-size:13px;margin-top:2px">${esc(isp || "Internet")}${avail != null ? ` · oppe ${r0(avail, avail < 100 ? 1 : 0)} %` : ""}</div></div><div style="font-size:44px">🌐</div></div>
+           <div class="lbl" style="margin:16px 0 8px">Trafik lige nu</div>
+           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${kv("↓ Ned", `${r0(dl, dl != null && dl < 10 ? 1 : 0)} <small class="muted">Mbit/s</small>`)}${kv("↑ Op", `${r0(ul, ul != null && ul < 10 ? 1 : 0)} <small class="muted">Mbit/s</small>`)}${kv("Svartid", `${r0(lat)} <small class="muted">ms</small>`)}</div>
+           ${hasSt
+             ? `<div class="lbl" style="margin:14px 0 8px">Hastighedstest${ok(cs(/speedtest_last_run/)) ? ` <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ${since(stRun)} siden</span>` : ""}</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${kv("↓ Download", `${r0(sDl)} <small class="muted">Mbit/s</small>`)}${kv("↑ Upload", `${r0(sUl)} <small class="muted">Mbit/s</small>`)}${kv("Ping", `${r0(sPing)} <small class="muted">ms</small>`)}</div>`
+             : `<div class="tile muted" style="margin-top:12px;font-size:12.5px;line-height:1.45">Ingen hastighedstest endnu. Kør en i UniFi-appen (Internet › Speed Test), så vises download og upload her.</div>`}
+           ${usage != null ? `<div style="display:grid;grid-template-columns:1fr;gap:6px;margin-top:8px">${kv("Forbrug denne måned", `${r0(usage, 1)} <small class="muted">GB</small>`)}</div>` : ""}
+           ${gw ? `<div class="lbl" style="margin:14px 0 4px">Router · ${esc(gw.name)}</div>
            ${gw.cpu != null ? `<div class="between" style="font-size:13px;margin-top:6px"><span>CPU</span><b>${Math.round(gw.cpu)} %</b></div>${bar(gw.cpu, gw.cpu > 80 ? "#b9737b" : "#6d8883")}` : ""}
-           ${gw.mem != null ? `<div class="between" style="font-size:13px;margin-top:8px"><span>Hukommelse</span><b>${Math.round(gw.mem)} %</b></div>${bar(gw.mem, gw.mem > 85 ? "#b9737b" : "#6d8883")}` : ""}
-           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${kv("Temperatur", gw.temp != null ? `${Math.round(gw.temp)}°` : "–")}${kv("Oppe i", gw.up ? since(gw.up) : "–")}</div>
-           ${gw.upd ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(201,184,102,.15);color:#d8cb8a;font-size:12.5px;font-weight:600">⬆ Ny firmware klar til routeren</div>` : ""}`
-        : `<div class="muted" style="margin-top:14px">Routeren (Dream Machine) blev ikke fundet i UniFi-integrationen.</div>`;
+           ${gw.mem != null ? `<div class="between" style="font-size:13px;margin-top:8px"><span>Hukommelse</span><b>${Math.round(gw.mem)} %</b></div>${bar(gw.mem, gw.mem > 85 ? "#b9737b" : "#6d8883")}` : ""}` : ""}`;
       // ---------------- Udstyr (midten)
+      const IK = { gw: "🌐", sw: "🔀", ap: "📶", other: "▫️" };
       const devRow = (d) => `<div class="tile" style="padding:10px 12px;margin-top:7px">
-          <div class="between"><div class="ellipsis" style="display:flex;align-items:center;font-weight:600;font-size:14.5px">${dot(okState(d.state))}${IK[d.kind]} ${esc(d.name)}</div>
-            <span class="muted" style="font-size:11.5px;flex:none;margin-left:8px">${esc(d.model)}</span></div>
-          <div class="muted" style="font-size:12px;margin-top:4px;display:flex;gap:12px;flex-wrap:wrap">
+          <div class="between"><div class="ellipsis" style="display:flex;align-items:center;font-weight:600;font-size:14.5px">${dot(d.hot ? false : d.on)}${IK[d.kind]} ${esc(d.name)}</div>
+            ${d.locate ? `<button data-a="toggle" data-e="${esc(d.locate)}" class="btn" style="height:26px;padding:0 9px;font-size:11.5px;flex:none;${val(d.locate) === "on" ? "background:var(--gold,#c9b866);border-color:#c9b866;color:#1c1c1e" : ""}">💡 ${val(d.locate) === "on" ? "Blinker" : "Find"}</button>` : ""}</div>
+          <div class="muted" style="font-size:12px;margin-top:5px;display:flex;gap:11px;flex-wrap:wrap">
+            <span>${esc(d.model)}</span>
             ${d.cl != null ? `<span>👥 ${Math.round(d.cl)} enheder</span>` : ""}
-            ${d.poe > 0 ? `<span>⚡ PoE ${d.poe.toFixed(1)} W · ${d.poePorts} porte</span>` : ""}
-            ${d.temp != null ? `<span>🌡 ${Math.round(d.temp)}°</span>` : ""}
+            ${d.poe != null ? `<span>⚡ PoE ${r0(d.poe, 1)} W</span>` : ""}
+            ${d.ports != null ? `<span>${Math.round(d.ports)} porte i brug</span>` : ""}
             ${d.cpu != null ? `<span>CPU ${Math.round(d.cpu)} %</span>` : ""}
-            ${d.up ? `<span>Oppe ${since(d.up)}</span>` : ""}
-            ${d.upd ? `<span style="color:#d8cb8a">⬆ firmware</span>` : ""}</div></div>`;
-      const nOk = infra.filter((d) => okState(d.state) !== false).length;
+            ${d.sat != null ? `<span style="color:${d.sat >= 90 ? "#8db596" : d.sat >= 70 ? "#c9b866" : "#b9737b"}">Kvalitet ${Math.round(d.sat)} %</span>` : ""}
+            ${d.uplink && !["unknown", "unavailable"].includes(d.uplink) ? `<span>↑ ${esc(d.uplink)}</span>` : ""}
+            ${d.hot ? `<span style="color:#e0a3aa">🔥 for varm</span>` : ""}
+            ${d.upd ? `<span style="color:#d8cb8a">⬆ ny firmware</span>` : ""}</div></div>`;
+      const nOk = infra.filter((d) => d.on !== false).length;
       const devHtml = infra.length ? `<div style="max-height:548px;overflow:auto;margin-top:6px">${infra.map(devRow).join("")}</div>` : `<div class="muted" style="margin-top:14px">Intet UniFi-udstyr fundet.</div>`;
       // ---------------- Enheder (højre)
       const view = this.ui.netView || "online";
-      const shown = clients.filter((c) => view === "all" || c.on).sort((a, b) => (b.on - a.on) || a.name.localeCompare(b.name, "da"));
-      const per = wlans.length ? 9 : 12;
+      const online = clients.filter((c) => c.on);
+      const shown = (view === "all" ? clients : view === "wired" ? online.filter((c) => c.wired) : view.startsWith("ssid:") ? online.filter((c) => c.ssid === view.slice(5)) : online).sort((a, b) => b.on - a.on || a.name.localeCompare(b.name, "da"));
+      const per = 10;
       const pages = Math.max(1, Math.ceil(shown.length / per));
       const pg = Math.min(this.ui.netPage || 0, pages - 1);
-      const guest = new RegExp(N.guest || "gæst|guest", "i");
-      const wlanHtml = wlans.length
-        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${wlans
-            .map((w) => {
-              const on = w.sw ? val(w.sw) === "on" : true;
-              const n = num(w.sensor);
-              const canTog = w.sw && guest.test(w.name);
-              return `<${canTog ? `button data-a="toggle" data-e="${esc(w.sw)}"` : "div"} class="tile" style="padding:6px 10px;font-size:12.5px;opacity:${on ? 1 : 0.5};display:flex;align-items:center;gap:6px">📶 <b>${esc(w.name)}</b> <span class="muted">${on ? `${n != null ? n : "–"} enh.` : "slukket"}</span>${canTog ? `<span style="color:${on ? "#8db596" : "#8e8e93"};font-weight:700">${on ? "Til" : "Fra"}</span>` : ""}</${canTog ? "button" : "div"}>`;
-            })
-            .join("")}</div>`
-        : "";
+      const ssids = {};
+      online.forEach((c) => { if (!c.wired && c.ssid) ssids[c.ssid] = (ssids[c.ssid] || 0) + 1; });
+      const wired = online.filter((c) => c.wired).length;
+      const chip = (k, l) => `<button data-a="netv" data-v="${esc(k)}" class="btn" style="height:30px;padding:0 11px;font-size:12px;${view === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`;
       const clRow = (c) => `<div class="tile" style="padding:7px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:${c.on ? 1 : 0.55}">
-          <div class="ellipsis" style="display:flex;align-items:center;font-size:13.5px;font-weight:600">${dot(c.on)}<span class="ellipsis">${esc(c.name)}</span></div>
+          <div class="ellipsis" style="display:flex;align-items:center;font-size:13.5px;font-weight:600">${dot(c.on)}<span style="margin-right:6px;font-size:12px">${c.wired ? "🔌" : "📶"}</span><span class="ellipsis">${esc(c.name)}</span>${c.guest ? ` <span class="muted" style="font-size:11px;margin-left:5px">gæst</span>` : ""}</div>
           <span class="muted" style="font-size:11.5px;flex:none">${c.on ? esc(c.ip || "") : `sidst ${since(c.last)}`}</span></div>`;
-      const onCount = clients.filter((c) => c.on).length;
-      const chip = (k, l) => `<button data-a="netv" data-v="${k}" class="btn" style="height:30px;padding:0 12px;font-size:12px;${view === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`;
-      const clHtml = `<div class="between" style="margin-top:10px"><div><span style="font-size:30px;font-weight:700">${onCount}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
+      const clHtml = `<div class="between" style="margin-top:10px"><div><span style="font-size:30px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
           <div class="row" style="gap:6px">${chip("online", "Online")}${chip("all", "Alle")}</div></div>
-        ${wlanHtml}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${Object.entries(ssids).map(([s, n]) => chip("ssid:" + s, `📶 ${esc(s)} <span style="opacity:.7;margin-left:4px">${n}</span>`)).join("")}${wired ? chip("wired", `🔌 Kabel <span style="opacity:.7;margin-left:4px">${wired}</span>`) : ""}</div>
         <div style="display:grid;gap:5px;margin-top:10px">${shown.slice(pg * per, pg * per + per).map(clRow).join("") || `<div class="muted">Ingen enheder</div>`}</div>
         ${pages > 1 ? `<div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:14px;align-items:center">
           <button data-a="netpg" data-v="${pg - 1}" class="btn" style="flex:1;height:36px;${pg === 0 ? "opacity:.35;pointer-events:none" : ""}">‹</button>
           <span class="muted" style="font-size:12.5px;min-width:60px;text-align:center">${pg + 1} / ${pages}</span>
           <button data-a="netpg" data-v="${pg + 1}" class="btn" style="flex:1;height:36px;${pg >= pages - 1 ? "opacity:.35;pointer-events:none" : ""}">›</button></div>` : ""}`;
       const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
-      return card(0, "Internet", "UniFi Dream Machine", gwHtml) + card(418, "Udstyr", `${nOk} af ${infra.length} online`, devHtml) + card(836, "Enheder på netværket", "UniFi", clHtml);
+      return card(0, "Internet", esc(gw ? gw.model : "UniFi"), gwHtml) + card(418, "Udstyr", `${nOk} af ${infra.length} online`, devHtml) + card(836, "Enheder på netværket", "UniFi", clHtml);
     }
 
     pHouse(now) {
