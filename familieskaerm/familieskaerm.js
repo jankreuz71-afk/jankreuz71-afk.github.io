@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.46";
+  const VERSION = "0.47";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -386,7 +386,7 @@
       { name: "Garage", x: 0, y: 0, w: 7.57, h: 7.85, floor: "conc" },
       { name: "Værelse 10", x: 7.57, y: 0, w: 4.02, h: 3.5 },
       { name: "Værelse 20", x: 11.59, y: 0, w: 3.36, h: 3.5 },
-      { name: "Depot", x: 14.95, y: 0, w: 1.64, h: 3.5, nolabel: true },
+      { name: "Depot", x: 14.95, y: 0, w: 1.64, h: 3.5 },
       { name: "Kontor", x: 16.59, y: 0, w: 2.47, h: 3.5, floor: "ltile" },
       { name: "Bad 1", x: 19.06, y: 0, w: 2.57, h: 3.5, floor: "tile" },
       { name: "Soveværelse", x: 21.63, y: 0, w: 4.7, h: 3.5 },
@@ -420,10 +420,9 @@
     ];
     const extraWalls = [{ h: 2.25, a: 19.06, b: 20.27, t: 0.1, k: "wall" }];
     const furniture = [
-      { x: 1.3, y: 4.6, w: 4.75, d: 1.95, h: 0.75, c: "#45605a" },           // bilen
       { x: 1.0, y: 0.75, w: 4.6, d: 1.3, h: 0.35, c: "#3d4446" },            // bådtrailer
-      { shape: "boat", pts: [[0.85, 0.45], [5.0, 0.45], [6.7, 1.4], [5.0, 2.35], [0.85, 2.35]], z: 0.35, h: 0.75, c: "#e9eeee" }, // båd langs vinduerne
-      { x: 0.55, y: 1.15, w: 0.4, d: 0.5, h: 0.95, z: 0.35, c: "#2c3133" },  // påhængsmotor
+      // Alumacraft 145 (aluminiumsjolle ca. 4,4 × 1,73 m), stævn mod porten/gavlen, Mercury 40 hk på agterspejlet
+      { shape: "boat", pts: [[0.95, 1.35], [1.55, 0.78], [2.45, 0.5], [5.35, 0.5], [5.35, 2.2], [2.45, 2.2], [1.55, 1.92]], z: 0.35, h: 0.62, c: "#c3cacc" },
       { x: 6.95, y: 0.3, w: 0.42, d: 1.1, h: 1.25, c: "#d9dddc" },           // teknikskab + inverter (tegning)
       // værelse 10 (fotos): mørkegrå sovesofa m. chaiselong og lyseblå puder, rundt træbord, mørkt skrivebord m. 2 skærme ved vinduet, akustikpaneler, TV på væg m. lavt TV-bord, golfbag
       { x: 7.8, y: 0.55, w: 0.9, d: 2.3, h: 0.42, c: "#4a4f53" }, { x: 7.8, y: 0.55, w: 0.22, d: 2.3, h: 0.78, c: "#42474b" }, { x: 8.7, y: 2.0, w: 0.75, d: 0.85, h: 0.42, c: "#4a4f53" },
@@ -433,8 +432,11 @@
       { x: 9.5, y: 0.25, w: 1.5, d: 0.7, h: 0.74, c: "#2a2d30" }, { x: 9.75, y: 0.3, w: 0.5, d: 0.05, h: 0.3, z: 0.74, c: "#0d0f10" }, { x: 10.3, y: 0.3, w: 0.5, d: 0.05, h: 0.3, z: 0.74, c: "#0d0f10" },
       { x: 10.0, y: 1.05, w: 0.55, d: 0.55, h: 0.5, c: "#1c1f20" }, { x: 11.1, y: 0.25, w: 0.3, d: 0.3, h: 1.0, c: "#3d4b45" }, // stol, golfbag
       { x: 11.1, y: 1.1, w: 0.4, d: 1.4, h: 0.4, c: "#d7cbb5" }, { x: 11.42, y: 1.2, w: 0.06, d: 1.2, h: 0.7, z: 0.5, c: "#0d0f10" }, // TV-bord + TV
-      // værelse 20 (brugeren): kun en dobbeltseng op ad venstre væg
-      { x: 11.72, y: 0.9, w: 2.05, d: 1.6, h: 0.45, c: "#a7b48f" }, { x: 11.75, y: 0.98, w: 0.4, d: 0.65, h: 0.13, z: 0.45, c: "#e3e8e6" }, { x: 11.75, y: 1.78, w: 0.4, d: 0.65, h: 0.13, z: 0.45, c: "#e3e8e6" },
+      // værelse 20 (brugeren): dobbeltseng ude midt i rummet, hovedgærde mod vest, natborde + tæppe
+      { x: 12.15, y: 0.75, w: 2.5, d: 2.0, h: 0.01, c: "#5d6a66" },
+      { x: 12.3, y: 0.95, w: 0.1, d: 1.6, h: 0.9, c: "#8a9480" },
+      { x: 12.4, y: 0.95, w: 2.05, d: 1.6, h: 0.45, c: "#a7b48f" }, { x: 12.45, y: 1.03, w: 0.4, d: 0.65, h: 0.13, z: 0.45, c: "#e3e8e6" }, { x: 12.45, y: 1.83, w: 0.4, d: 0.65, h: 0.13, z: 0.45, c: "#e3e8e6" },
+      { x: 12.3, y: 0.45, w: 0.45, d: 0.4, h: 0.5, c: "#c9a77a" }, { x: 12.3, y: 2.65, w: 0.45, d: 0.4, h: 0.5, c: "#c9a77a" },
       // kontor (fotos): hvidt skrivebord ved vinduesdøren m. skærm og sort stol, daybed m. lysegrønt tæppe, mørk kommode ved hovedgærdet
       { x: 16.75, y: 0.3, w: 1.3, d: 0.7, h: 0.74, c: "#e6e9e8" }, { x: 17.15, y: 0.35, w: 0.55, d: 0.06, h: 0.35, z: 0.74, c: "#15181a" },
       { x: 17.15, y: 1.1, w: 0.55, d: 0.55, h: 0.5, c: "#1c1f20" },
@@ -459,18 +461,18 @@
       { x: 15.28, y: 4.89, w: 1.0, d: 3.24, h: 0.04, z: 0.86, c: "#222527" },  // sort bordplade
       { x: 15.5, y: 6.9, w: 0.55, d: 0.45, h: 0.01, z: 0.9, c: "#0d0f10" },    // vask
       { x: 12.1, y: 5.1, w: 0.9, d: 0.65, h: 0.02, c: "#4a5458" }, { x: 12.1, y: 5.73, w: 0.9, d: 0.04, h: 1.1, c: "rgba(171,214,223,.35)" }, // bruser
-      { x: 16.7, y: 8.0, w: 2.2, d: 0.95, h: 0.74, c: "#c9a77a" },          // spisebord, lyst træ
-      ...[16.85, 17.55, 18.25].flatMap((x) => [{ x, y: 7.5, w: 0.45, d: 0.42, h: 0.45, c: "#b8925e" }, { x, y: 9.03, w: 0.45, d: 0.42, h: 0.45, c: "#b8925e" }]), // Wishbone-stole
+      { x: 17.25, y: 6.4, w: 0.95, d: 2.2, h: 0.74, c: "#c9a77a" },          // spisebord, lyst træ, på langs væk fra vinduerne
+      ...[6.55, 7.25, 7.95].flatMap((y) => [{ x: 16.8, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }, { x: 18.23, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }]), // Wishbone-stole
       // stue (fotos): beige hjørnesofa m. chaiselong og puf, lænestol m. skammel, kradsetræ, TV på væggen m. soundbar
-      { x: 21.0, y: 3.75, w: 3.3, d: 0.95, h: 0.42, c: "#b9ad99" }, { x: 21.0, y: 4.7, w: 0.95, d: 1.6, h: 0.42, c: "#b9ad99" },   // hjørnesofa
-      { x: 21.0, y: 3.75, w: 3.3, d: 0.22, h: 0.8, c: "#a99d89" }, { x: 21.0, y: 3.75, w: 0.22, d: 2.55, h: 0.8, c: "#a99d89" },
-      { x: 24.3, y: 3.75, w: 0.95, d: 1.75, h: 0.42, c: "#b9ad99" }, { x: 24.3, y: 3.75, w: 0.95, d: 0.22, h: 0.8, c: "#a99d89" }, // chaiselong
-      { x: 24.4, y: 5.6, w: 0.7, d: 0.6, h: 0.4, c: "#b9ad99" },                                                                  // puf
-      { x: 21.3, y: 4.05, w: 0.45, d: 0.4, h: 0.15, z: 0.42, c: "#5b6b5c" }, { x: 23.0, y: 4.05, w: 0.5, d: 0.4, h: 0.15, z: 0.42, c: "#7f9a8a" }, // puder
-      { x: 22.3, y: 5.0, w: 1.3, d: 0.7, h: 0.42, c: "#c9a77a" },                                                                 // sofabord
-      { x: 22.2, y: 6.05, w: 0.8, d: 0.85, h: 0.5, c: "#c8c2b6" }, { x: 22.2, y: 6.05, w: 0.8, d: 0.25, h: 1.05, c: "#bdb7aa" },  // lænestol
-      { x: 23.3, y: 6.3, w: 0.5, d: 0.45, h: 0.38, c: "#c8c2b6" }, { x: 21.95, y: 6.95, w: 0.4, d: 0.32, h: 0.48, c: "#c9a46a" }, // skammel, træsidebord
-      { x: 20.4, y: 6.55, w: 0.45, d: 0.45, h: 0.06, c: "#cdbb93" }, { x: 20.55, y: 6.7, w: 0.15, d: 0.15, h: 1.1, c: "#d8c69c" }, // kradsetræ
+      { x: 22.8, y: 3.75, w: 2.5, d: 0.95, h: 0.42, c: "#b9ad99" }, { x: 22.8, y: 4.7, w: 0.95, d: 1.6, h: 0.42, c: "#b9ad99" },   // hjørnesofa (fri af døren til soveværelset)
+      { x: 22.8, y: 3.75, w: 2.5, d: 0.22, h: 0.8, c: "#a99d89" }, { x: 22.8, y: 3.75, w: 0.22, d: 2.55, h: 0.8, c: "#a99d89" },
+      { x: 25.3, y: 3.75, w: 0.95, d: 1.75, h: 0.42, c: "#b9ad99" }, { x: 25.3, y: 3.75, w: 0.95, d: 0.22, h: 0.8, c: "#a99d89" }, // chaiselong
+      { x: 25.4, y: 5.6, w: 0.7, d: 0.55, h: 0.4, c: "#b9ad99" },                                                                 // puf
+      { x: 23.1, y: 4.05, w: 0.45, d: 0.4, h: 0.15, z: 0.42, c: "#5b6b5c" }, { x: 24.4, y: 4.05, w: 0.5, d: 0.4, h: 0.15, z: 0.42, c: "#7f9a8a" }, // puder
+      { x: 24.0, y: 4.95, w: 1.1, d: 0.65, h: 0.42, c: "#c9a77a" },                                                                // sofabord
+      { x: 23.95, y: 6.0, w: 0.8, d: 0.85, h: 0.5, c: "#c8c2b6" }, { x: 23.95, y: 6.6, w: 0.8, d: 0.25, h: 1.05, c: "#bdb7aa" },   // lænestol
+      { x: 24.95, y: 6.25, w: 0.45, d: 0.45, h: 0.38, c: "#c8c2b6" }, { x: 23.35, y: 6.55, w: 0.4, d: 0.32, h: 0.48, c: "#c9a46a" }, // skammel, træsidebord
+      { x: 22.15, y: 6.35, w: 0.45, d: 0.45, h: 0.06, c: "#cdbb93" }, { x: 22.3, y: 6.5, w: 0.15, d: 0.15, h: 1.1, c: "#d8c69c" },  // kradsetræ
       { x: 22.45, y: 7.68, w: 1.6, d: 0.06, h: 0.9, z: 0.35, c: "#0d0f10" }, { x: 22.75, y: 7.6, w: 1.0, d: 0.08, h: 0.08, z: 0.3, c: "#e6e8e8" }, // TV + soundbar
       { x: 23.0, y: 7.05, w: 0.5, d: 0.5, h: 0.22, c: "#2c3133" },                                                                // kattehule
       { x: 24.95, y: 6.85, w: 0.45, d: 0.45, h: 0.45, c: "#1c1f20" }, { x: 25.5, y: 6.95, w: 0.4, d: 0.4, h: 0.55, c: "#c9a77a" }, // sort Wishbone-stol, rundt bord
@@ -3885,11 +3887,17 @@
         if (f.shape === "boat") {
           const hull = mix(f.c, "#101416", dark * 0.7), z0 = f.z || 0, z1 = z0 + f.h;
           const b = extrude(f.pts, z0, z1, hull, mix(hull, "#2a3b44", 0.25));
-          // dæk/cockpit og ruder
-          const inner = [[1.2, 0.8], [3.6, 0.8], [3.6, 2.0], [1.2, 2.0]], cab = [[3.6, 0.9], [4.6, 0.9], [5.1, 1.4], [4.6, 1.9], [3.6, 1.9]];
-          b.svg += `<polygon points="${pts(inner.map((q) => P(q[0], q[1], z1)))}" fill="${mix("#8a7a66", "#1b1814", dark * 0.7)}"/>`;
-          const c2 = extrude(cab, z1, z1 + 0.35, mix("#cfd8da", "#2a3133", dark * 0.7), mix("#abd6df", "#203038", dark * 0.6));
-          b.svg += c2.svg;
+          // åben aluminiumsjolle: indvendig bund, 3 tofter, grøn stribe, Mercury 40 hk (sort kappe) på agterspejlet
+          const inner = [[1.35, 1.35], [1.8, 0.92], [2.55, 0.68], [5.2, 0.68], [5.2, 2.02], [2.55, 2.02], [1.8, 1.78]];
+          b.svg += `<polygon points="${pts(inner.map((q) => P(q[0], q[1], z1)))}" fill="${mix("#7d8789", "#15191a", dark * 0.7)}"/>`;
+          b.svg += `<polyline points="${pts([[1.55, 1.92], [2.45, 2.2], [5.35, 2.2]].map((q) => P(q[0], q[1], z0 + f.h * 0.62)))}" fill="none" stroke="${mix("#4f6b5a", "#121614", dark * 0.7)}" stroke-width="${(pr.s * 0.07).toFixed(1)}"/>`;
+          for (const tx of [2.2, 3.55, 4.85]) b.svg += extrude([[tx, 0.68], [tx + 0.3, 0.68], [tx + 0.3, 2.02], [tx, 2.02]], z1 - 0.06, z1 + 0.02, mix("#d6dcdd", "#202526", dark * 0.7), mix("#9aa3a5", "#191d1e", dark * 0.7)).svg;
+          const cowl = mix("#17191a", "#050606", dark * 0.5);
+          b.svg += extrude([[5.35, 1.27], [5.5, 1.27], [5.5, 1.43], [5.35, 1.43]], 0.25, z1, mix("#2a2d2e", "#080909", dark * 0.5), cowl).svg; // skaft
+          b.svg += extrude([[5.42, 1.1], [5.9, 1.12], [6.02, 1.35], [5.9, 1.58], [5.42, 1.6]], z1 + 0.05, z1 + 0.55, mix("#26292a", "#070808", dark * 0.5), cowl).svg; // kappe
+          const lp = P(5.72, 1.35, z1 + 0.56);
+          b.svg += `<text x="${lp[0].toFixed(1)}" y="${(lp[1] + 2).toFixed(1)}" text-anchor="middle" font-size="${Math.max(4, pr.s * 0.13).toFixed(1)}" font-weight="800" fill="#e8ecec" opacity="${(1 - dark * 0.5).toFixed(2)}" transform="rotate(${(-Math.atan2(pr.sn, pr.cs) * 180 / Math.PI).toFixed(1)} ${lp[0].toFixed(1)} ${lp[1].toFixed(1)})" letter-spacing=".3">MERCURY</text>`;
+          b.svg += extrude([[5.0, 1.32], [5.42, 1.32], [5.42, 1.38], [5.0, 1.38]], z1 + 0.25, z1 + 0.3, "#3a3d3e", "#2a2d2e").svg; // rorpind
           b.d += 1.5; // over traileren
           prisms.push(b);
           continue;
@@ -3931,7 +3939,8 @@
           ${on ? `<text y="31" text-anchor="middle" fill="#ffe9b0" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="31" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
       }
       // rumnavne
-      const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); return `<text x="${c[0].toFixed(1)}" y="${(c[1] + 4).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(223,230,228,.5)"}" font-size="${r.w * s < 70 ? 8 : 10}" font-weight="600" letter-spacing="1.3" pointer-events="none">${esc(r.name.toUpperCase())}</text>`; }).join("");
+      const RN = L.room_names || {};
+      const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); const nm = String(RN[r.name] || r.name).toUpperCase(); const fs = Math.max(6, Math.min(r.w * s < 70 ? 8 : 10, (r.w * s * 0.92) / (nm.length * 0.78))); return `<text x="${c[0].toFixed(1)}" y="${(c[1] + 4).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(223,230,228,.5)"}" font-size="${fs.toFixed(1)}" font-weight="600" letter-spacing="${fs < 8 ? 0.6 : 1.3}" pointer-events="none">${esc(nm)}</text>`; }).join("");
       this._catGeo = { pr, night, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
       const on = ids.filter((id) => this.v(id) === "on").length;
       const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">💡 ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
