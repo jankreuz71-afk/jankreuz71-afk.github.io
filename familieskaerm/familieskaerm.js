@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.23.1";
+  const VERSION = "0.24";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1232,7 +1232,25 @@
 
     // --- state helpers
     s(id) {
-      return id ? this._hass?.states?.[id] : undefined;
+      if (!id) return undefined;
+      const st = this._hass?.states?.[id];
+      // Bilen: Tesla Fleet vækker ikke bilen, og efter en HA-genstart er alt "unknown" til bilen vågner.
+      // Vis derfor sidst kendte værdi (gemt på iPad'en) i stedet for tomme felter.
+      const cp = this.cfg?.car?.prefix;
+      if (!cp || !id.includes(cp)) return st;
+      this._carLast = this._carLast || (() => { try { return JSON.parse(localStorage.getItem("fs_car_last") || "{}"); } catch (e) { return {}; } })();
+      const bad = !st || st.state === "unknown" || st.state === "unavailable";
+      if (!bad) {
+        const old = this._carLast[id];
+        if (!old || old.state !== st.state || old.t !== st.last_updated) {
+          this._carLast[id] = { state: st.state, attributes: st.attributes, t: st.last_updated };
+          clearTimeout(this._carLastT);
+          this._carLastT = setTimeout(() => { try { localStorage.setItem("fs_car_last", JSON.stringify(this._carLast)); } catch (e) {} }, 2000);
+        }
+        return st;
+      }
+      const c = this._carLast[id];
+      return c ? { entity_id: id, state: c.state, attributes: c.attributes || {}, last_updated: c.t, stale: true } : st;
     }
     v(id) {
       return this.s(id)?.state;
@@ -1387,6 +1405,8 @@
         flash: `button.${p}_flash_lights`,
         honk: `button.${p}_honk_horn`,
         location: `device_tracker.${p}_location`,
+        status: `binary_sensor.${p}_status`,
+        wake: `button.${p}_wake`,
       };
       return map[key];
     }
@@ -1764,9 +1784,17 @@
         return s === "open" || s === "on";
       };
       const fmtTtf = ttf ? `${Math.floor(ttf)} t ${Math.round((ttf % 1) * 60)} min` : "–";
+      const live = this._hass?.states?.[e("status")]?.state;
+      const batSt = this.s(e("battery"));
+      const asleep = live !== "on";
+      const since = batSt?.last_updated ? new Date(batSt.last_updated) : null;
+      const sinceTxt = since ? (sameDay(since, new Date()) ? "kl. " : `${since.getDate()}/${since.getMonth() + 1} kl. `) + hhmm(since) : "";
+      const sleepPill = asleep
+        ? `<button data-a="press" data-e="${esc(e("wake"))}" class="pill" style="background:#26262a;border:1px solid #45605a;color:#8fb3ad;cursor:pointer" title="Vækker bilen, så data hentes">💤 Sover${sinceTxt ? " · data " + sinceTxt : ""} · Væk</button>`
+        : "";
       return `
       <div class="card" style="left:0;top:0;width:411px;height:648px">
-        <div class="between"><span class="lbl">${esc(this.cfg.car.name)}</span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
+        <div class="between"><span class="lbl">${esc(this.cfg.car.name)}</span><span class="row" style="gap:6px">${sleepPill}<span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></span></div>
         <div style="height:200px;margin:6px 20px 0">${this.carVis()}</div>
         <div class="between" style="align-items:baseline;margin-top:6px"><div><span class="big" style="font-size:52px">${nf(bat, 0)}</span> <span style="color:var(--accent);font-weight:700;font-size:20px">%</span></div><span class="muted" style="font-size:13px">Ladegrænse ${nf(limit, 0)} %</span></div>
         <div class="bar" style="height:9px;margin-top:4px"><i style="width:${bat || 0}%"></i></div>
