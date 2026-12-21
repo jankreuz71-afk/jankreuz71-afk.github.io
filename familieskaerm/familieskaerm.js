@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.34";
+  const VERSION = "0.35";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -289,20 +289,26 @@
   const baseName = (n) => String(n || "").replace(QSUF, "").trim();
   const qtyOf = (it) => Math.max(1, parseInt(String(it?.description || "").match(/^\s*(\d+)/)?.[1] || String(it?.summary || "").match(QSUF)?.[1] || "1", 10));
 
+  // Hovedfaner (rækkefølge = navigationen) og underfaner
   const PAGES = [
-    ["home", "Overblik"],
-    ["car", "Bil"],
-    ["heat", "Varme"],
-    ["power", "Strøm"],
+    ["home", "Hjem"],
     ["cal", "Kalender"],
     ["weather", "Vejr"],
-    ["music", "Spotify"],
-    ["ball", "Sport"],
-    ["map", "Vænget"],
     ["house", "Kameraer"],
+    ["light", "Lys"],
+    ["power", "Energi"],
+    ["car", "Bil"],
     ["appl", "Apparater"],
-    ["net", "Netværk"],
+    ["music", "Underholdning"],
   ];
+  const SUBS = {
+    cal: [["cal", "Kalender"], ["map", "Vænget"]],
+    house: [["house", "Kameraer"], ["net", "Netværk"]],
+    power: [["power", "Strøm"], ["heat", "Varme"]],
+    music: [["music", "Spotify"], ["ball", "Sport"]],
+  };
+  const ALLPAGES = PAGES.concat(...Object.values(SUBS)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0]) === i);
+  const mainOf = (k) => Object.keys(SUBS).find((m) => SUBS[m].some((x) => x[0] === k)) || k;
 
   // ---------------------------------------------------------------------------
   // Hjælpere
@@ -510,6 +516,7 @@
         `<path fill="currentColor" fill-rule="evenodd" d="M4.6 10.4 6.2 6A2.2 2.2 0 0 1 8.3 4.6h7.4A2.2 2.2 0 0 1 17.8 6l1.6 4.4A2 2 0 0 1 21 12.4V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1V18h-7v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-4.6a2 2 0 0 1 1.6-2zM6.8 10.2h10.4l-1.2-3.4a.8.8 0 0 0-.7-.5H8.7a.8.8 0 0 0-.7.5zM6.5 15.2a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm11 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/>`,
         s
       ),
+    bulb: (s) => svg(`<path fill="currentColor" d="M12 2.5a7 7 0 0 0-4.2 12.6c.7.5 1.2 1.3 1.2 2.2v.7h6v-.7c0-.9.5-1.7 1.2-2.2A7 7 0 0 0 12 2.5zM9 19.5h6v.5a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z"/>`, s),
     thermo: (s) =>
       svg(`<path fill="currentColor" d="M9.5 4.5a2.5 2.5 0 0 1 5 0v8.7a4.6 4.6 0 1 1-5 0z"/>`, s),
     bolt: (s) => svg(`<path fill="currentColor" d="M13.5 2 4.5 13.6h6.2L9.6 22l9.4-12.4h-6.3z"/>`, s),
@@ -775,14 +782,17 @@
     --yellow:#c9b866; --green:#8db596; --red:#b9737b; --blue:#abd6df; --amber:#c9b866; }
 
   header { position:absolute; left:20px; right:20px; top:18px; height:50px; display:flex; align-items:center; }
-  .brand { display:flex; align-items:center; gap:12px; width:300px; }
+  .brand { display:flex; align-items:center; gap:12px; width:380px; flex:none; }
+  .subs { display:flex; gap:4px; margin-left:8px; background:#1c1c1e; border:1px solid #2c2c30; border-radius:12px; padding:3px; }
+  .subs button { height:28px; padding:0 11px; border-radius:9px; font-size:13px; font-weight:600; color:#9a9aa0; }
+  .subs button.on { background:#2b3d39; color:#eee; }
   .brand img { width:40px; height:40px; border-radius:10px; object-fit:cover; }
   .brand small { display:block; font-size:13px; color:#b9b9be; line-height:1.1; }
   .brand b { display:block; font-size:21px; font-weight:700; line-height:1.15; letter-spacing:-.2px; }
   nav { flex:1; display:flex; justify-content:center; gap:18px; }
   nav button { width:38px; height:44px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#9cc3bd; position:relative; }
   nav button.on::after { content:""; position:absolute; bottom:0; width:24px; height:3px; border-radius:2px; background:#f2f2f2; }
-  .clock { width:300px; text-align:right; }
+  .clock { width:220px; flex:none; text-align:right; }
   .clock b { display:block; font-size:25px; font-weight:700; letter-spacing:-.3px; line-height:1.05; }
   .clock small { font-size:13px; color:#b9b9be; }
 
@@ -851,7 +861,7 @@
       this.attachShadow({ mode: "open" });
       this.cfg = DEFAULTS;
       this.page = (location.hash || "").replace("#", "") || "home";
-      if (!PAGES.find((p) => p[0] === this.page)) this.page = "home";
+      if (!ALLPAGES.find((p) => p[0] === this.page)) this.page = "home";
       this.data = { daily: [], hourly: [], events: [], todo: [], browse: {}, elHist: null, roomHist: {}, fixtures: {}, sugg: null, suggQ: "" };
       this.ui = { room: null, calMonth: startOfDay(new Date()), calDay: startOfDay(new Date()), musicTab: "playlists", musicPage: 0, ballTab: "next", dialog: null, calView: null, calHide: [] };
       this.lastTouch = Date.now();
@@ -1499,13 +1509,15 @@
       const active = this.shadowRoot.activeElement;
       if (active && (active.tagName === "INPUT" || active.tagName === "SELECT")) return;
       const now = new Date();
-      const title = PAGES.find((p) => p[0] === this.page)[1];
+      const title = (SUBS[mainOf(this.page)] || []).find((p) => p[0] === this.page)?.[1] || ALLPAGES.find((p) => p[0] === this.page)[1];
+      const main = mainOf(this.page);
+      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
-        <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div></div>
-        <nav>${PAGES.map(([k]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}" aria-label="${k}">${I[k === "appl" ? "plug" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
+        <nav>${PAGES.map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "plug" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -1775,7 +1787,7 @@
           <button data-a="dialog" data-v="lights" aria-label="Styr lys" style="width:54px;height:54px;border-radius:50%;border:2px solid #c9b866;display:flex;align-items:center;justify-content:center;background:#2a2a2e;color:#8fb3ad">${I.lights(28)}</button>
           <div style="flex:1;min-width:0"><div class="between"><span class="lbl">${esc(this.cfg.lights.label)} · hjemmet</span><span class="pill ${lightsOn ? "yellow" : ""}">${lightsOn ? lightsOn + " tændt" : "Alt slukket"}</span></div>
             <div style="font-size:14.5px;margin-top:4px">${lightsOn ? `${lightsOn} lys er tændt lige nu` : "Ingen lys tændt"}</div>
-            <div class="row" style="gap:16px;margin-top:2px"><button data-a="dialog" data-v="lights" style="font-size:13px;color:var(--accent)">Styr lys ›</button>${lightsOn ? `<button data-a="lights_off" style="font-size:13px;color:#e0a9ae">⏻ Sluk alt</button>` : ""}</div></div>
+            <div class="row" style="gap:16px;margin-top:2px"><button data-a="page" data-v="light" style="font-size:13px;color:var(--accent)">Styr lys ›</button>${lightsOn ? `<button data-a="lights_off" style="font-size:13px;color:#e0a9ae">⏻ Sluk alt</button>` : ""}</div></div>
         </div>
       </div>
 
@@ -3363,11 +3375,13 @@
       }
     }
 
-    vLights() {
+    pLight() {
+      return this.vLights(true);
+    }
+    vLights(asPage) {
       const L = this.cfg.lights || {};
       const ids = this._lightIds();
-      const rows = ids
-        .map((id) => {
+      const rowOf = (id) => {
           const st = this.s(id);
           const on = st.state === "on";
           const pct = on && st.attributes.brightness != null ? Math.round((st.attributes.brightness / 255) * 100) : null;
@@ -3377,8 +3391,8 @@
             <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:15px">${esc(nm)}</div><div class="muted" style="font-size:12.5px">${on ? (pct != null ? pct + " %" : "Tændt") : st.state === "unavailable" ? "Ikke forbundet" : "Slukket"}</div></div>
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="-25" class="btn c-down" style="width:46px">−</button>
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="25" class="btn c-up" style="width:46px">+</button></div>`;
-        })
-        .join("");
+      };
+      const rows = ids.map(rowOf).join("");
       const moods = this._moods();
       const moodBtns = moods
         .map((m) => {
@@ -3393,6 +3407,31 @@
         ? plans.map((p) => `<div class="row sep" style="gap:10px;padding:8px 0"><span style="flex:1;font-size:14px;${p.on ? "" : "opacity:.5"}">${esc(p.name)}</span><button type="button" data-a="toggle" data-e="${esc(p.entity)}" class="pill ${p.on ? "accent" : ""}" style="border:0">${p.on ? "Aktiv" : "Pause"}</button><button type="button" data-a="wizplan_del" data-v="${esc(p.id)}" style="color:#b9737b;font-size:20px;width:30px">×</button></div>`).join("")
         : `<div class="muted" style="font-size:13px;padding:4px 0 6px">Ingen planer endnu.</div>`;
       const dayBox = WDAYS.map(([k, n]) => `<label style="display:flex;align-items:center;gap:4px;font-size:13px;padding:6px 8px;border-radius:9px;background:#2a2a2e"><input type="checkbox" name="d" value="${k}" checked style="accent-color:#6d8883;margin:0;width:16px;height:16px;padding:0">${n}</label>`).join("");
+      const planForm = `        <form data-f="wizplan" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+          <div class="row" style="gap:8px"><input type="time" name="t" value="07:00" required style="width:130px;margin:0"><select name="m" style="flex:1;margin:0">${moods.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select><button type="submit" class="btn primary" style="width:96px;height:44px">Gem</button></div>
+          <div class="row" style="gap:6px;flex-wrap:wrap">${dayBox}</div>
+          ${this.ui.planMsg ? `<div class="muted" style="font-size:12.5px">${esc(this.ui.planMsg)}</div>` : ""}
+        </form>`;
+      if (asPage) {
+        // Lys-fanen: grupperet pr. rum (WiZ nu, Philips Hue m.fl. kommer automatisk med)
+        const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || "Øvrige"; };
+        const groups = {};
+        ids.forEach((id) => (groups[areaOf(id)] = groups[areaOf(id)] || []).push(id));
+        const on = ids.filter((id) => this.v(id) === "on").length;
+        const roomCards = Object.entries(groups).map(([room, list]) => `<div class="lbl" style="margin:12px 0 2px">${esc(room)} · ${list.filter((id) => this.v(id) === "on").length}/${list.length} tændt</div>${list.map(rowOf).join("")}`).join("");
+        return `
+        <div class="card" style="left:0;top:0;width:1248px;height:150px">
+          <div class="between"><span class="lbl">Stemninger</span><span class="muted" style="font-size:13px">${on} af ${ids.length} lys tændt${on ? ` · <button data-a="lights_off" style="color:#e0a9ae;font-size:13px">⏻ Sluk alt</button>` : ""}</span></div>
+          <div class="row" style="gap:18px;margin-top:10px">${moodBtns}</div></div>
+        <div class="card" style="left:0;top:166px;width:780px;height:482px;overflow:auto">
+          <div class="lbl">Lys i huset</div>
+          ${roomCards || `<div class="muted" style="margin-top:10px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant (Indstillinger › Enheder og tjenester).</div>`}</div>
+        <div class="card" style="left:796px;top:166px;width:452px;height:482px;overflow:auto">
+          <div class="lbl">Planlæg</div>
+          ${planRows}
+          ${planForm}
+          <div class="muted" style="font-size:12px;margin-top:14px">Philips Hue: tilføj "Philips Hue" under Indstillinger › Enheder og tjenester og tryk på knappen på Hue-broen. Lysene og Hue-scener kommer så automatisk med her.</div></div>`;
+      }
       return `<div class="overlay"><div class="dialog" style="width:620px;max-height:700px;overflow:auto">
         <div class="between"><h3>${esc(L.label || "Lys")}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
         <div class="lbl" style="margin:6px 0 10px">Stemninger</div>
@@ -3400,11 +3439,7 @@
         ${rows || `<div class="muted">Ingen lys fundet endnu. WiZ-pærerne dukker op under Indstillinger › Enheder og tjenester, så snart Home Assistant kører.</div>`}
         <div class="lbl" style="margin:16px 0 4px">Planlæg</div>
         ${planRows}
-        <form data-f="wizplan" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
-          <div class="row" style="gap:8px"><input type="time" name="t" value="07:00" required style="width:130px;margin:0"><select name="m" style="flex:1;margin:0">${moods.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select><button type="submit" class="btn primary" style="width:96px;height:44px">Gem</button></div>
-          <div class="row" style="gap:6px;flex-wrap:wrap">${dayBox}</div>
-          ${this.ui.planMsg ? `<div class="muted" style="font-size:12.5px">${esc(this.ui.planMsg)}</div>` : ""}
-        </form>
+        ${planForm}
       </div></div>`;
     }
 
@@ -3500,7 +3535,10 @@
           this.ui.cam = v || null;
           break;
         case "page":
+          this.ui.sub = this.ui.sub || {};
+          if (SUBS[v] && mainOf(this.page) !== v) v = this.ui.sub[v] || v;
           this.page = v;
+          this.ui.sub[mainOf(v)] = v;
           history.replaceState(null, "", "#" + v);
           break;
         case "room":
