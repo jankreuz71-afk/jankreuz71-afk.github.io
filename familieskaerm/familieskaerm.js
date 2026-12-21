@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.12.0";
+  const VERSION = "0.14.0";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -195,6 +195,12 @@
     return CAT_META[c]?.[1] || "🛒";
   };
   const itemCat = (n) => catItems.find((x) => x.k === String(n || "").toLowerCase())?.c || null;
+
+  // Antal ligger i beskrivelsen (Bring! kalder den "specifikation"), fx "2 stk"
+  // Lister uden beskrivelse (fx HA's indkøbsliste) får antallet som " ×2" bag navnet
+  const QSUF = /\s*[×x]\s*(\d+)\s*$/i;
+  const baseName = (n) => String(n || "").replace(QSUF, "").trim();
+  const qtyOf = (it) => Math.max(1, parseInt(String(it?.description || "").match(/^\s*(\d+)/)?.[1] || String(it?.summary || "").match(QSUF)?.[1] || "1", 10));
 
   const PAGES = [
     ["home", "Overblik"],
@@ -515,25 +521,80 @@
     return `<svg width="${size}" height="${size}" viewBox="0 0 60 60">${sun}${body}</svg>`;
   };
 
-  // Tesla Model Y (sideprofil, crossover med faldende taglinje)
+  // Hvid Tesla Model Y i 3/4-positur (egen tegning, ingen eksterne billeder)
   const carSvg = () => `
-  <svg viewBox="0 0 320 124" width="100%" height="100%">
-    <defs>
-      <linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3f4f2"/><stop offset=".55" stop-color="#cdd1cf"/><stop offset="1" stop-color="#7d8482"/></linearGradient>
-      <linearGradient id="cw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b3533"/><stop offset="1" stop-color="#101615"/></linearGradient>
-      <radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
-    </defs>
-    <ellipse cx="160" cy="112" rx="148" ry="8" fill="url(#sh)"/>
-    <!-- karrosseri: kort front, høj tagbue, faldende bagrude (crossover) -->
-    <path d="M12 92c-1-9 1-17 7-21l9-4c16-5 38-9 58-11 16-17 36-30 64-33 30-3 60 1 86 14 18 9 32 19 44 30 6 5 9 11 9 18v9c0 5-3 8-8 8H20c-5 0-8-3-8-8z" fill="url(#cb)"/>
-    <path d="M96 56c15-15 33-25 56-27 28-3 54 3 78 14 8 4 18 10 24 15 2 2 1 3-2 3H98c-3 0-4-3-2-5z" fill="url(#cw)"/>
-    <path d="M168 29v32" stroke="#cdd1cf" stroke-width="3.5"/>
-    <path d="M20 74c10-3 22-5 34-6" stroke="#e8f4f6" stroke-width="3" stroke-linecap="round" opacity=".95"/>
-    <path d="M292 66l12 3" stroke="#b9737b" stroke-width="3" stroke-linecap="round"/>
-    <path d="M60 82h222" stroke="#9aa09e" stroke-width="1" opacity=".5"/>
-    <circle cx="78" cy="98" r="21" fill="#161a1a"/><circle cx="78" cy="98" r="13" fill="#5d6563"/><circle cx="78" cy="98" r="4" fill="#232828"/>
-    <circle cx="250" cy="98" r="21" fill="#161a1a"/><circle cx="250" cy="98" r="13" fill="#5d6563"/><circle cx="250" cy="98" r="4" fill="#232828"/>
-  </svg>`;
+  <svg viewBox="0 0 480 206" width="100%" height="100%">
+  <defs>
+    <linearGradient id="ty-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#f1f2f0"/><stop offset=".62" stop-color="#d4d8d6"/><stop offset="1" stop-color="#8f9694"/></linearGradient>
+    <linearGradient id="ty-f" x1="0" y1="0" x2="1" y2=".4"><stop offset="0" stop-color="#c9cdcb"/><stop offset=".6" stop-color="#e9ebea"/><stop offset="1" stop-color="#f7f8f7"/></linearGradient>
+    <linearGradient id="ty-h" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e3e6e4"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <linearGradient id="ty-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4a4f"/><stop offset=".5" stop-color="#151c1f"/><stop offset="1" stop-color="#0b0f10"/></linearGradient>
+    <linearGradient id="ty-gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ty-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d9598"/><stop offset=".5" stop-color="#3d4447"/><stop offset="1" stop-color="#1c2022"/></linearGradient>
+    <radialGradient id="ty-s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".75"/><stop offset=".7" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ty-sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff" stop-opacity=".95"/><stop offset=".8" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <g id="ty-w">
+      <ellipse rx="31" ry="31" fill="#121415"/>
+      <ellipse rx="29" ry="29" fill="none" stroke="#25292a" stroke-width="2"/>
+      <circle r="21.5" fill="url(#ty-r)"/>
+      <g fill="#1a1e20">
+        <path d="M0-19 4-6-4-6Z"/><path d="M0-19 4-6-4-6Z" transform="rotate(72)"/><path d="M0-19 4-6-4-6Z" transform="rotate(144)"/><path d="M0-19 4-6-4-6Z" transform="rotate(216)"/><path d="M0-19 4-6-4-6Z" transform="rotate(288)"/>
+      </g>
+      <g stroke="#a9b1b4" stroke-width="2.2" stroke-linecap="round" opacity=".85">
+        <path d="M-5-8-9-19"/><path d="M-5-8-9-19" transform="rotate(72)"/><path d="M-5-8-9-19" transform="rotate(144)"/><path d="M-5-8-9-19" transform="rotate(216)"/><path d="M-5-8-9-19" transform="rotate(288)"/>
+      </g>
+      <circle r="6" fill="#2b3133" stroke="#9aa2a5" stroke-width="1"/>
+      <circle r="2" fill="#d9dedf"/>
+    </g>
+  </defs>
+  <!-- skygge -->
+  <ellipse cx="252" cy="186" rx="232" ry="15" fill="url(#ty-s)"/>
+  <path d="M60 172c0-6 4-12 12-12h14l-6 14z" fill="#0d0f10"/>
+  <!-- karrosseri -->
+  <path d="M58 166c-9-6-14-22-12-38 1-10 6-17 14-21l18-7c34-9 74-14 118-16 22-25 50-42 92-47 46-5 96 1 124 18 16 10 28 25 36 42 8 11 10 26 9 42l-1 14c-1 5-4 8-10 8l-32 2a39 39 0 0 0-78 0l-160 6a40 40 0 0 0-80 1z" fill="url(#ty-b)"/>
+  <!-- front/næse -->
+  <path d="M58 166c-9-6-14-22-12-38 1-10 6-17 14-21l18-7c26-7 56-11 88-14-20 7-32 17-36 31-3 12-3 30 0 49z" fill="url(#ty-f)"/>
+  <!-- motorhjelm-glans -->
+  <path d="M80 104c34-10 76-15 116-17l-14 6c-36 2-70 8-98 17z" fill="url(#ty-h)"/>
+  <!-- glas: forrude, sideruder og glastag i ét -->
+  <path d="M160 93c14-2 26-3 38-4 22-25 50-42 92-47 46-5 94 1 121 17 14 9 25 21 32 34-14 2-30 4-44 5l-224 12z" fill="url(#ty-g)"/>
+  <path d="M198 89c-12 1-25 3-38 4l40-8c16-18 36-32 58-40-24 13-44 28-60 44z" fill="#070a0b" opacity=".7"/>
+  <!-- søjler -->
+  <path d="M302 44l3 51" stroke="#070a0b" stroke-width="6"/>
+  <path d="M380 50l8 43" stroke="#070a0b" stroke-width="5"/>
+  <!-- glas-refleks -->
+  <path d="M222 82c22-20 44-31 70-35l20-1c-30 7-56 21-76 37z" fill="url(#ty-gl)"/>
+  <path d="M330 46h36l-12 46h-34z" fill="#fff" opacity=".05"/>
+  <path d="M262 48c40-10 100-11 140 2" stroke="#fff" stroke-width="1.2" fill="none" opacity=".18"/>
+  <!-- skulder-refleks + karakterlinje -->
+  <path d="M168 104c94-8 186-13 278-12" stroke="url(#ty-sh)" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M190 132c84-4 174-7 266-5" stroke="#9aa19f" stroke-width="1" fill="none" opacity=".5"/>
+  <!-- dørfuger og håndtag -->
+  <path d="M236 104v58M306 100v56M386 97l-2 50" stroke="#a3aaa8" stroke-width="1" opacity=".7"/>
+  <path d="M280 111h17M358 108h17" stroke="#8f9694" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- spejl -->
+  <path d="M202 101c-7-2-17-1-19 4 0 5 7 7 16 6 6-1 7-7 3-10z" fill="#151a1c"/>
+  <path d="M186 104c4-2 9-2 14-1" stroke="#fff" stroke-width="1" opacity=".45"/>
+  <!-- hjulkasser + sideskørt -->
+  <path d="M93 167a40 40 0 0 1 80-1z" fill="#0a0c0d"/>
+  <path d="M335 160a39 39 0 0 1 78 0z" fill="#0a0c0d"/>
+  <path d="M173 166l162-6v7l-162 6z" fill="#262b2c"/>
+  <!-- forlygter -->
+  <path d="M146 101c-16 1-40 5-56 10l2 6c16-5 38-8 54-10z" fill="#161c1f"/>
+  <path d="M95 113c14-4 34-7 48-8" stroke="#eaf7f9" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M51 121l14-5 1 4-13 5z" fill="#161c1f"/>
+  <path d="M53 122l11-4" stroke="#eaf7f9" stroke-width="1.3" stroke-linecap="round"/>
+  <!-- T-logo og luftindtag -->
+  <path d="M74 121h7M77.5 121v6" stroke="#5f6766" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M60 151c18-3 40-4 62-4l-1 7c-20 0-42 1-60 4z" fill="#1a1f21"/>
+  <path d="M60 163c18-2 40-3 60-2" stroke="#202526" stroke-width="3" stroke-linecap="round"/>
+  <!-- baglygte + spoilerkant -->
+  <path d="M444 96c6 0 11 1 15 3l-1 7c-5-2-9-3-15-3z" fill="#9b4c55"/>
+  <path d="M446 98l11 2" stroke="#e7a7ae" stroke-width="1" opacity=".8"/>
+  <!-- hjul -->
+  <g transform="translate(133 167) scale(1.08 1.12)"><use href="#ty-w"/></g>
+  <g transform="translate(374 160) scale(1 1.08)"><use href="#ty-w"/></g>
+</svg>`;
   // Dansk nummerplade (hvid med rød kant)
   const plateHtml = (p, big) =>
     !p ? "" : `<span style="display:inline-flex;align-items:center;height:${big ? 30 : 22}px;border:2px solid #c8102e;border-radius:4px;background:#fafafa;color:#111;font-weight:700;letter-spacing:${big ? 2.5 : 1.6}px;font-size:${big ? 17 : 12.5}px;padding:0 ${big ? 10 : 6}px;font-family:'DIN Alternate','Arial Narrow',Arial,sans-serif">${esc(p.replace(/^([A-Z]{2})(\d{2})(\d{3})$/, "$1 $2 $3"))}</span>`;
@@ -991,6 +1052,31 @@
         this._toast("Varesøgning virker ikke endnu – mangler salling_token i secrets.yaml?");
       }
       this._render();
+    }
+
+    async _todoAdd(name) {
+      const e = this.cfg.shopping.entity;
+      name = (name || "").trim();
+      if (!name) return;
+      const same = this.data.todo.find((i) => baseName(i.summary).toLowerCase() === name.toLowerCase());
+      if (same && same.status !== "completed") await this._todoQty(same, qtyOf(same) + 1);
+      else if (same) await this._todoQty(same, 1, { status: "needs_action" });
+      else await this.call("todo", "add_item", { entity_id: e, item: name, ...(this._todoDesc() ? { description: "1 stk" } : {}) });
+      await this._loadTodo();
+    }
+
+    _todoDesc() {
+      return (Number(this.a(this.cfg.shopping.entity, "supported_features")) & 64) === 64;
+    }
+
+    _todoQty(it, n, extra = {}) {
+      const d = { entity_id: this.cfg.shopping.entity, item: it.uid, ...extra };
+      if (this._todoDesc()) d.description = `${n} stk`;
+      else {
+        const nn = n > 1 ? `${baseName(it.summary)} ×${n}` : baseName(it.summary);
+        if (nn !== it.summary) d.rename = nn;
+      }
+      return Object.keys(d).length > 2 ? this.call("todo", "update_item", d) : Promise.resolve();
     }
 
     call(domain, service, data) {
@@ -2123,7 +2209,12 @@
         return m < 1 ? "lige nu" : m < 60 ? `${m} min siden` : m < 1440 ? `${Math.round(m / 60)} t siden` : `${Math.round(m / 1440)} d siden`;
       };
       const tick = Math.floor(Date.now() / 10000);
-      const cams = (H.cameras || []).filter((c) => this.s(c.entity));
+      let cams = (H.cameras || []).filter((c) => this.s(c.entity));
+      // Ingen af de opsatte kameraer findes: vis alle kameraer fra UniFi Protect / Arlo automatisk
+      if (!cams.length)
+        cams = Object.keys(this._hass.states)
+          .filter((e) => e.startsWith("camera.") && !/_(medium|low)_resolution|_package|_insecure/.test(e))
+          .map((e) => ({ entity: e, name: (this.a(e, "friendly_name") || e).replace(/ (High|Medium) Resolution Channel$/i, ""), source: /aarlo|arlo/.test(e) ? "Arlo" : "Protect" }));
       const big = this.ui.cam && cams.find((c) => c.entity === this.ui.cam);
       const camImg = (c, h) => {
         const st = this.s(c.entity);
@@ -2135,7 +2226,7 @@
           ${c.source ? `<span style="position:absolute;right:10px;top:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;font-size:11.5px;color:${c.source === "Arlo" ? "#9fd3c7" : "#8fb8f0"}">${esc(c.source)}</span>` : ""}</button>`;
       };
       let camHtml;
-      if (!cams.length) camHtml = `<div class="muted" style="margin-top:14px;font-size:14px">Ingen kameraer endnu. Tilføj UniFi Protect og Arlo, og ret navnene under <b>house.cameras</b>.</div>`;
+      if (!cams.length) camHtml = `<div class="muted" style="margin-top:14px;font-size:14px">Ingen kameraer endnu. Tilføj UniFi Protect og Arlo i Home Assistant – så dukker de op her af sig selv.</div>`;
       else if (big) camHtml = `<div style="margin-top:12px">${camImg(big, 560)}</div>`;
       else {
         const n = Math.min(cams.length, 6), cols = n === 1 ? 1 : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols);
@@ -2176,7 +2267,12 @@
             .join("")
         : `<div class="muted" style="font-size:13.5px;margin-top:6px">Tilføj Home Connect for at se opvasker, vaskemaskine og ovn</div>`;
       // bevægelse
-      const mot = (H.motion || []).map((m) => ({ ...m, st: this.s(m.entity) })).filter((m) => m.st).sort((a, b) => new Date(b.st.last_changed) - new Date(a.st.last_changed));
+      let motCfg = (H.motion || []).filter((m) => this.s(m.entity));
+      if (!motCfg.length)
+        motCfg = Object.keys(this._hass.states)
+          .filter((e) => e.startsWith("binary_sensor.") && ["motion", "occupancy"].includes(this.a(e, "device_class")))
+          .map((e) => ({ entity: e, name: this.a(e, "friendly_name") || e }));
+      const mot = motCfg.map((m) => ({ ...m, st: this.s(m.entity) })).filter((m) => m.st).sort((a, b) => new Date(b.st.last_changed) - new Date(a.st.last_changed));
       const motHtml = mot.length
         ? mot
             .slice(0, 4)
@@ -2407,14 +2503,22 @@
       const done = items.filter((i) => i.status === "completed");
       const cats = Object.keys(CATALOG);
       const cat = this.ui.cat || cats[0];
-      const onList = new Set(open.map((i) => (i.summary || "").toLowerCase()));
+      const onList = new Map(open.map((i) => [baseName(i.summary).toLowerCase(), qtyOf(i)]));
       const col = (c) => CAT_META[c]?.[0] || "#8fb3ad";
       const tile = (n) => {
-        const on = onList.has(n.toLowerCase()), c = col(cat);
-        return `<button type="button" data-a="todo_add" data-v="${esc(n)}" style="display:flex;align-items:center;gap:6px;padding:6px 11px 6px 8px;border-radius:10px;font-size:13px;font-weight:500;background:${on ? c + "40" : c + "1f"};border:1px solid ${on ? c : c + "55"}"><span style="font-size:17px;line-height:1">${itemIcon(n, cat)}</span>${esc(n)}${on ? ` <span style="color:${c}">✓</span>` : ""}</button>`;
+        const q = onList.get(n.toLowerCase()), on = !!q, c = col(cat);
+        return `<button type="button" data-a="todo_add" data-v="${esc(n)}" style="display:flex;align-items:center;gap:6px;padding:6px 11px 6px 8px;border-radius:10px;font-size:13px;font-weight:500;background:${on ? c + "40" : c + "1f"};border:1px solid ${on ? c : c + "55"}"><span style="font-size:17px;line-height:1">${itemIcon(n, cat)}</span>${esc(n)}${on ? ` <span style="min-width:20px;height:20px;border-radius:10px;background:${c};color:#111;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 5px">${q}</span>` : ""}</button>`;
       };
-      const row = (it) => `<button type="button" data-a="todo_toggle" data-v="${esc(it.uid)}" class="row sep" style="gap:12px;width:100%;padding:9px 0;text-align:left;${it.status === "completed" ? "opacity:.45;text-decoration:line-through" : ""}">
-            <span style="width:22px;height:22px;border-radius:6px;border:2px solid ${col(itemCat(it.summary))};display:flex;align-items:center;justify-content:center;color:var(--accent);flex:none">${it.status === "completed" ? I.check(14) : ""}</span><span style="font-size:18px;line-height:1">${itemIcon(it.summary, itemCat(it.summary))}</span>${esc(it.summary)}</button>`;
+      const row = (it) => {
+        const nm = baseName(it.summary), q = qtyOf(it), c = col(itemCat(nm)), done = it.status === "completed";
+        const sb = "width:32px;height:32px;border-radius:16px;background:#2a2a2e;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;flex:none";
+        return `<div class="row sep" style="gap:8px;padding:7px 0;${done ? "opacity:.45" : ""}">
+            <button type="button" data-a="todo_toggle" data-v="${esc(it.uid)}" class="row" style="gap:10px;flex:1;min-width:0;text-align:left;${done ? "text-decoration:line-through" : ""}">
+              <span style="width:24px;height:24px;border-radius:7px;border:2px solid ${c};display:flex;align-items:center;justify-content:center;color:${c};flex:none">${done ? I.check(14) : ""}</span>
+              <span style="font-size:19px;line-height:1">${itemIcon(nm, itemCat(nm))}</span><span class="ellipsis">${esc(nm)}</span></button>
+            ${done ? "" : `<button type="button" data-a="todo_qty" data-v="${esc(it.uid)}" data-e="-1" style="${sb}">−</button><span style="min-width:22px;text-align:center;font-weight:700">${q}</span><button type="button" data-a="todo_qty" data-v="${esc(it.uid)}" data-e="1" style="${sb}">+</button>`}
+            <button type="button" data-a="todo_del" data-v="${esc(it.uid)}" style="${sb};background:none;color:#b9737b" title="Slet">×</button></div>`;
+      };
       return `<div class="overlay"><form class="dialog" data-f="todo" style="width:980px;height:600px;display:grid;grid-template-columns:1fr 330px;gap:22px;padding:20px">
         <div style="display:flex;flex-direction:column;min-height:0">
           <div class="between"><h3 style="margin:0">Find varer</h3><span class="muted" style="font-size:12.5px">${catItems.length} almindelige dagligvarer</span></div>
@@ -2433,7 +2537,7 @@
         </div>
         <div style="display:flex;flex-direction:column;min-height:0;border-left:1px solid #2c2c30;padding-left:20px">
           <div class="between"><h3 style="margin:0">Indkøbsliste</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
-          <div class="muted" style="font-size:12.5px;margin-top:2px">${open.length} varer${done.length ? ` · ${done.length} i kurven` : ""}</div>
+          <div class="between" style="margin-top:2px"><span class="muted" style="font-size:12.5px">${open.length} varer${done.length ? ` · ${done.length} i kurven` : ""}</span>${done.length ? `<button type="button" data-a="todo_clear" style="font-size:12.5px;color:#b9737b;font-weight:600">Ryd afkrydsede</button>` : ""}</div>
           <div style="margin-top:6px;overflow:auto;flex:1">${items.length ? [...open, ...done].map(row).join("") : `<div class="muted" style="margin-top:10px">Listen er tom – tryk på en vare til venstre</div>`}</div>
         </div></form></div>`;
     }
@@ -2652,13 +2756,30 @@
         case "speaker":
           this.ui.speaker = v;
           break;
+        case "todo_qty": {
+          const it = this.data.todo.find((x) => x.uid === v);
+          if (it) {
+            const n = qtyOf(it) + Number(ent);
+            if (n < 1) await this.call("todo", "remove_item", { entity_id: this.cfg.shopping.entity, item: it.uid });
+            else await this._todoQty(it, n);
+            await this._loadTodo();
+          }
+          break;
+        }
+        case "todo_del":
+          await this.call("todo", "remove_item", { entity_id: this.cfg.shopping.entity, item: v });
+          await this._loadTodo();
+          break;
+        case "todo_clear":
+          await this.call("todo", "remove_completed_items", { entity_id: this.cfg.shopping.entity });
+          await this._loadTodo();
+          break;
         case "cat":
           this.ui.cat = v;
           break;
         case "todo_add":
           if (v) {
-            await this.call("todo", "add_item", { entity_id: this.cfg.shopping.entity, item: v });
-            await this._loadTodo();
+            await this._todoAdd(v);
             const inp = this.shadowRoot.querySelector('form[data-f="todo"] input[name="item"]');
             if (inp) inp.value = "";
             const cs = this.shadowRoot.getElementById("catsugg");
@@ -2702,10 +2823,7 @@
         await this._loadEvents();
       } else if (f === "todo") {
         const item = (fd.get("item") || "").trim();
-        if (item) {
-          await this.call("todo", "add_item", { entity_id: this.cfg.shopping.entity, item });
-          await this._loadTodo();
-        }
+        if (item) await this._todoAdd(item);
         this.data.sugg = null;
         this.data.suggQ = "";
         this.shadowRoot.activeElement?.blur?.();
