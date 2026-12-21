@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.35.1";
+  const VERSION = "0.36";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -348,7 +348,10 @@
     return out.slice(0, 3).join("");
   };
   const CAR_W = `<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path fill="#f4f4f6" d="M4.6 10.4 6.2 6A2.2 2.2 0 0 1 8.3 4.6h7.4A2.2 2.2 0 0 1 17.8 6l1.6 4.4A2 2 0 0 1 21 12.4V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1V18h-7v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-4.6a2 2 0 0 1 1.6-2zM6.8 10.2h10.4l-1.2-3.4a.8.8 0 0 0-.8-.5H8.8a.8.8 0 0 0-.8.5zM6.5 15.3a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm11 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/></svg>`;
-  const evT = (e) => { const ic = evIcons(e).replace("🚗", CAR_W); return (ic ? `<span style="margin-right:4px">${ic}</span>` : "") + esc(e.title); };
+  const evT = (e) => {
+    const bm = /^(.*?)\s*\((f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.title || "");
+    if (bm) { const n = e.start.getFullYear() - +bm[3]; const love = /gift/i.test(bm[2]); return `<span style="margin-right:4px">${love ? "💍" : "🎂"}</span>${esc(bm[1])} <span style="opacity:.75">· ${n} år${love ? " gift" : ""}</span>`; }
+    const ic = evIcons(e).replace("🚗", CAR_W); return (ic ? `<span style="margin-right:4px">${ic}</span>` : "") + esc(e.title); };
   // Temperaturfarver: koldt = dæmpet blå, varmt = dæmpet rød; t 0..1 graduerer hen over knapperne
   const tempCol = (t) => {
     const a = [111, 146, 163], b = [154, 103, 108];
@@ -376,7 +379,7 @@
   // Affaldsfraktion → ikon (kan overstyres med icon: i opsætningen)
   const wasteIcon = (n) => {
     const t = String(n || "").toLowerCase();
-    return /mad|bio|organ/.test(t) ? "🍎" : /pap|papir/.test(t) ? "📦" : /glas/.test(t) ? "🍾" : /plast|metal|dåse|emball/.test(t) ? "🥫" : /farlig|kemi|batteri/.test(t) ? "☣️" : /tekstil|tøj/.test(t) ? "👕" : /have|grøn/.test(t) ? "🌿" : /storskrald|stor/.test(t) ? "🛋️" : "🗑️";
+    return /rest/.test(t) ? "🗑️" : /mad|bio|organ/.test(t) ? "🍎" : /pap|papir/.test(t) ? "📦" : /glas/.test(t) ? "🍾" : /plast|metal|dåse|emball/.test(t) ? "🥫" : /farlig|kemi|batteri/.test(t) ? "☣️" : /tekstil|tøj/.test(t) ? "👕" : /have|grøn/.test(t) ? "🌿" : /storskrald|stor/.test(t) ? "🛋️" : "🗑️";
   };
   const nf = (n, d = 1) =>
     n == null || isNaN(n) ? "–" : Number(n).toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -405,6 +408,8 @@
     put(new Date(y, 11, 24), "Juleaften", 1); put(new Date(y, 11, 25), "1. juledag", 1); put(new Date(y, 11, 26), "2. juledag", 1); put(new Date(y, 11, 31), "Nytårsaften");
     return o;
   };
+  const HOLI_RE = /jul|påske|pinse|nytår|helligtre|himmelfart|grundlov|langfredag|skærtorsdag|fastelavn|sankthans|bededag/i;
+  const isHoliday = (e) => !!(e && e.allDay && (dkHolidays(e.start.getFullYear())[`${e.start.getMonth()}-${e.start.getDate()}`] || e.who === "Helligdage") && HOLI_RE.test(e.title || ""));
   // Månefase: symbol på den dag, hvor nymåne/halvmåne/fuldmåne indtræffer
   const moonOn = (d) => {
     const SYN = 29.530588853, ref = Date.UTC(2000, 0, 6, 18, 14);
@@ -1721,7 +1726,8 @@
 
     vWaste() {
       const today = startOfDay(new Date());
-      return `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${(this.cfg.waste || [])
+      const W = this.cfg.waste || [];
+      return `<div style="display:grid;grid-template-columns:repeat(${Math.max(1, Math.min(5, W.length))},minmax(0,1fr));gap:8px">${W
         .map((w) => {
           const st = this.v(w.entity);
           let days = null;
@@ -1734,8 +1740,10 @@
             const dt = this.a(w.entity, "days_to") ?? this.a(w.entity, "days");
             if (days == null && dt != null) days = +dt;
           }
-          const txt = days == null ? "–" : days === 0 ? "i dag" : days === 1 ? "i morgen" : `om ${days} d`;
-          return `<div class="tile" style="padding:7px 8px;display:flex;gap:7px;align-items:center"><span style="font-size:20px;line-height:1;flex:none">${esc(w.icon || wasteIcon(w.name))}</span><div style="line-height:1.15;white-space:nowrap;min-width:0"><div class="muted" style="font-size:12px">${esc(w.name)}</div><div style="font-weight:600;font-size:12.5px">${txt}</div></div></div>`;
+          const when = days == null ? null : addDays(today, days);
+          const rel = days == null ? "afventer data" : days === 0 ? "i dag" : days === 1 ? "i morgen" : `om ${days} dage`;
+          const hot = days != null && days <= 1;
+          return `<div class="tile" style="padding:8px 6px;text-align:center;min-width:0;${hot ? "border:1px solid #b7ae66;" : ""}"><div style="font-size:22px;line-height:1">${esc(w.icon || wasteIcon(w.name))}</div><div class="ellipsis" style="font-size:12px;color:#a7a7ad;margin-top:4px">${esc(w.name)}</div><div style="font-weight:700;font-size:13.5px;margin-top:1px">${when ? `${DAYS[when.getDay()].slice(0, 3)} ${when.getDate()}/${when.getMonth() + 1}` : "–"}</div><div style="font-size:11.5px;color:${hot ? "#e3d68e" : "#8e8e93"}">${rel}</div></div>`;
         })
         .join("")}</div>`;
     }
@@ -1776,7 +1784,7 @@
           .map(
             (e) => `<div class="row sep" style="gap:14px;padding:8px 0">
             <div style="width:40px;height:40px;border-radius:8px;background:#26262a;text-align:center;line-height:1.05;padding-top:4px;border-left:3px solid ${esc(e.color || "#6d8883")}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10px">${MON3[e.start.getMonth()].toUpperCase()}</div></div>
-            <div style="min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</div><div class="muted" style="font-size:12.5px">${cap(DAYS[e.start.getDay()])} · ${e.allDay ? "hele dagen" : hhmm(e.start)}${e.who ? ` · <span style="color:${esc(e.color)}">${esc(e.who)}</span>` : ""}</div></div></div>`
+            <div style="min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</div><div class="muted" style="font-size:12.5px">${cap(DAYS[e.start.getDay()])} · ${e.allDay ? "hele dagen" : hhmm(e.start)}${isHoliday(e) ? ` · <span style="color:#c2777f">Helligdag</span>` : e.who ? ` · <span style="color:${esc(e.color)}">${esc(e.who)}</span>` : ""}</div></div></div>`
           )
           .join("")}</div>
         <div style="position:absolute;left:16px;right:16px;bottom:16px">${this.vWaste()}</div>
