@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.41";
+  const VERSION = "0.44";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -380,62 +380,93 @@
   const diffPill = (m, small) => m ? `<span style="display:inline-block;margin-left:6px;border-radius:9px;padding:0 6px;line-height:${small ? 16 : 18}px;font-size:${small ? 11 : 12}px;font-weight:700;background:${m > 0 ? "rgba(183,174,102,.22);color:#e3d68e;border:1px solid #b7ae66" : "rgba(111,146,163,.22);color:#a9c8d6;border:1px solid #6f92a3"}">${fmtDiff(m)}</span>` : "";
   // Odense Renovations piktogrammer (hvid figur på farvet felt)
   // 3D-huset (Lys-fanen). Mål i meter fra stueplanen (tegning 40): x mod øst langs huset fra garagegavlen, y mod syd.
-  const L3D = { yaw: 17, pitch: 0.6, rise: 0.8, wall: 1.25, pad: 0.25 };
+  const L3D = { yaw: 12, pitch: 0.82, rise: 0.58, wall: 1.25, pad: 0.25 };
   const HOUSE3D = (() => {
     const rooms = [
       { name: "Garage", x: 0, y: 0, w: 7.57, h: 7.85, floor: "conc" },
       { name: "Værelse 10", x: 7.57, y: 0, w: 4.02, h: 3.5 },
       { name: "Værelse 20", x: 11.59, y: 0, w: 3.36, h: 3.5 },
       { name: "Depot", x: 14.95, y: 0, w: 1.64, h: 3.5, nolabel: true },
-      { name: "Kontor", x: 16.59, y: 0, w: 2.47, h: 3.5 },
+      { name: "Kontor", x: 16.59, y: 0, w: 2.47, h: 3.5, floor: "ltile" },
       { name: "Bad 1", x: 19.06, y: 0, w: 2.57, h: 3.5, floor: "tile" },
       { name: "Soveværelse", x: 21.63, y: 0, w: 4.7, h: 3.5 },
       { name: "Bryggers", x: 7.57, y: 3.5, w: 3.13, h: 4.35, floor: "tile" },
       { name: "Gang", x: 10.7, y: 3.5, w: 2.28, h: 1.3, nolabel: true },
       { name: "Bad 2", x: 10.7, y: 4.8, w: 2.28, h: 3.05, floor: "tile" },
-      { name: "Alrum", x: 12.98, y: 3.5, w: 6.13, h: 4.35 },
-      { name: "Alrum", x: 12.78, y: 7.85, w: 7.01, h: 1.92, part: true },
-      { name: "Opholdsstue", x: 19.11, y: 3.5, w: 7.22, h: 4.35 },
-      { name: "Udestue", x: 20.33, y: 7.85, w: 6, h: 4.5, floor: "glass", glass: true },
+      { name: "Alrum", x: 12.98, y: 3.5, w: 6.13, h: 4.35, floor: "ltile" },
+      { name: "Alrum", x: 12.78, y: 7.85, w: 7.01, h: 1.92, part: true, floor: "ltile" },
+      { name: "Opholdsstue", x: 19.11, y: 3.5, w: 7.22, h: 4.35, floor: "ltile" },
+      { name: "Udestue", x: 20.33, y: 7.85, w: 6, h: 4.5, floor: "ltile", glass: true },
     ];
+    // Åbninger målt ud fra tegning 40 (1 m = 37,8 pt; x fra garagegavl, y fra nordfacade). k: win = vindue til gulv, hwin = højt vindue, door, open, port
     const openings = [
-      // nordfacade: vinduer
-      ...[[1.91, 3.24], [4.79, 6.12], [9.53, 10.56], [13.19, 14.22], [16.43, 17.46], [19.73, 20.46], [21.47, 22.2], [24.47, 25.2]].map(([a, b]) => ({ h: 0, a, b, k: "win" })),
+      // nordfacade
+      { h: 0, a: 1.91, b: 3.24, k: "hwin" }, { h: 0, a: 4.79, b: 6.12, k: "hwin" },
+      ...[[9.53, 10.56], [13.19, 14.22], [16.43, 17.46], [19.73, 20.46], [21.47, 22.2], [24.47, 25.2]].map(([a, b]) => ({ h: 0, a, b, k: "win" })),
       // sydfacade
-      { h: 7.85, a: 6.47, b: 7.56, k: "door" }, { h: 7.85, a: 8.75, b: 9.84, k: "door" }, { h: 7.85, a: 11.15, b: 12.48, k: "win" },
+      { h: 7.85, a: 6.47, b: 7.56, k: "door" }, { h: 7.85, a: 8.75, b: 9.84, k: "door" }, { h: 7.85, a: 11.15, b: 12.48, k: "hwin" },
       { h: 7.85, a: 12.98, b: 19.79, k: "open" }, { h: 7.85, a: 20.03, b: 22.08, k: "door" }, { h: 7.85, a: 24.71, b: 25.74, k: "win" },
       { h: 9.77, a: 13.91, b: 15.96, k: "win" }, { h: 9.77, a: 16.61, b: 18.66, k: "door" }, { v: 19.79, a: 8.09, b: 9.12, k: "win" },
       // gavle
-      { v: 0, a: 2.15, b: 5.76, k: "door" }, { v: 26.33, a: 6.23, b: 7.26, k: "win" },
-      // indvendige døre
-      { v: 7.57, a: 3.9, b: 4.9, k: "door" },
-      { h: 3.5, a: 10.0, b: 10.9, k: "door" }, { h: 3.5, a: 11.75, b: 12.65, k: "door" }, { h: 3.5, a: 15.55, b: 16.4, k: "door" },
-      { h: 3.5, a: 17.4, b: 18.3, k: "door" }, { h: 3.5, a: 19.9, b: 20.8, k: "door" }, { h: 3.5, a: 22.0, b: 22.9, k: "door" },
-      { v: 10.7, a: 3.6, b: 4.7, k: "door" }, { h: 4.8, a: 11.3, b: 12.2, k: "door" },
-      { v: 12.98, a: 3.55, b: 4.75, k: "open" }, { v: 19.11, a: 3.6, b: 6.7, k: "open" },
+      { v: 0, a: 2.15, b: 5.76, k: "port" }, { v: 26.33, a: 6.23, b: 7.26, k: "win" },
+      // indvendige døre (1010 mm) og åbninger
+      { v: 7.57, a: 3.66, b: 4.75, k: "door" },                                          // garage → bryggers
+      { h: 3.5, a: 10.47, b: 11.48, k: "door" }, { h: 3.5, a: 11.78, b: 12.79, k: "door" },  // værelse 10, værelse 20
+      { h: 3.5, a: 15.17, b: 16.18, k: "door" }, { h: 3.5, a: 16.48, b: 17.49, k: "door" },  // depot (fransk dør), kontor
+      { h: 3.5, a: 19.25, b: 21.3, k: "door" }, { v: 21.63, a: 1.11, b: 2.12, k: "door" },   // bad 1 (bænk/skydedør), bad 1 → soveværelse
+      { h: 3.5, a: 21.57, b: 22.58, k: "door" },                                         // soveværelse
+      { v: 10.7, a: 3.55, b: 4.95, k: "open" }, { h: 4.8, a: 11.0, b: 11.96, k: "door" }, // bryggers → gang, bad 2
+      { v: 12.98, a: 3.55, b: 4.95, k: "open" }, { v: 19.11, a: 3.55, b: 6.23, k: "open" },
     ];
+    const extraWalls = [{ h: 2.25, a: 19.06, b: 20.27, t: 0.1, k: "wall" }];
     const furniture = [
-      { x: 1.3, y: 2.95, w: 4.75, d: 1.95, h: 0.75, c: "#45605a" },          // bilen
-      { x: 0.4, y: 0.4, w: 2.6, d: 0.6, h: 0.9, c: "#5f6a6a" },             // reol/bænk
+      { x: 1.3, y: 4.6, w: 4.75, d: 1.95, h: 0.75, c: "#45605a" },           // bilen
+      { x: 1.0, y: 0.75, w: 4.6, d: 1.3, h: 0.35, c: "#3d4446" },            // bådtrailer
+      { shape: "boat", pts: [[0.85, 0.45], [5.0, 0.45], [6.7, 1.4], [5.0, 2.35], [0.85, 2.35]], z: 0.35, h: 0.75, c: "#e9eeee" }, // båd langs vinduerne
+      { x: 0.55, y: 1.15, w: 0.4, d: 0.5, h: 0.95, z: 0.35, c: "#2c3133" },  // påhængsmotor
+      { x: 6.9, y: 0.4, w: 0.55, d: 2.4, h: 1.0, c: "#5f6a6a" },             // reol
       { x: 8.0, y: 0.35, w: 0.95, d: 2.0, h: 0.42, c: "#8fa6b4" }, { x: 8.1, y: 0.4, w: 0.75, d: 0.4, h: 0.12, z: 0.42, c: "#e3e8e6" }, { x: 9.1, y: 0.35, w: 0.45, d: 0.4, h: 0.5, c: "#a08c72" },
       { x: 12.0, y: 0.35, w: 0.95, d: 2.0, h: 0.42, c: "#a7b48f" }, { x: 12.1, y: 0.4, w: 0.75, d: 0.4, h: 0.12, z: 0.42, c: "#e3e8e6" }, { x: 13.1, y: 0.35, w: 0.45, d: 0.4, h: 0.5, c: "#a08c72" },
       { x: 9.3, y: 2.3, w: 1.5, d: 1.0, h: 0.02, c: "#6d8883" }, { x: 12.4, y: 2.3, w: 1.6, d: 1.0, h: 0.02, c: "#885359" },
-      { x: 16.8, y: 0.3, w: 1.5, d: 0.7, h: 0.75, c: "#8a7a66" }, { x: 17.25, y: 1.15, w: 0.55, d: 0.55, h: 0.5 },
+      // kontor (fotos): hvidt skrivebord ved vinduesdøren m. skærm og sort stol, daybed m. lysegrønt tæppe, mørk kommode ved hovedgærdet
+      { x: 16.75, y: 0.3, w: 1.3, d: 0.7, h: 0.74, c: "#e6e9e8" }, { x: 17.15, y: 0.35, w: 0.55, d: 0.06, h: 0.35, z: 0.74, c: "#15181a" },
+      { x: 17.15, y: 1.1, w: 0.55, d: 0.55, h: 0.5, c: "#1c1f20" },
+      { x: 18.1, y: 0.3, w: 0.85, d: 0.5, h: 0.8, c: "#3a3330" }, { x: 18.05, y: 0.85, w: 0.95, d: 2.0, h: 0.45, c: "#a9c3a2" }, { x: 18.15, y: 0.9, w: 0.75, d: 0.38, h: 0.12, z: 0.45, c: "#e3e8e6" },
       { x: 19.3, y: 0.3, w: 0.4, d: 0.6, h: 0.45, c: "#dfe5e3" }, { x: 20.6, y: 0.3, w: 0.9, d: 0.5, h: 0.85, c: "#cfd6d4" }, { x: 20.6, y: 2.4, w: 0.9, d: 0.9, h: 0.1, c: "#9fb0b0" },
       { x: 22.6, y: 0.9, w: 2.6, d: 2.1, h: 0.02, c: "#6f7a78" }, { x: 23.0, y: 0.3, w: 1.8, d: 2.1, h: 0.48, c: "#c4ccca" }, { x: 23.1, y: 0.38, w: 0.75, d: 0.42, h: 0.13, z: 0.48, c: "#eef1f0" }, { x: 23.95, y: 0.38, w: 0.75, d: 0.42, h: 0.13, z: 0.48, c: "#eef1f0" }, { x: 23.0, y: 1.3, w: 1.8, d: 1.1, h: 0.05, z: 0.48, c: "#9aa8a6" }, { x: 22.45, y: 0.3, w: 0.45, d: 0.4, h: 0.5 }, { x: 24.9, y: 0.3, w: 0.45, d: 0.4, h: 0.5 }, { x: 25.75, y: 0.3, w: 0.5, d: 2.8, h: 1.2 },
       { x: 7.75, y: 4.55, w: 0.62, d: 1.35, h: 0.9, c: "#cfd6d4" }, { x: 9.9, y: 6.6, w: 0.7, d: 1.1, h: 0.9 },
       { x: 11.0, y: 7.05, w: 0.4, d: 0.65, h: 0.45, c: "#dfe5e3" }, { x: 12.3, y: 5.0, w: 0.6, d: 0.9, h: 0.85, c: "#cfd6d4" },
-      { x: 14.0, y: 4.4, w: 0.62, d: 5.2, h: 0.9, c: "#b7c0be" },           // køkkenrække
-      { x: 15.42, y: 4.6, w: 0.96, d: 3.2, h: 0.9, c: "#c7cfcd" },          // ø
-      { x: 16.7, y: 8.0, w: 2.0, d: 1.0, h: 0.75, c: "#8a7a66" },           // spisebord
-      { x: 16.85, y: 7.5, w: 0.45, d: 0.4, h: 0.45 }, { x: 17.5, y: 7.5, w: 0.45, d: 0.4, h: 0.45 }, { x: 18.15, y: 7.5, w: 0.45, d: 0.4, h: 0.45 },
-      { x: 16.85, y: 9.1, w: 0.45, d: 0.4, h: 0.45 }, { x: 17.5, y: 9.1, w: 0.45, d: 0.4, h: 0.45 }, { x: 18.15, y: 9.1, w: 0.45, d: 0.4, h: 0.45 },
-      { x: 21.4, y: 4.75, w: 3.0, d: 1.9, h: 0.02, c: "#a6984f" },                                                            // tæppe
-      { x: 21.0, y: 3.75, w: 3.2, d: 0.95, h: 0.42, c: "#7d8a88" }, { x: 21.0, y: 4.7, w: 0.95, d: 1.3, h: 0.42, c: "#7d8a88" }, // sofa
-      { x: 21.0, y: 3.75, w: 3.2, d: 0.25, h: 0.8, c: "#6f7c7a" }, { x: 21.0, y: 3.75, w: 0.25, d: 2.25, h: 0.8, c: "#6f7c7a" },
-      { x: 21.6, y: 4.05, w: 0.45, d: 0.4, h: 0.15, z: 0.42, c: "#abd6df" }, { x: 23.4, y: 4.05, w: 0.45, d: 0.4, h: 0.15, z: 0.42, c: "#dedcc3" },
-      { x: 22.2, y: 5.15, w: 1.4, d: 0.75, h: 0.4, c: "#8a7a66" }, { x: 25.85, y: 4.2, w: 0.4, d: 2.0, h: 0.55 },              // sofabord, tv-bænk
-      { x: 21.0, y: 10.9, w: 2.4, d: 0.9, h: 0.7, c: "#7d8a88" }, { x: 21.6, y: 9.5, w: 1.2, d: 0.8, h: 0.42, c: "#8a7a66" }, { x: 25.2, y: 8.3, w: 0.6, d: 0.6, h: 0.9, c: "#4f6b58" }, // udestue
+      // køkken (fotos): støvet grønne skabe, højskabe i begge ender, ovn i højskab, kogeplade under loftsemhætte
+      { x: 13.2, y: 4.86, w: 0.62, d: 1.2, h: 1.25, c: "#5f7369" },           // højskabe
+      { x: 13.2, y: 6.06, w: 0.62, d: 2.0, h: 0.9, c: "#5f7369" },            // køkkenrække
+      { x: 13.25, y: 6.5, w: 0.5, d: 0.6, h: 0.02, z: 0.9, c: "#111416" },     // kogeplade
+      { x: 13.2, y: 8.06, w: 0.62, d: 1.55, h: 1.25, c: "#5f7369" },          // højskabe m. ovn
+      { x: 13.82, y: 8.35, w: 0.02, d: 0.55, h: 0.55, z: 0.45, c: "#1a1d1f" }, // ovnlåge
+      { x: 15.3, y: 4.91, w: 0.96, d: 3.2, h: 0.86, c: "#4b5154" },           // køkkenø, mørkegrå (3200 × 960)
+      { x: 15.28, y: 4.89, w: 1.0, d: 3.24, h: 0.04, z: 0.86, c: "#222527" },  // sort bordplade
+      { x: 15.5, y: 6.9, w: 0.55, d: 0.45, h: 0.01, z: 0.9, c: "#0d0f10" },    // vask
+      { x: 12.1, y: 5.1, w: 0.9, d: 0.65, h: 1.25, c: "#a9b3b1" },           // skab ved bad 2
+      { x: 16.7, y: 8.0, w: 2.2, d: 0.95, h: 0.74, c: "#c9a77a" },          // spisebord, lyst træ
+      ...[16.85, 17.55, 18.25].flatMap((x) => [{ x, y: 7.5, w: 0.45, d: 0.42, h: 0.45, c: "#b8925e" }, { x, y: 9.03, w: 0.45, d: 0.42, h: 0.45, c: "#b8925e" }]), // Wishbone-stole
+      // stue (fotos): beige hjørnesofa m. chaiselong og puf, lænestol m. skammel, kradsetræ, TV på væggen m. soundbar
+      { x: 21.0, y: 3.75, w: 3.3, d: 0.95, h: 0.42, c: "#b9ad99" }, { x: 21.0, y: 4.7, w: 0.95, d: 1.6, h: 0.42, c: "#b9ad99" },   // hjørnesofa
+      { x: 21.0, y: 3.75, w: 3.3, d: 0.22, h: 0.8, c: "#a99d89" }, { x: 21.0, y: 3.75, w: 0.22, d: 2.55, h: 0.8, c: "#a99d89" },
+      { x: 24.3, y: 3.75, w: 0.95, d: 1.75, h: 0.42, c: "#b9ad99" }, { x: 24.3, y: 3.75, w: 0.95, d: 0.22, h: 0.8, c: "#a99d89" }, // chaiselong
+      { x: 24.4, y: 5.6, w: 0.7, d: 0.6, h: 0.4, c: "#b9ad99" },                                                                  // puf
+      { x: 21.3, y: 4.05, w: 0.45, d: 0.4, h: 0.15, z: 0.42, c: "#5b6b5c" }, { x: 23.0, y: 4.05, w: 0.5, d: 0.4, h: 0.15, z: 0.42, c: "#7f9a8a" }, // puder
+      { x: 22.3, y: 5.0, w: 1.3, d: 0.7, h: 0.42, c: "#c9a77a" },                                                                 // sofabord
+      { x: 22.2, y: 6.05, w: 0.8, d: 0.85, h: 0.5, c: "#c8c2b6" }, { x: 22.2, y: 6.05, w: 0.8, d: 0.25, h: 1.05, c: "#bdb7aa" },  // lænestol
+      { x: 23.3, y: 6.3, w: 0.5, d: 0.45, h: 0.38, c: "#c8c2b6" }, { x: 21.95, y: 6.95, w: 0.4, d: 0.32, h: 0.48, c: "#c9a46a" }, // skammel, træsidebord
+      { x: 20.4, y: 6.55, w: 0.45, d: 0.45, h: 0.06, c: "#cdbb93" }, { x: 20.55, y: 6.7, w: 0.15, d: 0.15, h: 1.1, c: "#d8c69c" }, // kradsetræ
+      { x: 22.45, y: 7.68, w: 1.6, d: 0.06, h: 0.9, z: 0.35, c: "#0d0f10" }, { x: 22.75, y: 7.6, w: 1.0, d: 0.08, h: 0.08, z: 0.3, c: "#e6e8e8" }, // TV + soundbar
+      { x: 23.0, y: 7.05, w: 0.5, d: 0.5, h: 0.22, c: "#2c3133" },                                                                // kattehule
+      { x: 24.95, y: 6.85, w: 0.45, d: 0.45, h: 0.45, c: "#1c1f20" }, { x: 25.5, y: 6.95, w: 0.4, d: 0.4, h: 0.55, c: "#c9a77a" }, // sort Wishbone-stol, rundt bord
+      // udestue (fotos): langt egetræsbord m. Wishbone-stole, lys daybed langs husmuren, Daikin på gulvet, oliventræ i bed
+      { x: 21.4, y: 9.55, w: 3.7, d: 0.95, h: 0.74, c: "#c9a77a" },
+      ...[21.6, 22.3, 23.0, 23.7, 24.4].flatMap((x) => [{ x, y: 9.05, w: 0.45, d: 0.42, h: 0.45, c: "#b8925e" }, { x, y: 10.58, w: 0.45, d: 0.42, h: 0.45, c: "#b8925e" }]),
+      { x: 22.5, y: 7.98, w: 2.0, d: 0.8, h: 0.42, c: "#d6d0c4" }, { x: 22.5, y: 7.98, w: 2.0, d: 0.2, h: 0.75, c: "#cbc5b8" },  // daybed
+      { x: 25.85, y: 9.6, w: 0.3, d: 0.85, h: 0.6, c: "#eef1f0" },                                                                // Daikin
+      { x: 25.1, y: 11.35, w: 1.0, d: 0.85, h: 0.3, c: "#6b5546" }, { x: 25.35, y: 11.55, w: 0.5, d: 0.45, h: 0.8, z: 0.3, c: "#7d9070" }, // oliventræ i bed
     ];
     const areas = [{ k: "drive", x: -1.4, y: -1.4, w: 1.4, h: 10.8 }, { k: "terrace", x: 12.0, y: 9.77, w: 8.3, h: 2.6 }];
     // vægge ud fra rummenes kanter minus døre/åbninger
@@ -474,7 +505,7 @@
           for (const [p, q, k] of parts) {
             if (o.b <= p || o.a >= q || k !== "wall" && k !== "glass") { nx.push([p, q, k]); continue; }
             if (o.a > p) nx.push([p, o.a, k]);
-            if (o.k === "win") nx.push([Math.max(p, o.a), Math.min(q, o.b), "win"]);
+            if (o.k === "win" || o.k === "hwin" || o.k === "port") nx.push([Math.max(p, o.a), Math.min(q, o.b), o.k]);
             if (o.b < q) nx.push([o.b, q, k]);
           }
           parts = nx;
@@ -487,6 +518,7 @@
         }
       }
     }
+    walls.push(...extraWalls);
     return { w: 26.33, h: 12.35, rooms, openings, furniture, walls, areas };
   })();
 
@@ -3766,18 +3798,18 @@
       // farver: mørkt, teal-tonet (som eksempel 2) men med detaljer (eksempel 1)
       const C = {
         ground: mix("#1d2a29", "#0c1214", dark), grass: mix("#22302a", "#0e1513", dark),
-        wood: mix("#3f4b4c", "#1b2224", dark), tile: mix("#353d42", "#171c20", dark), conc: mix("#2e3436", "#151a1c", dark), glass: mix("#33403f", "#161d1e", dark),
+        wood: mix("#3f4b4c", "#1b2224", dark), ltile: mix("#5d6665", "#22292a", dark), tile: mix("#353d42", "#171c20", dark), conc: mix("#2e3436", "#151a1c", dark), glass: mix("#33403f", "#161d1e", dark),
         wallTop: mix("#cfd6d2", "#5d6a6a", dark), wallS: mix("#7d8b89", "#2c3637", dark), wallE: mix("#97a4a1", "#38443f", dark),
         furn: mix("#7f8e8c", "#3a4646", dark), furnTop: mix("#9fadab", "#4a5757", dark),
       };
-      const floorCol = (r) => (r.floor === "tile" ? C.tile : r.floor === "conc" ? C.conc : r.floor === "glass" ? C.glass : C.wood);
+      const floorCol = (r) => (r.floor === "ltile" ? C.ltile : r.floor === "tile" ? C.tile : r.floor === "conc" ? C.conc : r.floor === "glass" ? C.glass : C.wood);
       // --- gulve
       let defs = "", floors = "", glows = "", tints = "";
       rooms.forEach((r, i) => {
         const poly = [P(r.x, r.y), P(r.x + r.w, r.y), P(r.x + r.w, r.y + r.h), P(r.x, r.y + r.h)];
         defs += `<clipPath id="rc${i}"><polygon points="${pts(poly)}"/></clipPath>`;
         const selR = this.ui.lroom === r.name && !this.ui.lamp;
-        floors += `<polygon points="${pts(poly)}" fill="${floorCol(r)}" ${r.floor === "tile" || !r.floor ? `style="fill:url(#${r.floor === "tile" ? "tileP" : "woodP"})"` : ""} data-a="lplan" data-v="${esc(r.name)}"/>`;
+        floors += `<polygon points="${pts(poly)}" fill="${floorCol(r)}" ${r.floor === "tile" || r.floor === "ltile" || !r.floor ? `style="fill:url(#${r.floor === "tile" ? "tileP" : r.floor === "ltile" ? "ltileP" : "woodP"})"` : ""} data-a="lplan" data-v="${esc(r.name)}"/>`;
         if (r.floor === "tile" || !r.floor) floors += `<polygon points="${pts(poly)}" fill="${floorCol(r)}" opacity=".0" data-a="lplan" data-v="${esc(r.name)}"/>`;
         const lv = lit[r.name];
         if (lv) tints += `<polygon points="${pts(poly)}" fill="#ffcf85" opacity="${(0.08 + lv / 600).toFixed(3)}" pointer-events="none"/>`;
@@ -3812,15 +3844,43 @@
       const WH = L3D.wall;
       for (const w of hs.walls) {
         const t = w.t / 2, [x0, y0, x1, y1] = w.h != null ? [w.a, w.h - t, w.b, w.h + t] : [w.v - t, w.a, w.v + t, w.b];
-        if (w.k === "win") {
-          box(x0, y0, x1, y1, 0, 0.55, C.wallTop, C.wallS, C.wallE);
-          box(x0, y0, x1, y1, 0.55, WH, "rgba(171,214,223,.22)", "rgba(171,214,223,.30)", "rgba(171,214,223,.22)", "");
+        if (w.k === "win" || w.k === "hwin") {
+          const sill = w.k === "hwin" ? 0.95 : 0.06;
+          box(x0, y0, x1, y1, 0, sill, C.wallTop, C.wallS, C.wallE);
+          box(x0, y0, x1, y1, sill, WH, "rgba(171,214,223,.22)", "rgba(171,214,223,.30)", "rgba(171,214,223,.22)", "");
         } else if (w.k === "glass") {
           box(x0, y0, x1, y1, 0, 0.5, mix("#8a6f5c", "#3a3029", dark), mix("#6b5546", "#2b231e", dark), mix("#7a6252", "#30271f", dark));
           box(x0, y0, x1, y1, 0.5, WH, "rgba(171,214,223,.18)", "rgba(171,214,223,.26)", "rgba(171,214,223,.2)");
+        } else if (w.k === "port") {
+          box(x0, y0, x1, y1, 0, WH, mix("#6f7c7b", "#2a3333", dark), mix("#56615f", "#222a2a", dark), mix("#647170", "#263030", dark));
         } else box(x0, y0, x1, y1, 0, WH, C.wallTop, C.wallS, C.wallE);
       }
+      const extrude = (poly, z0, z1, top, side) => {
+        const cx = poly.reduce((a, q) => a + q[0], 0) / poly.length, cy = poly.reduce((a, q) => a + q[1], 0) / poly.length;
+        let svg = "";
+        poly.forEach((a, i) => {
+          const b = poly[(i + 1) % poly.length], mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy;
+          let nx = b[1] - a[1], ny = -(b[0] - a[0]);
+          if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+          const len = Math.hypot(nx, ny) || 1, vis = (nx / len) * pr.sn + (ny / len) * pr.cs;
+          if (vis > 0.01) svg += `<polygon points="${pts([P(a[0], a[1], z0), P(b[0], b[1], z0), P(b[0], b[1], z1), P(a[0], a[1], z1)])}" fill="${mix(side, "#000000", 0.25 - vis * 0.2)}"/>`;
+        });
+        svg += `<polygon points="${pts(poly.map((q) => P(q[0], q[1], z1)))}" fill="${top}"/>`;
+        return { d: P(cx, cy)[2] + z0 * 0.001, svg };
+      };
       for (const f of hs.furniture) {
+        if (f.shape === "boat") {
+          const hull = mix(f.c, "#101416", dark * 0.7), z0 = f.z || 0, z1 = z0 + f.h;
+          const b = extrude(f.pts, z0, z1, hull, mix(hull, "#2a3b44", 0.25));
+          // dæk/cockpit og ruder
+          const inner = [[1.2, 0.8], [3.6, 0.8], [3.6, 2.0], [1.2, 2.0]], cab = [[3.6, 0.9], [4.6, 0.9], [5.1, 1.4], [4.6, 1.9], [3.6, 1.9]];
+          b.svg += `<polygon points="${pts(inner.map((q) => P(q[0], q[1], z1)))}" fill="${mix("#8a7a66", "#1b1814", dark * 0.7)}"/>`;
+          const c2 = extrude(cab, z1, z1 + 0.35, mix("#cfd8da", "#2a3133", dark * 0.7), mix("#abd6df", "#203038", dark * 0.6));
+          b.svg += c2.svg;
+          b.d += 1.5; // over traileren
+          prisms.push(b);
+          continue;
+        }
         const top = f.c ? mix(f.c, "#101416", dark * 0.7) : C.furnTop, side = mix(top, "#000000", 0.32), side2 = mix(top, "#000000", 0.2);
         box(f.x, f.y, f.x + f.w, f.y + f.d, f.z || 0, (f.z || 0) + f.h, top, side, side2);
       }
@@ -3894,6 +3954,7 @@
               <filter id="fsblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter><filter id="fsblur2"><feGaussianBlur stdDeviation="2.5"/></filter>
               <pattern id="woodP" width="40" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI})"><rect width="40" height="7" fill="${C.wood}"/><path d="M0 6.5H40M22 0v7" stroke="#000" stroke-opacity=".18" stroke-width=".8"/></pattern>
               <pattern id="tileP" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-20)"><rect width="12" height="12" fill="${C.tile}"/><path d="M0 11.5H12M11.5 0V12" stroke="#000" stroke-opacity=".22" stroke-width=".8"/></pattern>
+              <pattern id="ltileP" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-14)"><rect width="22" height="22" fill="${C.ltile}"/><path d="M0 21.5H22M21.5 0V22" stroke="#000" stroke-opacity=".16" stroke-width=".8"/></pattern>
               <pattern id="rainP" width="24" height="48" patternUnits="userSpaceOnUse"><line x1="12" y1="0" x2="8" y2="14" stroke="#a9c4d6" stroke-width="1.2" stroke-linecap="round"/><line x1="2" y1="26" x2="-2" y2="40" stroke="#a9c4d6" stroke-width="1" stroke-linecap="round"/><line x1="22" y1="30" x2="18" y2="44" stroke="#a9c4d6" stroke-width="1" stroke-linecap="round"/></pattern>
               <pattern id="snowP" width="60" height="60" patternUnits="userSpaceOnUse"><circle cx="8" cy="10" r="1.8" fill="#fff"/><circle cx="38" cy="22" r="1.3" fill="#fff"/><circle cx="22" cy="44" r="2.1" fill="#fff"/><circle cx="52" cy="52" r="1.4" fill="#fff"/></pattern></defs>
             ${stars}
