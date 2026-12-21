@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.19.1";
+  const VERSION = "0.19.2";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -175,12 +175,11 @@
       // Favoritter får en guldstjerne
       favorites: ["Liverpool", "Real Madrid", "GOG", "Luke Littler"],
       // Streamingtjenester I har: covers = de kanaler tjenesten giver adgang til. Vises med grønt.
-      // YouSee-pakken: skriv pakkens sportskanaler ind under covers (fx "TV3+", "TV3 Sport", "See"), så bliver de grønne
+      // Jeres tjenester – kanaler i covers vises grønt (YouSee-pakken aflæst i YouSee Play 21/12-2026)
       services: [
+        { name: "YouSee", covers: ["DR", "TV 2", "TV 2 Sport", "TV 2 Sport X", "See", "TV3+", "TV3 Sport", "TV3 Max", "Kanal 5", "Eurosport"] },
         { name: "TV 2 Play", covers: ["TV 2"] },
         { name: "Prime Video", covers: ["Prime Video"] },
-        { name: "DR (gratis)", covers: ["DR"] },
-        { name: "YouSee", covers: [] },
       ],
       // Fodbold hentes direkte fra ESPN (gratis, ingen opsætning). espn = holdets ESPN-id.
       football: [
