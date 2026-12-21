@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.14.1";
+  const VERSION = "0.14.2";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -599,6 +599,7 @@
   <path d="M228 184C226 176 228 168 232 164" stroke="#885359" stroke-width="3" stroke-linecap="round" fill="none" opacity=".8"/>
   <g transform="translate(372 160) scale(.42 .86)"><use href="#ty-w"/></g>
 </svg>`;
+  const CAR_LOCAL = "/local/familieskaerm/tesla.svg";
   // Dansk nummerplade (hvid med rød kant)
   const plateHtml = (p, big) =>
     !p ? "" : `<span style="display:inline-flex;align-items:center;height:${big ? 30 : 22}px;border:2px solid #c8102e;border-radius:4px;background:#fafafa;color:#111;font-weight:700;letter-spacing:${big ? 2.5 : 1.6}px;font-size:${big ? 17 : 12.5}px;padding:0 ${big ? 10 : 6}px;font-family:'DIN Alternate','Arial Narrow',Arial,sans-serif">${esc(p.replace(/^([A-Z]{2})(\d{2})(\d{3})$/, "$1 $2 $3"))}</span>`;
@@ -1058,6 +1059,20 @@
       this._render();
     }
 
+    // Bilbillede: car.image fra config, ellers lokalt foto i HA (/local/familieskaerm/tesla.svg), ellers tegningen
+    carVis() {
+      const img = (u) => `<img src="${esc(u)}" alt="" style="width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 12px rgba(0,0,0,.55))">`;
+      if (safeUrl(this.cfg.car.image)) return img(this.cfg.car.image);
+      if (this._carOk) return img(CAR_LOCAL);
+      if (this._carOk === undefined) {
+        this._carOk = false;
+        const t = new Image();
+        t.addEventListener("load", () => { this._carOk = true; this._render(); });
+        t.src = CAR_LOCAL;
+      }
+      return carSvg();
+    }
+
     async _todoAdd(name) {
       const e = this.cfg.shopping.entity;
       name = (name || "").trim();
@@ -1442,7 +1457,7 @@
 
       <div class="card" style="left:${C2}px;top:360px;width:${W}px;height:288px">
         <div class="between"><span class="row" style="gap:10px"><span class="lbl">${esc(this.cfg.car.name)}</span>${plateHtml(this.cfg.car.plate)}</span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
-        <div style="height:84px;margin:0 80px 0">${safeUrl(this.cfg.car.image) ? `<img src="${esc(this.cfg.car.image)}" style="width:100%;height:100%;object-fit:contain">` : carSvg()}</div>
+        <div style="height:84px;margin:0 80px 0">${this.carVis()}</div>
         <div class="row" style="align-items:baseline;margin-top:-4px"><span class="big" style="font-size:34px">${nf(bat, 0)}</span><span style="color:var(--accent);font-weight:700;font-size:18px">%</span></div>
         <div class="bar" style="margin-top:4px"><i style="width:${bat || 0}%"></i></div>
         <div class="muted" style="font-size:12.5px;margin-top:6px">${cab ? "Tilsluttet" : "Ikke tilsluttet"} &nbsp; Kabine ${nf(inside, 0)}°</div>
@@ -1514,7 +1529,7 @@
       return `
       <div class="card" style="left:0;top:0;width:411px;height:648px">
         <div class="between"><span class="lbl">${esc(this.cfg.car.name)}</span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
-        <div style="height:200px;margin:6px 20px 0">${safeUrl(this.cfg.car.image) ? `<img src="${esc(this.cfg.car.image)}" style="width:100%;height:100%;object-fit:contain">` : carSvg()}</div>
+        <div style="height:200px;margin:6px 20px 0">${this.carVis()}</div>
         <div style="text-align:center;margin-top:4px">${plateHtml(this.cfg.car.plate, true)}</div>
         <div class="between" style="align-items:baseline;margin-top:6px"><div><span class="big" style="font-size:52px">${nf(bat, 0)}</span> <span style="color:var(--accent);font-weight:700;font-size:20px">%</span></div><span class="muted" style="font-size:13px">Ladegrænse ${nf(limit, 0)} %</span></div>
         <div class="bar" style="height:9px;margin-top:4px"><i style="width:${bat || 0}%"></i></div>
