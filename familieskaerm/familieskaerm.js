@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.14.0";
+  const VERSION = "0.14.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -521,79 +521,83 @@
     return `<svg width="${size}" height="${size}" viewBox="0 0 60 60">${sun}${body}</svg>`;
   };
 
-  // Hvid Tesla Model Y i 3/4-positur (egen tegning, ingen eksterne billeder)
+  // Hvid Tesla Model Y set skråt forfra (egen tegning i skærmens farver, ingen eksterne billeder)
   const carSvg = () => `
-  <svg viewBox="0 0 480 206" width="100%" height="100%">
+  <svg viewBox="6 28 392 200" width="100%" height="100%">
   <defs>
-    <linearGradient id="ty-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#f1f2f0"/><stop offset=".62" stop-color="#d4d8d6"/><stop offset="1" stop-color="#8f9694"/></linearGradient>
-    <linearGradient id="ty-f" x1="0" y1="0" x2="1" y2=".4"><stop offset="0" stop-color="#c9cdcb"/><stop offset=".6" stop-color="#e9ebea"/><stop offset="1" stop-color="#f7f8f7"/></linearGradient>
-    <linearGradient id="ty-h" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e3e6e4"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
-    <linearGradient id="ty-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4a4f"/><stop offset=".5" stop-color="#151c1f"/><stop offset="1" stop-color="#0b0f10"/></linearGradient>
-    <linearGradient id="ty-gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <linearGradient id="ty-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d9598"/><stop offset=".5" stop-color="#3d4447"/><stop offset="1" stop-color="#1c2022"/></linearGradient>
-    <radialGradient id="ty-s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".75"/><stop offset=".7" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
-    <linearGradient id="ty-sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff" stop-opacity=".95"/><stop offset=".8" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ty-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#eef1f0"/><stop offset=".75" stop-color="#cfd6d4"/><stop offset="1" stop-color="#93a3a0"/></linearGradient>
+    <linearGradient id="ty-sd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f4f6f5"/><stop offset=".5" stop-color="#dde3e1"/><stop offset="1" stop-color="#b4c0be"/></linearGradient>
+    <linearGradient id="ty-hd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4e9e8"/></linearGradient>
+    <linearGradient id="ty-fc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f8f8"/><stop offset=".6" stop-color="#dfe5e4"/><stop offset="1" stop-color="#a8b6b3"/></linearGradient>
+    <linearGradient id="ty-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3c5250"/><stop offset=".45" stop-color="#1a2425"/><stop offset="1" stop-color="#0c1112"/></linearGradient>
+    <linearGradient id="ty-gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#abd6df" stop-opacity="0"/><stop offset=".5" stop-color="#abd6df" stop-opacity=".22"/><stop offset="1" stop-color="#abd6df" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ty-rm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a7476"/><stop offset=".55" stop-color="#3a4244"/><stop offset="1" stop-color="#1e2325"/></linearGradient>
+    <radialGradient id="ty-s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".8"/><stop offset=".65" stop-color="#000" stop-opacity=".3"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
     <g id="ty-w">
-      <ellipse rx="31" ry="31" fill="#121415"/>
-      <ellipse rx="29" ry="29" fill="none" stroke="#25292a" stroke-width="2"/>
-      <circle r="21.5" fill="url(#ty-r)"/>
-      <g fill="#1a1e20">
-        <path d="M0-19 4-6-4-6Z"/><path d="M0-19 4-6-4-6Z" transform="rotate(72)"/><path d="M0-19 4-6-4-6Z" transform="rotate(144)"/><path d="M0-19 4-6-4-6Z" transform="rotate(216)"/><path d="M0-19 4-6-4-6Z" transform="rotate(288)"/>
-      </g>
-      <g stroke="#a9b1b4" stroke-width="2.2" stroke-linecap="round" opacity=".85">
-        <path d="M-5-8-9-19"/><path d="M-5-8-9-19" transform="rotate(72)"/><path d="M-5-8-9-19" transform="rotate(144)"/><path d="M-5-8-9-19" transform="rotate(216)"/><path d="M-5-8-9-19" transform="rotate(288)"/>
-      </g>
-      <circle r="6" fill="#2b3133" stroke="#9aa2a5" stroke-width="1"/>
-      <circle r="2" fill="#d9dedf"/>
+      <circle r="40" fill="#111415"/>
+      <circle r="37.5" fill="none" stroke="#24292b" stroke-width="2"/>
+      <circle r="30" fill="url(#ty-rm)"/>
+      <g fill="#181c1e"><g transform="rotate(0.0)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(25.7)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(51.4)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(77.1)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(102.9)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(128.6)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(154.3)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(180.0)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(205.7)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(231.4)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(257.1)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(282.9)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(308.6)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g><g transform="rotate(334.3)"><path d="M-2.5-8C3-14 7-21 6-28.5L1.5-29C2.5-22 0-15-6-9Z"/></g></g>
+      <circle r="29.5" fill="none" stroke="#7b8688" stroke-width="1" opacity=".6"/>
+      <circle r="7" fill="#262b2d" stroke="#8a9496" stroke-width="1"/>
     </g>
   </defs>
-  <!-- skygge -->
-  <ellipse cx="252" cy="186" rx="232" ry="15" fill="url(#ty-s)"/>
-  <path d="M60 172c0-6 4-12 12-12h14l-6 14z" fill="#0d0f10"/>
+  <ellipse cx="200" cy="216" rx="196" ry="16" fill="url(#ty-s)"/>
+  <!-- fjerne hjul -->
+  <ellipse cx="58" cy="200" rx="22" ry="14" fill="#0d1011"/>
+  <ellipse cx="370" cy="160" rx="16" ry="34" fill="#0d1011"/>
   <!-- karrosseri -->
-  <path d="M58 166c-9-6-14-22-12-38 1-10 6-17 14-21l18-7c34-9 74-14 118-16 22-25 50-42 92-47 46-5 96 1 124 18 16 10 28 25 36 42 8 11 10 26 9 42l-1 14c-1 5-4 8-10 8l-32 2a39 39 0 0 0-78 0l-160 6a40 40 0 0 0-80 1z" fill="url(#ty-b)"/>
-  <!-- front/næse -->
-  <path d="M58 166c-9-6-14-22-12-38 1-10 6-17 14-21l18-7c26-7 56-11 88-14-20 7-32 17-36 31-3 12-3 30 0 49z" fill="url(#ty-f)"/>
-  <!-- motorhjelm-glans -->
-  <path d="M80 104c34-10 76-15 116-17l-14 6c-36 2-70 8-98 17z" fill="url(#ty-h)"/>
-  <!-- glas: forrude, sideruder og glastag i ét -->
-  <path d="M160 93c14-2 26-3 38-4 22-25 50-42 92-47 46-5 94 1 121 17 14 9 25 21 32 34-14 2-30 4-44 5l-224 12z" fill="url(#ty-g)"/>
-  <path d="M198 89c-12 1-25 3-38 4l40-8c16-18 36-32 58-40-24 13-44 28-60 44z" fill="#070a0b" opacity=".7"/>
-  <!-- søjler -->
-  <path d="M302 44l3 51" stroke="#070a0b" stroke-width="6"/>
-  <path d="M380 50l8 43" stroke="#070a0b" stroke-width="5"/>
-  <!-- glas-refleks -->
-  <path d="M222 82c22-20 44-31 70-35l20-1c-30 7-56 21-76 37z" fill="url(#ty-gl)"/>
-  <path d="M330 46h36l-12 46h-34z" fill="#fff" opacity=".05"/>
-  <path d="M262 48c40-10 100-11 140 2" stroke="#fff" stroke-width="1.2" fill="none" opacity=".18"/>
-  <!-- skulder-refleks + karakterlinje -->
-  <path d="M168 104c94-8 186-13 278-12" stroke="url(#ty-sh)" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <path d="M190 132c84-4 174-7 266-5" stroke="#9aa19f" stroke-width="1" fill="none" opacity=".5"/>
-  <!-- dørfuger og håndtag -->
-  <path d="M236 104v58M306 100v56M386 97l-2 50" stroke="#a3aaa8" stroke-width="1" opacity=".7"/>
-  <path d="M280 111h17M358 108h17" stroke="#8f9694" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M20 196C12 182 10 162 12 148 14 132 20 118 34 108 50 96 72 88 96 84L150 40C190 34 240 32 268 34 300 38 330 48 346 60 360 72 376 84 388 98 396 110 396 150 392 176L386 186 260 202C240 207 226 210 210 212L40 207C30 205 24 201 20 196Z" fill="url(#ty-b)"/>
+  <!-- side -->
+  <path d="M246 92 262 94 350 80 388 98C396 110 396 150 392 176L386 186 260 202 252 160C250 130 248 110 246 92Z" fill="url(#ty-sd)"/>
+  <!-- motorhjelm -->
+  <path d="M96 84 248 92C236 100 224 106 214 112 190 126 170 132 152 134 112 136 70 126 36 108 50 96 72 88 96 84Z" fill="url(#ty-hd)"/>
+  <path d="M60 104C100 112 150 116 200 110" stroke="#c9d2d0" stroke-width="1" fill="none" opacity=".8"/>
+  <!-- front/kofanger -->
+  <path d="M34 108C70 126 112 136 152 134 170 132 190 126 214 112 220 130 220 150 214 166 206 182 196 196 186 206L40 207C30 205 24 201 20 196 12 182 10 162 12 148 14 132 20 118 34 108Z" fill="url(#ty-fc)"/>
+  <path d="M14 152C40 168 120 178 214 160" stroke="#fff" stroke-width="2.2" fill="none" opacity=".75"/>
+  <path d="M18 172C60 184 130 188 200 180" stroke="#aebbb9" stroke-width="1" fill="none" opacity=".7"/>
+  <!-- glas: forrude, glastag, sideruder -->
+  <path d="M96 84 152 42C190 36 238 34 266 36L248 92Z" fill="url(#ty-g)"/>
+  <path d="M266 36C298 40 326 50 344 62L348 80 262 93Z" fill="url(#ty-g)"/>
+  <path d="M110 80 158 46 196 44 150 84Z" fill="url(#ty-gl)"/>
+  <path d="M276 46 300 50 296 88 270 90Z" fill="#abd6df" opacity=".08"/>
+  <path d="M96 84 152 42" stroke="#f4f6f5" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M248 92 267 36" stroke="#f4f6f5" stroke-width="4" stroke-linecap="round"/>
+  <path d="M302 42 304 88" stroke="#0b1011" stroke-width="3"/>
+  <path d="M152 41C200 34 246 32 268 34 300 38 330 48 346 60" stroke="#abd6df" stroke-width="1.2" fill="none" opacity=".55"/>
   <!-- spejl -->
-  <path d="M202 101c-7-2-17-1-19 4 0 5 7 7 16 6 6-1 7-7 3-10z" fill="#151a1c"/>
-  <path d="M186 104c4-2 9-2 14-1" stroke="#fff" stroke-width="1" opacity=".45"/>
-  <!-- hjulkasser + sideskørt -->
-  <path d="M93 167a40 40 0 0 1 80-1z" fill="#0a0c0d"/>
-  <path d="M335 160a39 39 0 0 1 78 0z" fill="#0a0c0d"/>
-  <path d="M173 166l162-6v7l-162 6z" fill="#262b2c"/>
+  <path d="M272 82C276 76 292 76 300 80 302 86 298 92 290 94L274 94C270 90 270 86 272 82Z" fill="#eef1f0"/>
+  <path d="M274 93H292L288 97H276Z" fill="#141a1b"/>
+  <!-- dørfuger, håndtag, karakterlinje -->
+  <path d="M268 100C270 130 270 160 268 196M322 94C324 124 324 156 322 192" stroke="#9aa8a6" stroke-width="1" fill="none"/>
+  <path d="M300 106h12M348 100h12" stroke="#7e8d8a" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M216 112C260 104 320 96 388 98" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>
+  <path d="M252 140C300 132 350 128 392 130" stroke="#9fb0ad" stroke-width="1" fill="none" opacity=".6"/>
+  <!-- sorte hjulkasser og skørt -->
+  <path d="M204 206C204 152 220 122 244 122 268 122 282 152 282 200Z" fill="#0a0c0d"/>
+  <path d="M352 190C352 140 360 118 372 118 384 118 392 140 392 180Z" fill="#0a0c0d"/>
+  <path d="M282 196 352 188 352 194 282 202Z" fill="#1d2223"/>
   <!-- forlygter -->
-  <path d="M146 101c-16 1-40 5-56 10l2 6c16-5 38-8 54-10z" fill="#161c1f"/>
-  <path d="M95 113c14-4 34-7 48-8" stroke="#eaf7f9" stroke-width="1.8" stroke-linecap="round"/>
-  <path d="M51 121l14-5 1 4-13 5z" fill="#161c1f"/>
-  <path d="M53 122l11-4" stroke="#eaf7f9" stroke-width="1.3" stroke-linecap="round"/>
-  <!-- T-logo og luftindtag -->
-  <path d="M74 121h7M77.5 121v6" stroke="#5f6766" stroke-width="1.3" stroke-linecap="round"/>
-  <path d="M60 151c18-3 40-4 62-4l-1 7c-20 0-42 1-60 4z" fill="#1a1f21"/>
-  <path d="M60 163c18-2 40-3 60-2" stroke="#202526" stroke-width="3" stroke-linecap="round"/>
-  <!-- baglygte + spoilerkant -->
-  <path d="M444 96c6 0 11 1 15 3l-1 7c-5-2-9-3-15-3z" fill="#9b4c55"/>
-  <path d="M446 98l11 2" stroke="#e7a7ae" stroke-width="1" opacity=".8"/>
+  <path d="M144 140C170 138 196 128 218 110L214 124C198 138 176 147 150 148Z" fill="#141b1d"/>
+  <path d="M176 140C190 136 202 128 212 120L210 128C200 135 190 140 180 143Z" fill="#3a4648"/>
+  <path d="M160 140C180 137 198 128 212 117" stroke="#eaf7f9" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+  <path d="M16 130C20 118 30 110 42 105L42 115C32 120 26 127 21 135Z" fill="#141b1d"/>
+  <path d="M22 126C26 118 32 113 38 110" stroke="#eaf7f9" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+  <path d="M20 196C12 182 10 162 12 148 14 132 20 118 34 108L40 114C28 130 24 160 30 198Z" fill="#93a3a0" opacity=".45"/>
+  <path d="M196 120C210 140 212 170 192 204L186 206C200 176 204 148 196 120Z" fill="#93a3a0" opacity=".35"/>
+  <path d="M24 200C80 206 140 208 190 206" stroke="#6f7e7b" stroke-width="1.5" fill="none" opacity=".8"/>
+  <!-- T-logo -->
+  <path d="M86 118c4-1 8-1 12 0M92 118v6" stroke="#5f6d6b" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+  <!-- nederste luftindtag + tågelygter -->
+  <path d="M32 182C70 184 120 186 168 184L160 196C120 198 76 198 40 196Z" fill="#161b1c"/>
+  <path d="M42 190H158" stroke="#2c3334" stroke-width="1" stroke-dasharray="2 2"/>
+  <path d="M168 168 196 164" stroke="#c9b866" stroke-width="1.6" stroke-linecap="round" opacity=".45"/>
+  <path d="M14 170 22 172" stroke="#c9b866" stroke-width="1.4" stroke-linecap="round" opacity=".4"/>
   <!-- hjul -->
-  <g transform="translate(133 167) scale(1.08 1.12)"><use href="#ty-w"/></g>
-  <g transform="translate(374 160) scale(1 1.08)"><use href="#ty-w"/></g>
+  <g transform="translate(243 176) scale(.68 1.05)"><use href="#ty-w"/></g>
+  <path d="M228 184C226 176 228 168 232 164" stroke="#885359" stroke-width="3" stroke-linecap="round" fill="none" opacity=".8"/>
+  <g transform="translate(372 160) scale(.42 .86)"><use href="#ty-w"/></g>
 </svg>`;
   // Dansk nummerplade (hvid med rød kant)
   const plateHtml = (p, big) =>
@@ -1510,7 +1514,7 @@
       return `
       <div class="card" style="left:0;top:0;width:411px;height:648px">
         <div class="between"><span class="lbl">${esc(this.cfg.car.name)}</span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
-        <div style="height:170px;margin:16px 20px 0">${safeUrl(this.cfg.car.image) ? `<img src="${esc(this.cfg.car.image)}" style="width:100%;height:100%;object-fit:contain">` : carSvg()}</div>
+        <div style="height:200px;margin:6px 20px 0">${safeUrl(this.cfg.car.image) ? `<img src="${esc(this.cfg.car.image)}" style="width:100%;height:100%;object-fit:contain">` : carSvg()}</div>
         <div style="text-align:center;margin-top:4px">${plateHtml(this.cfg.car.plate, true)}</div>
         <div class="between" style="align-items:baseline;margin-top:6px"><div><span class="big" style="font-size:52px">${nf(bat, 0)}</span> <span style="color:var(--accent);font-weight:700;font-size:20px">%</span></div><span class="muted" style="font-size:13px">Ladegrænse ${nf(limit, 0)} %</span></div>
         <div class="bar" style="height:9px;margin-top:4px"><i style="width:${bat || 0}%"></i></div>
