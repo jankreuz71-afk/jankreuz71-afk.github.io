@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.19.3";
+  const VERSION = "0.20";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -38,6 +38,16 @@
       plan_columns: ["Far", "Mor", "Børn"], // rækkefølgen (FAR, MOR, børn)
       family: "Familie", // hvilket medlem der går hen over alle kolonner
       job_prefix: "Job",
+      // Arbejdskalender (ICS fra Outlook via HA "Remote Calendar"). Kun heldagsaftaler med en by
+      // vises, som "<label> i <by>" i medlemmets kolonne. Detaljer fra arbejdet vises aldrig.
+      // Dage med en heldagsaftale som "Fri"/"Ferie" springes over.
+      work: {
+        calendar: "calendar.jan_arbejde",
+        member: "Far",
+        label: "Far",
+        places: { "Aarhus": ["aarhus", "århus"], "Ballerup": ["ballerup"], "Middelfart": ["middelfart"], "København": ["københavn", "kobenhavn"] },
+        off: ["fri", "ferie", "syg", "afspadsering", "helligdag"],
+      },
       // Fødselsdage med flag og alder i højre margen. TJEK: udfyld familie og venner
       birthdays: [], // fx { name: "Mormor", date: "1952-03-14" }
       day_start: 7, // første time i uge-/dagsvisning
@@ -935,8 +945,40 @@
           console.warn("Familieskærm: kalender", cal, err);
         }
       }
+      await this._loadWork(start, end, out);
       out.sort((a, b) => a.start - b.start);
       this.data.events = out;
+    }
+
+    async _loadWork(start, end, out) {
+      // Arbejdskalender → kun "Far i <by>" på heldagsaftaler. Titler, tider og deltagere bruges ikke.
+      const W = this.cfg.calendar.work;
+      if (!W || !W.calendar || !this._hass.states[W.calendar]) return;
+      const mem = this._members().find((m) => m.name === W.member) || { name: W.member || "Far", color: "#8fc0cb" };
+      try {
+        const evs = await this._hass.callApi("GET", `calendars/${W.calendar}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+        const norm = (t) => String(t || "").trim().toLowerCase();
+        const offDays = new Set();
+        const hits = [];
+        for (const e of evs || []) {
+          if (!e.start?.date) continue; // kun heldagsaftaler
+          const t = norm(e.summary);
+          if ((W.off || []).some((o) => t === o || t.startsWith(o + " "))) {
+            for (let d = new Date(e.start.date + "T00:00:00"); d < new Date(e.end.date + "T00:00:00"); d = addDays(d, 1)) offDays.add(d.toDateString());
+            continue;
+          }
+          const city = Object.keys(W.places || {}).find((c) => (W.places[c] || []).some((w) => t === w || t.startsWith(w + " ") || t.endsWith(" " + w)));
+          if (city) hits.push({ city, s: new Date(e.start.date + "T00:00:00"), en: new Date(e.end.date + "T00:00:00") });
+        }
+        for (const x of hits) {
+          for (let d = x.s; d < x.en; d = addDays(d, 1)) {
+            if (offDays.has(d.toDateString())) continue;
+            out.push({ title: `${W.label || mem.name} i ${x.city}`, start: d, end: addDays(d, 1), allDay: true, cal: W.calendar, who: mem.name, color: mem.color || "#8fc0cb", where: "", work: true });
+          }
+        }
+      } catch (err) {
+        console.warn("Familieskærm: arbejdskalender", err);
+      }
     }
 
     async _loadTodo() {
