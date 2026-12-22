@@ -12,6 +12,7 @@
   const PHOTOS_PER_PAGE = 32;
   const BATCH = 100;
   const FADE = 1900;
+  const MEMORY_TIME = 15 * 60000; // så længe står de samme minder på forsiden
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = (n) => Number(n || 0).toLocaleString("da-DK");
@@ -30,6 +31,35 @@
     if (!t || t.y >= now.getFullYear()) return "";
     const n = now.getFullYear() - t.y;
     return t.m === now.getMonth() + 1 && t.d === now.getDate() ? `I dag for ${n} år siden` : "";
+  };
+
+  // Hele år siden billedet blev taget. 0, hvis det er fra det seneste år.
+  const age = (p, now) => {
+    const t = taken(p);
+    if (!t) return 0;
+    const days = (now - new Date(t.y, t.m - 1, t.d)) / 864e5;
+    return days < 300 ? 0 : Math.round(days / 365.25);
+  };
+  // Fast "tilfældigt" tal, så dagens udvalg er det samme, hver gang listen hentes
+  const hash = (s) => {
+    let h = 2166136261;
+    for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+  };
+  // Billeder, der ikke passer til feltet, vises hele foran en sløret udgave af sig selv
+  const blurred = (img) => {
+    const c = document.createElement("canvas");
+    c.width = 24;
+    c.height = 16;
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 0, 0, 24, 16);
+    return c;
+  };
+  // Beskær højst 30 %
+  const fits = (box, img) => {
+    const a = box.width / box.height, b = img.naturalWidth / img.naturalHeight;
+    return Math.min(a, b) / Math.max(a, b) >= 0.7;
   };
 
   const ico = (d, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -107,6 +137,22 @@
   .fsp .sw.on i { background:#6d8883; } .fsp .sw.on i::after { transform:translateX(20px); }
   .fsp .sheet .sync { display:flex; align-items:center; gap:12px; border-top:1px solid rgba(255,255,255,.1); margin-top:12px; padding-top:14px; font-size:12.5px; color:#a7a7ad; }
   .fsp .sheet .sync span { flex:1; line-height:1.5; }
+
+  .fsm { position:absolute; inset:0; display:flex; gap:8px; font-family:inherit; color:#fff; }
+  .fsm .mem { flex:1; min-width:0; position:relative; overflow:hidden; border:0; padding:0; border-radius:16px; background:#1c1c1e; font:inherit; color:inherit; text-align:left; cursor:pointer; touch-action:manipulation; }
+  .fsm .mem:focus-visible { outline:2px solid #c9b866; outline-offset:2px; }
+  /* Kun på forsiden: billederne dæmpes og tones mod skærmens grågrønne. I fuld skærm vises de ægte farver. */
+  .fsm .pic { position:absolute; inset:0; background:#1c1c1e; isolation:isolate; }
+  .fsm .pic img { filter:saturate(.6) contrast(.94) brightness(.88); }
+  .fsm .pic::before { content:""; position:absolute; inset:0; z-index:1; background:#6d8883; mix-blend-mode:color; opacity:.42; }
+  .fsm .pic canvas { position:absolute; inset:-6%; width:112%; height:112%; filter:brightness(.5) saturate(1.15); }
+  .fsm .pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 35%; }
+  .fsm .pic canvas + img { object-fit:contain; }
+  .fsm .pic::after { content:""; position:absolute; inset:0; z-index:1; background:linear-gradient(transparent 45%, rgba(0,0,0,.8)); }
+  .fsm .when { position:absolute; left:13px; right:10px; bottom:10px; z-index:2; text-shadow:0 1px 6px rgba(0,0,0,.7); }
+  .fsm .when small { display:block; font-size:12.5px; font-weight:600; color:#e3d58c; }
+  .fsm .when b { display:block; font-size:16px; font-weight:600; line-height:1.25; white-space:nowrap; }
+  .fsm .none { flex:1; display:flex; align-items:center; justify-content:center; border-radius:16px; background:#1c1c1e; font-size:14px; color:#a7a7ad; }
 
   .fspf { position:absolute; inset:0; z-index:50; background:#000; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; --u:clamp(10px,1.25vmin,18px); }
   .fspf .layer { position:absolute; inset:0; opacity:0; overflow:hidden; background:#000; }
@@ -207,6 +253,7 @@
       item.fav = !item.fav;
       try {
         await this.hass.callApi("POST", `${API}/favourite`, { kind, id: item.key, on: item.fav });
+        if (this.mem) this.mem.id = "";
       } catch (e) {
         item.fav = !item.fav;
         this.host._toast("Favoritten kunne ikke gemmes");
@@ -451,6 +498,117 @@
       }
     }
 
+    // ================================================================ dagens minder
+    // Elementet til forsiden. Det beholdes mellem skærmens gentegninger og holder sig selv opdateret.
+    memories() {
+      if (!this.mem) {
+        const el = document.createElement("div");
+        el.className = "fsm";
+        el.addEventListener("click", (e) => {
+          const b = e.target.closest("[data-at]");
+          if (b) this.play({ ...this.mem.scope, at: +b.dataset.at });
+        });
+        this.mem = { el, id: "", slot: -1, picks: [], scope: null, retry: 0, busy: false };
+      }
+      this._style(this.host.shadowRoot);
+      this._updateMemories();
+      return this.mem.el;
+    }
+
+    async _updateMemories() {
+      const m = this.mem, now = Date.now();
+      const id = `${new Date(now).toDateString()}/${new Date(now).getHours()}/${this.status?.revision}`; // nye favoritter ses senest efter en time
+      const slot = Math.floor(now / MEMORY_TIME);
+      if (m.busy || now < m.retry || (m.id === id && m.slot === slot)) return;
+      m.busy = true;
+      try {
+        if (m.id !== id) {
+          await this._pickMemories(new Date(now));
+          m.id = id;
+        }
+        await this._showMemories(slot);
+        m.slot = slot;
+      } catch (e) {
+        m.retry = Date.now() + 60000; // de gamle minder bliver stående imens
+      } finally {
+        m.busy = false;
+      }
+    }
+
+    // Kun billeder med hjerte vises, for telefonernes album rummer også kvitteringer, skærmbilleder og lignende.
+    // Først fra selve datoen, så fra dagene omkring og til sidst blandt alle favoritter.
+    async _pickMemories(now) {
+      let scope, found = [];
+      for (scope of [{ source: "day", spread: 0 }, { source: "day", spread: 3 }, { source: "day", spread: 7 }, { source: "favourites" }]) {
+        const list = [];
+        for (let offset = 0, total = 1; offset < Math.min(total, 6000); offset += 200) {
+          const res = await this.query("photos", { ...scope, offset, limit: 200 });
+          total = res.total;
+          res.items.forEach((p, i) => {
+            const years = age(p, now);
+            if (p.fav && years) list.push({ ...p, at: offset + i, age: years, luck: hash(p.key + now.toDateString()) });
+          });
+        }
+        if (list.length > found.length) {
+          found = list;
+          this.mem.scope = scope;
+        }
+        if (found.length > 1) break;
+      }
+      // Ét billede fra hvert år, så endnu et fra hvert år osv., så de to viste er fra hver sin tid
+      const years = new Map();
+      for (const p of found.sort((a, b) => a.luck - b.luck)) years.set(p.age, [...(years.get(p.age) || []), p]);
+      this.mem.picks = [];
+      for (let round = 0; this.mem.picks.length < Math.min(found.length, 100); round++) {
+        for (const list of years.values()) if (list[round]) this.mem.picks.push(list[round]);
+      }
+    }
+
+    async _showMemories(slot) {
+      const { el, picks } = this.mem;
+      if (!picks.length) {
+        el.innerHTML = `<div class="none">Sæt hjerte på billeder i Fotos, så vises de her</div>`;
+        return;
+      }
+      const count = Math.min(2, picks.length);
+      const ready = [];
+      // Kan et billede ikke hentes, bruges det næste i rækken
+      for (let i = 0; i < Math.min(picks.length, 8) && ready.length < count; i++) {
+        const p = picks[(slot * count + i) % picks.length];
+        const img = new Image();
+        try {
+          img.src = await this.thumbs.get(this.hass, p.key, count > 1 ? "thumb" : "screen");
+          await img.decode();
+          ready.push({ p, img });
+        } catch (e) {
+          // prøv det næste
+        }
+      }
+      if (!ready.length) throw new Error("Ingen af billederne kunne hentes");
+      if (el.querySelectorAll(".mem").length !== ready.length) {
+        el.innerHTML = ready.map(() => `<button class="mem" type="button"></button>`).join("");
+      }
+      [...el.children].forEach((cell, i) => this._setMemory(cell, ready[i], ready.length));
+    }
+
+    _setMemory(cell, { p, img }, count) {
+      cell.dataset.at = p.at;
+      if (cell.dataset.key === p.key) return;
+      cell.dataset.key = p.key;
+      const ago = yearsAgo(p) || `${p.age} år siden`;
+      cell.setAttribute("aria-label", `Vis minde fra ${dateText(p)}`);
+      const pic = document.createElement("div");
+      pic.className = "pic";
+      // Forsidens felt er 411 × 151; to billeder deler bredden
+      if (!fits({ width: count > 1 ? 201 : 411, height: 151 }, img)) pic.appendChild(blurred(img));
+      pic.appendChild(img);
+      pic.insertAdjacentHTML("beforeend", `<span class="when"><small>${ago}</small><b>${esc(dateText(p))}</b></span>`);
+      const old = [...cell.children];
+      cell.appendChild(pic);
+      pic.animate([{ opacity: 0 }, { opacity: 1 }], { duration: old.length ? FADE : 500, easing: "ease" });
+      setTimeout(() => old.forEach((o) => o.remove()), FADE + 100);
+    }
+
     // ================================================================ fotoramme
     // opt: source, album, q, spread, sort + at (nummer på det valgte billede) + saver
     async play(opt = {}) {
@@ -604,21 +762,10 @@
 
     _swap(img, item) {
       const f = this.frame;
-      const box = f.el.getBoundingClientRect();
-      const screen = box.width / box.height, photo = img.naturalWidth / img.naturalHeight;
-      // Beskær højst 30 %. Ellers vises hele billedet foran en sløret udgave af sig selv.
-      const fit = Math.min(screen, photo) / Math.max(screen, photo) < 0.7;
+      const fit = !fits(f.el.getBoundingClientRect(), img);
       const layer = document.createElement("div");
       layer.className = `layer${fit ? " fit" : ""}`;
-      if (fit) {
-        const c = document.createElement("canvas");
-        c.width = 24;
-        c.height = 16;
-        const g = c.getContext("2d");
-        g.imageSmoothingQuality = "high";
-        g.drawImage(img, 0, 0, 24, 16);
-        layer.appendChild(c);
-      }
+      if (fit) layer.appendChild(blurred(img));
       const mv = document.createElement("div");
       mv.className = "mv";
       mv.appendChild(img);
