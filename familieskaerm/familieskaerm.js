@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.74";
+  const VERSION = "0.75";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2627,7 +2627,13 @@
       const climOn = clim && clim.state !== "off";
       const tgt = clim?.attributes?.temperature;
       const defrost = this.v(e("defrost")) === "on";
-      const tire = (k) => this.n(e(k));
+      // Dæktryk vises altid i bar. Home Assistant kan levere psi eller kPa; mangler enheden, afgøres den af tallets størrelse
+      const tire = (k) => {
+        const v = this.n(e(k));
+        if (v == null || isNaN(v)) return v;
+        const u = String(this.a(e(k), "unit_of_measurement") || (v > 100 ? "kpa" : v > 10 ? "psi" : "bar")).toLowerCase();
+        return u === "psi" ? v * 0.0689476 : u === "kpa" ? v / 100 : v;
+      };
       const seatRow = (label, key, opts, labels) => {
         const st = this.s(e(key));
         const cur = st?.state;
