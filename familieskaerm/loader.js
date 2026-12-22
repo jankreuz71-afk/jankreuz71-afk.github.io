@@ -3,4 +3,6 @@
 const fresh = (file) => import(new URL(`./${file}?t=${Date.now()}`, import.meta.url).href);
 // Fotos er et tillæg: kan det ikke hentes, skal resten af skærmen stadig virke.
 await fresh("fotos.js").catch((e) => console.warn("Familieskærm: fotos.js", e));
+// Kattenes liv på fanen Lys er også et tillæg. Uden det vises de enkle katte.
+await fresh("katteliv/index.js").catch((e) => console.warn("Familieskærm: katteliv", e));
 await fresh("familieskaerm.js");
