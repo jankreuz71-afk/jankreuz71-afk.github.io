@@ -1,0 +1,12 @@
+{
+  "domain": "familie_spotify",
+  "name": "Familieskærm Spotify",
+  "codeowners": [],
+  "after_dependencies": ["spotify"],
+  "dependencies": ["websocket_api"],
+  "documentation": "https://github.com/jankreuz71-afk/jankreuz71-afk.github.io",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "1.0.0"
+}
