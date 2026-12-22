@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.65";
+  const VERSION = "0.66";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -388,7 +388,8 @@
   // 3D-huset (Lys-fanen). Mål i meter fra stueplanen (tegning 40): x mod øst langs huset fra garagegavlen, y mod syd.
   // lysdiode: kuppel, krave, to ben og to lysstråler (centreret i 0,0)
   const DIODE = `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M-5.5 2.5V-3a4 4 0 0 1 8 0V2.5z" fill="currentColor" fill-opacity=".28"/><path d="M-7 2.5h11M-3.5 2.5v7M.5 2.5v4.5M5.5-5.5l2.8-2.4M6.3-1.8h3.4"/></g>`;
-  const L3D = { yaw: 12, pitch: 0.82, rise: 0.58, wall: 1.25, pad: 0.25 };
+  // pitch/rise = sinus/cosinus til kameraets højde: 67° over vandret (90° er lige oppefra)
+  const L3D = { yaw: 12, pitch: 0.92, rise: 0.39, wall: 1.25, pad: 0.25 };
   const HOUSE3D = (() => {
     const rooms = [
       { name: "Garage", x: 0, y: 0, w: 7.57, h: 7.85, floor: "conc" },
@@ -594,7 +595,7 @@
     // --- planter som små billeder med fod i (ax, ay); k = pixel pr. meter
     const dab = (x, px, py, r, col, a = 1) => { x.globalAlpha = a; x.fillStyle = col; x.beginPath(); x.ellipse(px, py, r, r * 0.8, 0, 0, TAU); x.fill(); };
     const plant = (o, k, S, snow) => {
-      const R = rng(o.seed || Math.round(o.x * 31 + o.y * 7 + 100)), r = o.r || 1, h = o.h || r, up = 0.58 * k;
+      const R = rng(o.seed || Math.round(o.x * 31 + o.y * 7 + 100)), r = o.r || 1, h = o.h || r, up = L3D.rise * k;
       const w = (r * 2 + 1.2) * k, H = h * up + r * k * 1.3 + 0.8 * k, ax = w / 2, ay = H - r * k * 0.55 - 0.25 * k;
       const c = cv(w, H), x = c.getContext("2d");
       x.lineCap = "round";
@@ -5006,7 +5007,7 @@
         if (el.parentNode !== par) par.appendChild(el);
         const asleep = c.mode === "sleep", body = el.firstChild, zz = el.lastChild;
         if (el._m !== asleep) { el._m = asleep; body.querySelector(".walk").style.display = asleep ? "none" : ""; body.querySelector(".sleep").style.display = asleep ? "" : "none"; zz.style.display = asleep ? "" : "none"; }
-        let ang = c.ang, sx = 1, sy = 0.82, hop = 0;
+        let ang = c.ang, sx = 1, sy = L3D.pitch, hop = 0;
         if (c.mode === "tussle" && c.foe) { const a0 = pr.p(c.x, c.y), a1 = pr.p(c.foe.x, c.foe.y); ang = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]) + Math.sin(c.ph) * 0.5; hop = Math.abs(Math.sin(c.ph * 0.5)) * 3; }
         if (c.mode === "stalk") { sx = 1.08; sy = 0.7; }
         if (c.mode === "pounce") { sx = 1.15; hop = Math.max(0, Math.sin((c.until - t) * 4)) * 4; }
@@ -5022,7 +5023,7 @@
         }
       });
       const me = this.shadowRoot.getElementById("fsmouse");
-      if (me) { const mp = pr.p(M.x, M.y), mk = pr.s / 27; me.setAttribute("transform", `translate(${mp[0].toFixed(1)},${mp[1].toFixed(1)}) rotate(${((M.ang * 180) / Math.PI).toFixed(0)}) scale(${mk.toFixed(3)},${(mk * 0.82).toFixed(3)})`); }
+      if (me) { const mp = pr.p(M.x, M.y), mk = pr.s / 27; me.setAttribute("transform", `translate(${mp[0].toFixed(1)},${mp[1].toFixed(1)}) rotate(${((M.ang * 180) / Math.PI).toFixed(0)}) scale(${mk.toFixed(3)},${(mk * L3D.pitch).toFixed(3)})`); }
     }
     _lightPlan(ids, rowOf, moodBtns, planRows, planForm) {
       const L = this.cfg.lights || {};
@@ -5214,6 +5215,7 @@
       this._catEls = null; this._catGeo = { pr, night, cond, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
       const on = ids.filter((id) => this.v(id) === "on").length;
       const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">${this._isApLed(id) ? `<svg width="16" height="16" viewBox="-12 -12 24 24" style="vertical-align:-3px">${DIODE}</svg>` : "💡"} ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
+      const floorM = `matrix(${[pr.cs * Z, pr.sn * pr.P * Z, -pr.sn * Z, pr.cs * pr.P * Z, ...P(0, 0).slice(0, 2)].map((v) => v.toFixed(4)).join(" ")})`; // gulvenes fuger følger væggene
       const zb = "width:auto;height:46px;border-radius:14px;background:rgba(18,26,28,.82);border:1px solid rgba(223,230,228,.22);color:#eef2f1;font-weight:600";
       // Højre panel
       let side = "";
@@ -5246,9 +5248,9 @@
           <div id="fsview" style="position:absolute;left:16px;top:46px;width:${W}px;height:${H}px;overflow:hidden;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none"><div id="fsworld" style="position:absolute;inset:0;transform-origin:0 0"><i id="fsenv"></i><i id="fsmid"></i>
           <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0">
             <defs>${defs}<radialGradient id="lglow"><stop offset="0" stop-color="#fff0c0" stop-opacity=".95"/><stop offset=".35" stop-color="#f1d98a" stop-opacity=".45"/><stop offset="1" stop-color="#f1d98a" stop-opacity="0"/></radialGradient>
-              <pattern id="woodP" width="40" height="7" patternUnits="userSpaceOnUse" patternTransform="scale(${Z.toFixed(3)}) rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI})"><rect width="40" height="7" fill="${C.wood}"/><path d="M0 6.5H40M22 0v7" stroke="#000" stroke-opacity=".18" stroke-width=".8"/></pattern>
-              <pattern id="tileP" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="scale(${Z.toFixed(3)}) rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-20)"><rect width="12" height="12" fill="${C.tile}"/><path d="M0 11.5H12M11.5 0V12" stroke="#000" stroke-opacity=".22" stroke-width=".8"/></pattern>
-              <pattern id="ltileP" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="scale(${Z.toFixed(3)}) rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-14)"><rect width="22" height="22" fill="${C.ltile}"/><path d="M0 21.5H22M21.5 0V22" stroke="#000" stroke-opacity=".16" stroke-width=".8"/></pattern></defs>
+              <pattern id="woodP" width="40" height="7" patternUnits="userSpaceOnUse" patternTransform="${floorM}"><rect width="40" height="7" fill="${C.wood}"/><path d="M0 6.5H40M22 0v7" stroke="#000" stroke-opacity=".18" stroke-width=".8"/></pattern>
+              <pattern id="tileP" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="${floorM}"><rect width="12" height="12" fill="${C.tile}"/><path d="M0 11.5H12M11.5 0V12" stroke="#000" stroke-opacity=".22" stroke-width=".8"/></pattern>
+              <pattern id="ltileP" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="${floorM}"><rect width="22" height="22" fill="${C.ltile}"/><path d="M0 21.5H22M21.5 0V22" stroke="#000" stroke-opacity=".16" stroke-width=".8"/></pattern></defs>
             <g pointer-events="none">${spill}</g>
             <g data-pr="1">${floors}</g><g pointer-events="none">${sunIn}</g>${tints}${glows}
             <g id="fscats" pointer-events="none"></g>
