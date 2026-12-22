@@ -1267,7 +1267,7 @@
 
   // Vejrikoner i "3D"-stil
   let wid = 0;
-  const wIcon = (cond, size = 40, night = false) => {
+  const wIcon = (cond, size = 40, night = false, wind = null) => {
     const id = "w" + wid++;
     const sun = `<defs><radialGradient id="${id}s" cx=".4" cy=".35"><stop offset="0" stop-color="#d9cd8a"/><stop offset="1" stop-color="#c9b866"/></radialGradient><linearGradient id="${id}c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9dee6"/></linearGradient><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa1ab"/><stop offset="1" stop-color="#6b717a"/></linearGradient></defs>`;
     const sunC = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}s)"/>`;
@@ -1285,7 +1285,7 @@
         body = sunC(30, 30, 15);
         break;
       case "clear-night":
-        body = moonC(26, 30, 15);
+        body = moonC(wind == null ? 26 : 22, 30, 15);
         break;
       case "partlycloudy":
         body = (night ? moonC(34, 18, 10) : sunC(36, 19, 11)) + front;
@@ -1311,6 +1311,12 @@
         break;
       default:
         body = back + front;
+    }
+    // Vindhastigheden kan skrives inde i skyen (eller i solen, og ved månen om natten)
+    if (wind != null && !isNaN(wind)) {
+      const moon = cond === "clear-night";
+      const x = moon ? 43 : cond === "sunny" ? 30 : 29;
+      body += `<g text-anchor="middle" fill="${moon ? "#e8eeec" : "#1d2b28"}"><text x="${x}" y="30.5" font-size="13.5" font-weight="700">${Math.round(wind)}</text><text x="${x}" y="38.7" font-size="8" font-weight="600">m/s</text></g>`;
     }
     return `<svg width="${size}" height="${size}" viewBox="0 0 60 60">${sun}${body}</svg>`;
   };
@@ -2429,14 +2435,19 @@
       const a = st?.attributes || {};
       const d0 = this.data.daily[0] || {};
       const ws = this._wind(a.wind_speed, a.wind_speed_unit);
-      const tile = (top, d) => `<div class="tile" style="padding:8px 4px;text-align:center"><div class="muted" style="font-size:12px">${top}</div><div style="height:34px;display:flex;justify-content:center">${wIcon(d.condition, 34)}</div><div style="font-weight:700;font-size:14px">${nf(d.temperature, 0)}°</div></div>`;
-      const row = (list) => (list.length ? `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px">${list.join("")}</div>` : "");
+      const gust = this._wind(a.wind_gust_speed, a.wind_speed_unit);
+      // Pilen peger den vej, vinden blæser. Guld fra 8 m/s (frisk vind), rødbrun fra 14 m/s (hård vind)
+      const wCol = (v) => (v >= 14 ? "#c98a91" : v >= 8 ? "#c9b866" : "#abd6df");
+      const wArrow = (v, deg, s) => (typeof deg === "number" ? `<span style="display:inline-flex;color:${wCol(v)}">${I.arrow(s, (deg + 180) % 360)}</span>` : "");
+      const tile = (top, d) => `<div class="tile" style="padding:7px 2px 6px;text-align:center"><div class="muted" style="font-size:12px">${top}</div><div style="height:51px;margin-top:-6px;display:flex;justify-content:center">${wIcon(d.condition, 56, false, this._wind(d.wind_speed, a.wind_speed_unit))}</div><div style="font-weight:700;font-size:14px;position:relative">${nf(d.temperature, 0)}°</div></div>`;
+      const row = (list) => (list.length ? `<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px">${list.join("")}</div>` : "");
       const hours = this.data.hourly.filter((x) => new Date(x.datetime) > new Date()).filter((x, i) => i % 2 === 0).slice(0, 6);
       return `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between">
         <div class="between"><span class="lbl">Vejret</span><button data-a="page" data-v="weather" class="muted" style="font-size:12.5px">Se mere ›</button></div>
-        <div class="row" style="gap:14px">${wIcon(st?.state, 82)}<span class="big" style="font-size:54px">${nf(a.temperature, 0)}°</span>
+        <div class="row" style="gap:14px">${wIcon(st?.state, 74)}<span class="big" style="font-size:54px">${nf(a.temperature, 0)}°</span>
           <div style="margin-left:6px"><div style="font-size:19px;font-weight:500">${esc(COND[st?.state] || st?.state || "–")}</div>
-          <div class="muted" style="font-size:13px">Min <span style="color:#abd6df">${nf(d0.templow, 0)}°</span> · Max <span style="color:#c9b866">${nf(d0.temperature, 0)}°</span> · ${nf(ws, 0)} m/s</div></div></div>
+          <div class="muted" style="font-size:13px">Min <span style="color:#abd6df">${nf(d0.templow, 0)}°</span> · Max <span style="color:#c9b866">${nf(d0.temperature, 0)}°</span></div>
+          ${ws == null ? "" : `<div class="row muted" style="font-size:13px;gap:5px;margin-top:3px">${wArrow(ws, a.wind_bearing, 13)}<span><b style="color:#eee;font-weight:600">${nf(ws, 0)} m/s</b>${typeof a.wind_bearing === "number" ? ` fra ${bearingTxt(a.wind_bearing)}` : ""}${gust != null ? ` · stød ${nf(gust, 0)}` : ""}</span></div>`}</div></div>
         ${row(hours.map((d) => tile(`${pad(new Date(d.datetime).getHours())}.00`, d)))}
         ${row(this.data.daily.slice(0, 6).map((d) => { const t = new Date(d.datetime); return tile(`${DAYS[t.getDay()].slice(0, 3)} ${t.getDate()}.`, d); }))}
       </div>`;
