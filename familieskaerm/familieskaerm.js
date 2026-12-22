@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.70";
+  const VERSION = "0.71";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -136,7 +136,7 @@
     // madspild = rest-sensor med første Netto i postnummeret, suggest = rest_command til varesøgning.
     netto: { madspild: "sensor.netto_madspild", suggest: "salling_produktforslag", api: false }, // api: true når salling_token er sat
 
-    // Lys (WiZ m.fl.). Tryk på Lys-kortet på Overblik åbner styringen.
+    // Lys (WiZ m.fl.). Styres på fanen Lys.
     // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
     lights: { label: "Lys", entities: [], pos_by_name: { "ap gang": [11.05, 4.2] } }, // pos_by_name: navn (del af) → [x, y] i meter; AP Gang sidder i åbningen bryggers/gang
 
@@ -2287,6 +2287,7 @@
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
       else mainEl.innerHTML = html;
+      if (this.page === "home" && this._photos?.available) mainEl.querySelector("[data-memories]")?.replaceWith(this._photos.memories());
       // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
       const oldBg = this.stage.querySelector(".seasonbg");
       if (oldBg && oldBg !== bgEl) oldBg.remove();
@@ -2318,7 +2319,6 @@
       else if (this.ui.dialog === "timesheet") html = this.vTimesheet();
       else if (this.ui.dialog === "shopping") html = this.vShopping();
       else if (this.ui.dialog === "netto") html = this.vNetto();
-      else if (this.ui.dialog === "lights") html = this.vLights();
       else if (this.ui.dialog === "sportfav") html = this.vSportFav();
       ov.innerHTML = html;
       toasts.forEach((t) => ov.appendChild(t));
@@ -2538,12 +2538,11 @@
       const seatOn = this.v(this.ce("seat_fl")) && !/off|fra/i.test(this.v(this.ce("seat_fl")));
       const mp = this.s(this.player());
       const playing = mp?.state === "playing";
-      const lightsOn = Object.keys(this._hass.states).filter((k) => k.startsWith("light.") && this._hass.states[k].state === "on").length;
       const todo = this.data.todo.filter((i) => i.status === "needs_action").length;
       const nettoN = this.netto()?.length || 0;
       const C1 = 0, C2 = 419, C3 = 837, W = 411;
       return `
-      <div class="card" style="left:${C1}px;top:0;width:${W}px;height:408px;border-color:#3b524d">
+      <div class="card" style="left:${C1}px;top:0;width:${W}px;height:368px;border-color:#3b524d">
         <div class="between"><span class="lbl accent">Kommende · fælles</span><button data-a="page" data-v="cal" class="muted" style="font-size:12.5px">Kalender ›</button></div>
         ${
           today
@@ -2559,14 +2558,7 @@
           .join("")}</div>
       </div>
 
-      <div class="card" style="left:${C1}px;top:417px;width:${W}px;height:111px">
-        <div class="row" style="gap:16px">
-          <button data-a="dialog" data-v="lights" aria-label="Styr lys" style="width:54px;height:54px;border-radius:50%;border:2px solid #c9b866;display:flex;align-items:center;justify-content:center;background:#2a2a2e;color:#8fb3ad">${I.lights(28)}</button>
-          <div style="flex:1;min-width:0"><div class="between"><span class="lbl">${esc(this.cfg.lights.label)} · hjemmet</span><span class="pill ${lightsOn ? "yellow" : ""}">${lightsOn ? lightsOn + " tændt" : "Alt slukket"}</span></div>
-            <div style="font-size:14.5px;margin-top:4px">${lightsOn ? `${lightsOn} lys er tændt lige nu` : "Ingen lys tændt"}</div>
-            <div class="row" style="gap:16px;margin-top:2px"><button data-a="page" data-v="light" style="font-size:13px;color:var(--accent)">Styr lys ›</button>${lightsOn ? `<button data-a="lights_off" style="font-size:13px;color:#e0a9ae">⏻ Sluk alt</button>` : ""}</div></div>
-        </div>
-      </div>
+      <div style="position:absolute;left:${C1}px;top:377px;width:${W}px;height:151px"><div data-memories class="muted" style="height:100%;border-radius:16px;background:#1c1c1e;display:flex;align-items:center;justify-content:center;font-size:14px">Dagens minder er på vej</div></div>
 
       <div class="card" style="left:${C1}px;top:537px;width:${W}px;height:111px;padding:12px 14px">
         <div class="row" style="gap:14px;height:100%">
@@ -4691,10 +4683,6 @@
     }
 
     pLight() {
-      return this.vLights(true);
-    }
-    vLights(asPage) {
-      const L = this.cfg.lights || {};
       const ids = this._lightIds();
       const rowOf = (id) => {
           const st = this.s(id);
@@ -4707,7 +4695,6 @@
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="-25" class="btn c-down" style="width:46px">−</button>
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="25" class="btn c-up" style="width:46px">+</button></div>`;
       };
-      const rows = ids.map(rowOf).join("");
       const moods = this._moods();
       const moodBtns = moods
         .map((m) => {
@@ -4727,16 +4714,7 @@
           <div class="row" style="gap:6px;flex-wrap:wrap">${dayBox}</div>
           ${this.ui.planMsg ? `<div class="muted" style="font-size:12.5px">${esc(this.ui.planMsg)}</div>` : ""}
         </form>`;
-      if (asPage) return this._lightPlan(ids, rowOf, moodBtns, planRows, planForm);
-      return `<div class="overlay"><div class="dialog" style="width:620px;max-height:700px;overflow:auto">
-        <div class="between"><h3>${esc(L.label || "Lys")}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
-        <div class="lbl" style="margin:6px 0 10px">Stemninger</div>
-        <div class="row" style="justify-content:space-between;gap:6px;margin-bottom:12px">${moodBtns}</div>
-        ${rows || `<div class="muted">Ingen lys fundet endnu. WiZ-pærerne dukker op under Indstillinger › Enheder og tjenester, så snart Home Assistant kører.</div>`}
-        <div class="lbl" style="margin:16px 0 4px">Planlæg</div>
-        ${planRows}
-        ${planForm}
-      </div></div>`;
+      return this._lightPlan(ids, rowOf, moodBtns, planRows, planForm);
     }
 
     // Lys-fanen: lamper på husets plantegning (tryk = tænd/sluk, vælg for dæmpning)
