@@ -194,6 +194,16 @@ export default (K) => {
     b_strømpe: t((T, x, c, H, R) => snor(T, x, [H(1.05, 0.1, -0.45), H(1.1, 0.05, -1.1), H(1.4, 0.1, -1.4)], R * 0.36, "#8fb3ad")),
     b_brev: t((T, x, c, H, R) => { const l = [H(1.1, 0.55, -0.25), H(1.1, -0.55, -0.25), H(1.15, -0.55, -0.85), H(1.15, 0.55, -0.85)]; fyld(x, l, T.farve("#fbfaf5"), T.farve("#9aa3a5")); snor(T, x, [l[0], H(1.14, 0, -0.6), l[1]], R * 0.05, "#c0474f"); }),
     b_brød: t((T, x, c, H, R) => fyld(x, [H(1.1, 0.5, -0.2), H(1.1, -0.5, -0.2), H(1.15, -0.5, -0.9), H(1.15, 0.5, -0.9)], T.farve("#d9a55c"), T.farve("#8a5a2c"))),
+    // Killingens hårsløjfe ved det ene øre: to løkker, to bånd og en knude
+    hårsløjfe: t((T, x, c, H, R) => {
+      const m = H(0.2, 0.5, 0.98), b = R * 0.62, mørk = T.farve("#8f2f4c"), lys = T.farve("#e8799a"), v = Math.atan2(H(0.2, 0.2, 1.05)[1] - H(0.2, 0.8, 0.8)[1], H(0.2, 0.2, 1.05)[0] - H(0.2, 0.8, 0.8)[0]);
+      x.save(); x.translate(m[0], m[1]); x.rotate(Math.cos(v) < 0 ? v + Math.PI : v); x.strokeStyle = mørk; x.lineWidth = Math.max(0.6, R * 0.07); x.lineJoin = "round";
+      for (const s of [1, -1]) {
+        x.fillStyle = T.farve("#c9557a"); x.beginPath(); x.moveTo(0, 0); x.lineTo(s * b * 0.35, b * 0.85); x.lineTo(s * b * 0.72, b * 0.62); x.closePath(); x.fill(); x.stroke();
+        x.fillStyle = lys; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(s * b * 0.5, -b * 0.95, s * b * 1.35, -b * 0.75, s * b * 1.2, 0); x.bezierCurveTo(s * b * 1.3, b * 0.6, s * b * 0.5, b * 0.45, 0, 0); x.fill(); x.stroke();
+      }
+      x.fillStyle = T.farve("#f39ab4"); x.beginPath(); x.ellipse(0, 0, b * 0.26, b * 0.3, 0, 0, TAU); x.fill(); x.stroke(); x.restore();
+    }),
     robothoved: t((T, x, c, H, R) => { const p = H(0, 0, 0.1), w = R * 1.25; x.fillStyle = T.farve("#c39763"); x.strokeStyle = T.farve("#7a5a34"); x.lineWidth = 1; x.fillRect(p[0] - w, p[1] - w, w * 2, w * 1.8); x.strokeRect(p[0] - w, p[1] - w, w * 2, w * 1.8); if (c.n(1, 0, 0) > -0.1) for (const s of [1, -1]) { const e = H(1, s * 0.45, 0.25); x.fillStyle = sin(c.k.krop.t * 8 + s) > 0 ? "#8fffd0" : "#3f8f78"; x.fillRect(e[0] - R * 0.22, e[1] - R * 0.2, R * 0.44, R * 0.4); } const q = H(0, 0, 1.3), z = H(0, 0, 1.9); snor(T, x, [q, z], R * 0.09, "#59646a"); prik(T, x, z, R * 0.17, "#a83a3f"); }),
     medalje: t((T, x, c) => { const f = c.sk, m = [0, 1, 2].map((i) => K.lerp(f.pt[6][i], f.pt[5][i], 0.4)), a = c.P([m[0] + f.F[0] * 0.07, m[1] + f.F[1] * 0.07, m[2] - 0.045]), b = c.P(f.pt[6]); snor(T, x, [[b[0] - 0.04 * c.q, b[1]], a, [b[0] + 0.04 * c.q, b[1]]], c.q * 0.012, "#abd6df"); prik(T, x, a, c.q * 0.032, c.k.medalje || "#e6c057"); }),
     b_bolle: t((T, x, c, H, R) => { prik(T, x, H(1.1, 0, -0.5), R * 0.42, "#d9a55c"); prik(T, x, H(1.15, 0, -0.35), R * 0.24, "#5a3320"); }),
