@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.58";
+  const VERSION = "0.61";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -479,25 +479,6 @@
       { x: 25.85, y: 9.6, w: 0.3, d: 0.85, h: 0.6, c: "#eef1f0" },                                                                // Daikin
       { x: 25.1, y: 11.35, w: 1.0, d: 0.85, h: 0.3, c: "#6b5546" }, { x: 25.35, y: 11.55, w: 0.5, d: 0.45, h: 0.8, z: 0.3, c: "#7d9070" }, // oliventræ i bed
     ];
-    // udenoms (dronefotos): stor flisebelagt indkørsel vest + syd for garagen, fliseterrasse syd for huset til det sorte hegn,
-    // smal fliserende mod nord ved brunt plankehegn, græsplæne øst for gavlen med hæk, naboernes trampolin og tørrestativ
-    const areas = [
-      { k: "drive", x: -9, y: -3.2, w: 9, h: 17.4 }, { k: "drive", x: 0, y: 7.85, w: 12.6, h: 6.35 },
-      { k: "terrace", x: 12.6, y: 7.85, w: 14.4, h: 6.35 }, { k: "strip", x: 0, y: -1.55, w: 27.2, h: 1.55 },
-      { k: "strip", x: 26.33, y: -1.55, w: 0.9, h: 9.4 },
-    ];
-    const outdoor = [
-      { fence: "plank", h: -1.6, a: 1.5, b: 34, c: "#5e4436" }, { fence: "black", h: 14.2, a: -3, b: 36, c: "#1f2324" },
-      { fence: "black", v: 12.6, a: 9.6, b: 14.2, c: "#1f2324" },
-      { hedge: 1, x: 35.2, y: -1.5, w: 1.0, d: 15.7 },
-      { x: 12.85, y: 12.2, w: 1.6, d: 1.7, h: 0.75, c: "#5c6163" },                       // havemøbler under overtræk
-      { x: 15.1, y: 11.0, w: 1.6, d: 0.9, h: 0.72, c: "#3b3f40" }, ...[[14.65, 11.2], [16.8, 11.2], [15.35, 12.05], [16.15, 12.05]].map(([x, y]) => ({ x, y, w: 0.42, d: 0.42, h: 0.45, c: "#55595a" })), // terrassebord + stole
-      { x: 18.6, y: 12.6, w: 0.6, d: 0.55, h: 0.95, c: "#2a2d2e" },                       // grill
-      ...[[20.05, 10.2], [20.05, 10.75], [19.4, 13.4]].map(([x, y]) => ({ pot: 1, x, y })),   // krukker
-      ...[[3.2, 13.45], [3.95, 13.45], [4.7, 13.45]].map(([x, y]) => ({ x, y, w: 0.6, d: 0.6, h: 1.05, c: "#2c3032" })), // affaldsspande
-      { tree: "pampas", x: 29.0, y: 9.2 }, { tree: "pampas", x: 27.8, y: 4.2 }, { tree: "small", x: 31.5, y: 2.5 }, { tree: "conifer", x: 33.5, y: 12.6 },
-      { tramp: 1, x: 30.5, y: -6.2 }, { dryer: 1, x: 13.5, y: -6.5 }, { tramp: 1, x: 36.5, y: 19 },
-    ];
     // vægge ud fra rummenes kanter minus døre/åbninger
     const lines = {};
     const key = (o, c) => o + ":" + c.toFixed(2);
@@ -548,9 +529,406 @@
       }
     }
     walls.push(...extraWalls);
-    return { w: 26.33, h: 12.35, rooms, openings, furniture, walls, areas, outdoor };
+    return { w: 26.33, h: 12.35, rooms, openings, furniture, walls };
   })();
 
+  // == SCENE start
+  // Omgivelserne på Lys-fanen, tegnet efter dronefotos: haven, indkørslen, hegn, hække, naboer (lærred "env", tegnes kun når noget ændrer sig),
+  // planter der svajer, plæneklipper (lærred "mid") og vejret over huset (lærred "wx"). Mål i meter som HOUSE3D. Selve huset og lamperne er SVG ovenpå.
+  const SCENE = (() => {
+    const rng = (n) => { let q = (n * 7919 + 17) % 2147483647; return () => (q = (q * 16807) % 2147483647) / 2147483647; };
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mix = (a, b, t) => { const A = rgb(a), B = rgb(b); return "#" + A.map((x, i) => Math.max(0, Math.min(255, Math.round(x + (B[i] - x) * t))).toString(16).padStart(2, "0")).join(""); };
+    const sh = (c, t) => (t < 0 ? mix(c, "#000000", -t) : mix(c, "#ffffff", t));
+    const cv = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+    const TAU = Math.PI * 2;
+    const hull = (p) => {
+      p = p.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const half = (q) => { const r = []; for (const x of q) { while (r.length > 1 && cr(r[r.length - 2], r[r.length - 1], x) <= 0) r.pop(); r.push(x); } r.pop(); return r; };
+      return [...half(p), ...half(p.slice().reverse())];
+    };
+    const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+    // Lys og farvetone ud fra vejr og solhøjde
+    const light = (cond, el) => {
+      const day = Math.max(0, Math.min(1, (el + 7) / 12));
+      const wet = /rain|pour|lightning-rainy|hail/.test(cond), snow = /snow/.test(cond), clear = /sunny|clear|partly|windy/.test(cond) && cond !== "windy-variant";
+      const base = /pour|lightning/.test(cond) ? "#8793a0" : wet ? "#a3afb8" : snow ? "#dfe6ee" : cond === "fog" ? "#cdd3d6" : clear ? "#ffffff" : "#c6ced3";
+      const gold = clear && el < 14 ? Math.max(0, 1 - Math.abs(el - 3) / 11) : 0;
+      return { day, wet, snow, clear, sun: clear ? Math.max(0, Math.min(1, (el - 0.5) / 6)) : 0, gold, tint: mix("#364774", mix(base, "#ffce94", gold * 0.55), day) };
+    };
+    const seasonOf = (mo) => {
+      const leafy = mo >= 4 && mo <= 9;
+      return {
+        mo, leafy,
+        lawn: mo < 2 || mo === 11 ? "#5f7f35" : mo < 4 ? "#668b38" : mo < 8 ? "#5c8f36" : mo < 10 ? "#6f8b3a" : "#66803a",
+        leaf: mo === 4 ? "#86ab4b" : mo < 8 ? "#55813c" : mo === 8 ? "#7d8a3d" : "#b07f34",
+        hedge: mo >= 4 && mo <= 9 ? "#4d7435" : "#446433",
+        beech: mo >= 4 && mo <= 9 ? "#5c7a3a" : "#74412f",
+      };
+    };
+
+    // --- fliser af tekstur (græs, grus, asfalt)
+    const tiles = {};
+    const tile = (key, make) => (tiles[key] = tiles[key] || make());
+    const PPM = 72, TS = 432;
+    const speckle = (base, n, cols, r0, r1, seed) => {
+      const c = cv(TS, TS), x = c.getContext("2d"), R = rng(seed);
+      x.fillStyle = base; x.fillRect(0, 0, TS, TS);
+      for (let i = 0; i < n; i++) { x.fillStyle = cols[Math.floor(R() * cols.length)]; const r = r0 + R() * (r1 - r0); x.beginPath(); x.ellipse(R() * TS, R() * TS, r, r * 0.75, R() * 3, 0, TAU); x.fill(); }
+      return c;
+    };
+    const grassTile = (lawn) => tile("g" + lawn, () => {
+      const c = cv(TS, TS), x = c.getContext("2d"), R = rng(5);
+      x.fillStyle = lawn; x.fillRect(0, 0, TS, TS);
+      const cols = [sh(lawn, 0.16), sh(lawn, 0.08), sh(lawn, -0.16), sh(lawn, -0.28), mix(lawn, "#a8a24a", 0.4), mix(lawn, "#3f7a30", 0.5)];
+      x.lineWidth = 1.5;
+      for (let i = 0; i < 11000; i++) { const a = R() * TS, b = R() * TS; x.strokeStyle = cols[Math.floor(R() * cols.length)]; x.globalAlpha = 0.35 + R() * 0.45; x.beginPath(); x.moveTo(a, b); x.lineTo(a + (R() - 0.5) * 6, b - 3 - R() * 7); x.stroke(); }
+      return c;
+    });
+
+    // --- planter som små billeder med fod i (ax, ay); k = pixel pr. meter
+    const dab = (x, px, py, r, col, a = 1) => { x.globalAlpha = a; x.fillStyle = col; x.beginPath(); x.ellipse(px, py, r, r * 0.8, 0, 0, TAU); x.fill(); };
+    const plant = (o, k, S, snow) => {
+      const R = rng(o.seed || Math.round(o.x * 31 + o.y * 7 + 100)), r = o.r || 1, h = o.h || r, up = 0.58 * k;
+      const w = (r * 2 + 1.2) * k, H = h * up + r * k * 1.3 + 0.8 * k, ax = w / 2, ay = H - r * k * 0.55 - 0.25 * k;
+      const c = cv(w, H), x = c.getContext("2d");
+      x.lineCap = "round";
+      const ball = (cx, cy, rad, col, n, sz) => {
+        for (let i = 0; i < n; i++) {
+          const a = R() * TAU, q = Math.sqrt(R()) * rad, X = Math.cos(a) * q, Y = Math.sin(a) * q * 0.85, l = (-Y - X * 0.4) / rad;
+          let cc = sh(col, l * 0.2 + (R() - 0.5) * 0.2 - 0.04);
+          if (snow && l > 0.05 + R() * 0.3) cc = sh("#e9eff3", -R() * 0.08);
+          dab(x, cx + X, cy + Y, sz * (0.7 + R() * 0.7), cc, 0.95);
+        }
+      };
+      const branch = (bx, by, ang, len, wd, dep, tips) => {
+        const ex = bx + Math.cos(ang) * len, ey = by + Math.sin(ang) * len * 0.86;
+        x.globalAlpha = 1; x.strokeStyle = snow && dep < 3 ? "#d5dbdf" : sh(o.bark || "#8a7a63", (R() - 0.5) * 0.25); x.lineWidth = Math.max(0.5, wd);
+        x.beginPath(); x.moveTo(bx, by); x.quadraticCurveTo((bx + ex) / 2 + (R() - 0.5) * len * 0.25, (by + ey) / 2, ex, ey); x.stroke();
+        if (dep <= 0) return void tips.push([ex, ey]);
+        const n = dep > 3 ? 3 : 2 + (R() > 0.55 ? 1 : 0);
+        for (let i = 0; i < n; i++) branch(ex, ey, ang + (R() - 0.5) * 1.9, len * (0.62 + R() * 0.2), wd * 0.62, dep - 1, tips);
+      };
+      if (o.k === "pampas") {
+        const col = snow ? ["#e6ebee", "#cfc3a4"] : ["#d9b878", "#c79f5c", "#e6cc96", "#b28a4c", "#e9d7ab"];
+        for (let i = 0; i < 420; i++) {
+          const a = R() * TAU, l = r * k * (0.45 + R() * 0.65), bx = ax + (R() - 0.5) * r * k * 0.7, by = ay + (R() - 0.5) * r * k * 0.35, ex = bx + Math.cos(a) * l, ey = by + Math.sin(a) * l * 0.62 - h * up * (0.35 + R() * 0.35);
+          x.strokeStyle = sh(col[Math.floor(R() * col.length)], (i / 420 - 0.65) * 0.35); x.globalAlpha = 0.9; x.lineWidth = Math.max(0.7, k * 0.035);
+          x.beginPath(); x.moveTo(bx, by); x.quadraticCurveTo((bx + ex) / 2, Math.min(by, ey) - h * up * 0.35, ex, ey); x.stroke();
+        }
+      } else if (o.k === "tree") {
+        const tips = [];
+        x.strokeStyle = o.bark || "#8a7a63";
+        for (let i = 0; i < 4; i++) branch(ax + (R() - 0.5) * 0.1 * k, ay, -Math.PI / 2 + (i - 1.5) * 0.55, h * up * 0.42, k * 0.09, 4, tips);
+        if (S.leafy) tips.forEach((t) => ball(t[0], t[1], k * 0.42, S.leaf, 7, k * 0.13));
+        else if (S.mo === 3 || S.mo === 10) tips.forEach((t) => R() > 0.4 && ball(t[0], t[1], k * 0.25, S.mo === 3 ? "#a9c06a" : "#b98a3c", 2, k * 0.08));
+      } else if (o.k === "conifer") {
+        for (let i = 0; i < 9; i++) { const f = i / 8; ball(ax, ay - f * h * up * 0.85, r * k * (1 - f * 0.82), sh("#2f4b2c", f * 0.12), Math.round(170 * (1 - f * 0.7)), k * 0.11); }
+      } else if (o.k === "twig") { // bar busk/pil
+        for (let i = 0; i < 130; i++) { const a = R() * TAU, l = r * k * (0.5 + R() * 0.55); x.strokeStyle = snow && R() > 0.6 ? "#dfe5e8" : sh(S.leafy ? S.leaf : o.c, (R() - 0.5) * 0.4); x.globalAlpha = 0.9; x.lineWidth = Math.max(0.6, k * 0.028); x.beginPath(); x.moveTo(ax, ay - 0.1 * k); x.quadraticCurveTo(ax + Math.cos(a) * l * 0.4, ay - h * up * 0.6, ax + Math.cos(a) * l, ay + Math.sin(a) * l * 0.6 - h * up * 0.5); x.stroke(); }
+        if (S.leafy) ball(ax, ay - h * up * 0.5, r * k * 0.85, S.leaf, 130, k * 0.09);
+      } else ball(ax, ay - h * up * 0.45, r * k, o.c || S.leaf, Math.round(50 + r * r * 170), Math.max(1, k * 0.075));
+      return { c, ax, ay, w, h: H };
+    };
+
+    // Ting der svajer i vinden (står i et særskilt lag)
+    const PLANTS = [
+      { k: "pampas", x: 21.3, y: 16.6, r: 1.45, h: 1.7 }, { k: "pampas", x: 19.7, y: 16.0, r: 0.95, h: 1.3 },
+      { k: "twig", x: 28.8, y: 16.4, r: 1.0, h: 1.3, c: "#a5644c" }, { k: "twig", x: 24.0, y: 16.4, r: 0.4, h: 0.5, c: "#7a5a48" },
+      { k: "bush", x: 30.4, y: 7.0, r: 0.42, h: 0.35, c: "#8fae4a" }, // buketten midt på plænen
+      { k: "bush", x: 19.75, y: -0.95, r: 0.5, h: 0.4, c: "#77983f" },
+      { k: "twig", x: 36.6, y: 3.0, r: 1.3, h: 1.8, c: "#b7a273" }, { k: "twig", x: 37.4, y: 6.0, r: 1.4, h: 1.9, c: "#b39a6a" }, { k: "twig", x: 36.9, y: 8.6, r: 1.2, h: 1.6, c: "#6f3b3a" },
+      { k: "tree", x: 33.4, y: -5.2, r: 2.3, h: 4.6, bark: "#a39274" }, { k: "tree", x: 36.5, y: -2.4, r: 2.2, h: 4.2, bark: "#a59678" },
+      { k: "conifer", x: 38.0, y: 16.0, r: 1.8, h: 4.5 },
+      { k: "twig", x: 9.7, y: -3.4, r: 0.7, h: 0.8, c: "#9a6a3f" }, { k: "twig", x: 1.0, y: -3.1, r: 0.7, h: 0.8, c: "#a3713f" }, { k: "tree", x: -4.2, y: -6.0, r: 1.8, h: 3.4, bark: "#94765f" },
+    ];
+    // Krukker ved udestuen og langs hegnet (dronefotos)
+    const POTS = [[19.35, 10.55, 0.27], [19.0, 11.1, 0.24], [19.6, 11.35, 0.27], [18.85, 10.45, 0.22], [18.0, 13.55, 0.25], [17.55, 13.3, 0.22], [17.6, 13.75, 0.22], [14.7, 13.45, 0.24], [14.25, 13.7, 0.22], [14.3, 13.25, 0.2], [11.0, 7.5 + 0.75, 0.2]];
+
+    const inRoom = (hs, x, y, m = 0) => hs.rooms.some((r) => x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m);
+
+    // ---------------------------------------------------------------- fast baggrund
+    function drawEnv(c, g) {
+      const { pr, W, H, d, hs, real } = g, P = pr.p, s = pr.s, S = seasonOf(g.mo), L = light(g.cond, g.el), snow = L.snow, x = c.getContext("2d");
+      c.width = W * d; c.height = H * d;
+      const reset = () => x.setTransform(d, 0, 0, d, 0, 0);
+      const plane = (O, U, V) => { const o = P(...O), u = P(O[0] + U[0], O[1] + U[1], O[2] + U[2]), v = P(O[0] + V[0], O[1] + V[1], O[2] + V[2]); x.setTransform(d * (u[0] - o[0]), d * (u[1] - o[1]), d * (v[0] - o[0]), d * (v[1] - o[1]), d * o[0], d * o[1]); };
+      const ground = (z = 0) => plane([0, 0, z], [1, 0, 0], [0, 1, 0]);
+      const path = (p) => { x.beginPath(); p.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.closePath(); };
+      const poly = (p3, fill, a = 1) => { reset(); x.globalAlpha = a; x.fillStyle = fill; path(p3.map((q) => P(...q))); x.fill(); x.globalAlpha = 1; };
+      const line = (a, b, col, w) => { reset(); const p = P(...a), q = P(...b); x.strokeStyle = col; x.lineWidth = Math.max(0.6, w * s); x.lineCap = "round"; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke(); };
+      const tex = (p, t) => { ground(); x.scale(1 / PPM, 1 / PPM); x.fillStyle = x.createPattern(t, "repeat"); path(p.map((q) => [q[0] * PPM, q[1] * PPM])); x.fill(); };
+      // synligt udsnit i meter
+      const cs = [[0, 0], [W, 0], [W, H], [0, H]].map((q) => pr.inv(q[0], q[1])), vx0 = Math.min(...cs.map((q) => q[0])) - 2, vx1 = Math.max(...cs.map((q) => q[0])) + 2, vy0 = Math.min(...cs.map((q) => q[1])) - 2, vy1 = Math.max(...cs.map((q) => q[1])) + 5;
+      const vis = (x0, y0, x1, y1) => x1 > vx0 && x0 < vx1 && y1 > vy0 && y0 < vy1;
+      const blot = (n, x0, y0, x1, y1, col, r0, r1, a, seed) => { const R = rng(seed); ground(); for (let i = 0; i < n; i++) { const px = x0 + R() * (x1 - x0), py = y0 + R() * (y1 - y0), r = r0 + R() * (r1 - r0); if (!vis(px - r, py - r, px + r, py + r)) continue; const gr = x.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, col + Math.round(a * 255).toString(16).padStart(2, "0")); gr.addColorStop(1, col + "00"); x.fillStyle = gr; x.fillRect(px - r, py - r, 2 * r, 2 * r); } };
+
+      // græs
+      const lawn = snow ? mix("#e6ecef", S.lawn, 0.1) : S.lawn;
+      tex(rect(vx0, vy0, vx1 - vx0, vy1 - vy0), grassTile(lawn));
+      if (!snow) { blot(60, -14, -22, 44, 30, "#b3a93f", 1, 3.4, 0.2, 3); blot(60, -14, -22, 44, 30, "#2d5a22", 1, 3.2, 0.24, 9); }
+      else blot(50, -14, -22, 44, 30, "#7f8f78", 0.6, 2.2, 0.16, 3);
+      if (!real) { reset(); x.globalCompositeOperation = "multiply"; x.fillStyle = L.tint; x.fillRect(0, 0, W, H); x.globalCompositeOperation = "source-over"; return; }
+      // klippestriber på egen plæne og naboens
+      if (!snow) { ground(); for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? "rgba(255,255,190,.035)" : "rgba(0,30,0,.04)"; x.fillRect(27.2 + i * 0.52, -1.4, 0.52, 14.8); x.fillRect(13.5, -3.2 - i * 0.9, 20, -0.9 + (i % 2) * 0.0); } }
+
+      // belægninger
+      const pave = (x0, y0, w, h, base, lx, ly, seed, joint = "#4a4b4b") => {
+        if (!vis(x0, y0, x0 + w, y0 + h)) return;
+        const R = rng(seed); ground(); x.save(); x.beginPath(); x.rect(x0, y0, w, h); x.clip();
+        x.fillStyle = joint; x.fillRect(x0, y0, w, h);
+        const g2 = 0.018; let row = 0;
+        for (let yy = y0; yy < y0 + h; yy += ly, row++) for (let xx = x0 - (row % 2) * lx * 0.5; xx < x0 + w; xx += lx) { const q = R(); if (xx + lx < vx0 || xx > vx1 || yy > vy1 || yy + ly < vy0) continue; x.fillStyle = sh(base, (q - 0.5) * 0.17); x.fillRect(xx + g2, yy + g2, lx - g2 * 2, ly - g2 * 2); if (s > 40) { x.fillStyle = "rgba(255,255,255,.07)"; x.fillRect(xx + g2, yy + g2, lx - g2 * 2, 0.02); } }
+        x.restore();
+      };
+      const stone = L.wet ? "#6a6867" : "#8b8885";
+      const asphalt = tile("asph", () => speckle("#6c6f73", 5000, ["#777a7e", "#5e6165", "#83868a", "#555860"], 0.6, 1.7, 8));
+      const gravel = tile("grav", () => speckle("#4b4c4c", 9000, ["#5f6061", "#393a3b", "#6f706f", "#2f3031", "#808180"], 0.8, 2.6, 4));
+      tex([[-16, -26], [-8.6, -26], [-7.6, 32], [-16, 32]], asphalt);
+      ground(); x.save(); path([[-8.6, -26], [-6.9, -26], [-6.2, 32], [-7.6, 32]]); x.clip(); x.fillStyle = "#77736c"; x.fillRect(-10, -30, 6, 64); { const R = rng(12); for (let yy = Math.max(-26, vy0); yy < Math.min(32, vy1); yy += 0.62) for (let i = 0; i < 4; i++) { x.fillStyle = sh("#b0a99c", (R() - 0.5) * 0.14); x.fillRect(-8.7 + i * 0.7, yy, 0.67, 0.59); } } x.restore();
+      pave(-6.6, -1.75, 6.6, 15.95, stone, 0.62, 0.31, 21); pave(0, 7.85, 27.15, 6.35, stone, 0.62, 0.31, 22); pave(26.3, -0.4, 0.85, 9, stone, 0.62, 0.31, 23);
+      tex(rect(1.6, -1.75, 25.6, 1.75), gravel); pave(0, -1.75, 1.7, 1.8, stone, 0.62, 0.31, 24); pave(15.7, -1.75, 3.6, 1.7, stone, 0.62, 0.31, 25);
+      blot(16, -6, 8, 26, 14, "#2a2826", 0.2, 1.1, 0.2, 31); blot(12, 0, 8, 26, 14, "#cfcac2", 0.3, 1.2, 0.13, 37); // slitage og pletter
+      // plantebed ved det sorte hegn og ved hækken
+      ground(); x.fillStyle = "#4b4034"; x.fillRect(27.15, 13.3, 6.2, 0.95); x.fillRect(27.15, -1.75, 6.2, 0.35); x.fillRect(20.9, 12.4, 5.2, 0.55);
+      // naboen mod syd: brosten og hus
+      if (vis(-7, 14, 19, 30)) { pave(-7, 14.3, 25.6, 3.8, "#80776a", 0.24, 0.13, 41, "#5b5447"); blot(24, -7, 14.4, 18.5, 18, "#4c5a2e", 0.3, 1.1, 0.35, 43); }
+      // naboen mod nord: gule klinker, bed
+      if (vis(6, -9, 14, -2)) { pave(6.3, -7.2, 5.6, 5.3, "#a3967b", 0.22, 0.11, 51, "#7a6f58"); ground(); x.fillStyle = "#3f3e3c"; x.fillRect(11.9, -4.6, 1.5, 2.7); }
+      if (snow) for (const a of [[-6.6, -1.75, 6.6, 16], [0, 7.85, 27.15, 6.4], [0, -1.75, 27.2, 1.75], [26.3, -0.4, 0.85, 9], [-7, 14.3, 25.6, 3.8], [6.3, -7.2, 5.6, 5.3], [-8.6, -26, 2, 60], [27.15, 13.3, 6.2, 0.95]]) { ground(); x.fillStyle = "rgba(233,239,243,.74)"; x.fillRect(...a); }
+      if (snow) { ground(); x.fillStyle = "rgba(233,239,243,.4)"; x.fillRect(-16, -26, 7.5, 60); x.strokeStyle = "rgba(110,116,122,.5)"; x.lineWidth = 0.22; for (const yy of [0.6, 1.9]) { x.beginPath(); x.moveTo(-6, yy); x.bezierCurveTo(-8, yy, -10, yy + 1.5, -11, yy + 6); x.stroke(); } }
+      if (L.wet) { const R = rng(61); ground(); for (let i = 0; i < 26; i++) { const px = -6 + R() * 32, py = px < 0 ? R() * 14 : 8.6 + R() * 5.2, r = 0.25 + R() * 0.75; if (inRoom(hs, px, py, 0.5)) continue; const gr = x.createRadialGradient(px, py - r * 0.2, 0, px, py, r); gr.addColorStop(0, "rgba(190,208,222,.42)"); gr.addColorStop(0.75, "rgba(165,185,200,.3)"); gr.addColorStop(1, "rgba(150,170,185,0)"); x.fillStyle = gr; x.beginPath(); x.ellipse(px, py, r * 1.5, r * 0.8, R(), 0, TAU); x.fill(); } }
+
+      // --- opstillede ting: skygger først, derefter bagfra og frem
+      const items = [], shad = [];
+      const put = (px, py, f) => items.push({ d: P(px, py)[2], f });
+      const cot = Math.min(2.6, 1 / Math.tan((Math.max(g.el, 7) * Math.PI) / 180)), so = [-g.sd[0] * cot, -g.sd[1] * cot];
+      const cast = (fp, z) => shad.push([fp, z]);
+      const sunS = 0.5 + 0.5 * g.sd[1], sunE = 0.5 + 0.5 * g.sd[0]; // sol på syd- og østvendte flader
+      const fS = -0.34 + L.sun * 0.3 * sunS, fE = -0.42 + L.sun * 0.34 * sunE;
+      const block = (x0, y0, x1, y1, z0, z1, top, side = top) => {
+        poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], sh(side, fS)); poly([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], sh(side, fE));
+        poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], snow && z1 > 0.3 && top !== "glass" ? "#e9eff3" : top);
+      };
+      const wall = hs.walls.length ? 1.5 : 0;
+      cast(rect(0, 0, 26.33, 7.85), wall); cast(rect(12.78, 7.85, 7.01, 1.92), wall); cast(rect(20.33, 7.85, 6, 4.5), wall * 0.8);
+
+      const plank = (x0, x1, y, h) => { // rødbrunt plankehegn m. stolper og vandrette brædder
+        for (let a = x0; a < x1 - 0.05; a += 1.85) { const b = Math.min(x1, a + 1.85); if (!vis(a, y - 3, b, y + 1)) continue;
+          put((a + b) / 2, y, () => { const n = 9; for (let i = 0; i < n; i++) { const z = 0.08 + (i * (h - 0.08)) / n, z2 = 0.08 + ((i + 0.9) * (h - 0.08)) / n; poly([[a, y, z], [b, y, z], [b, y, z2], [a, y, z2]], sh(i % 2 ? "#7e4030" : "#74392a", fS * 0.7)); }
+            poly([[a, y - 0.05, h], [b, y - 0.05, h], [b, y + 0.05, h], [a, y + 0.05, h]], snow ? "#eef3f6" : "#94513f"); block(a - 0.05, y - 0.05, a + 0.06, y + 0.07, 0, h + 0.1, "#5a3226"); }); }
+        cast([[x0, y - 0.04], [x1, y - 0.04], [x1, y + 0.04], [x0, y + 0.04]], h);
+      };
+      const black = (a, b, c0, h, vert) => { // sort hegn m. stålstolper
+        for (let q = a; q < b - 0.05; q += 1.85) { const e = Math.min(b, q + 1.85), A = vert ? [c0, q] : [q, c0], B = vert ? [c0, e] : [e, c0];
+          put((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, () => { const n = 7; for (let i = 0; i < n; i++) { const z = 0.05 + (i * (h - 0.05)) / n, z2 = 0.05 + ((i + 0.92) * (h - 0.05)) / n; poly([[...A, z], [...B, z], [...B, z2], [...A, z2]], i % 2 ? "#26292b" : "#1e2123"); }
+            const t = 0.045; poly(vert ? [[c0 - t, q, h], [c0 + t, q, h], [c0 + t, e, h], [c0 - t, e, h]] : [[q, c0 - t, h], [e, c0 - t, h], [e, c0 + t, h], [q, c0 + t, h]], snow ? "#eef3f6" : "#3c4144"); block(A[0] - 0.045, A[1] - 0.045, A[0] + 0.045, A[1] + 0.045, 0, h + 0.05, "#c5cbce"); }); }
+        cast(vert ? [[c0 - 0.03, a], [c0 + 0.03, a], [c0 + 0.03, b], [c0 - 0.03, b]] : [[a, c0 - 0.03], [b, c0 - 0.03], [b, c0 + 0.03], [a, c0 + 0.03]], h);
+      };
+      const hedge = (x0, y0, x1, y1, h, col, seed) => { // klippet hæk af mange små blade, delt i stykker så rækkefølgen passer
+        cast([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], h);
+        const along = x1 - x0 > y1 - y0, n = Math.ceil((along ? x1 - x0 : y1 - y0) / 1.2);
+        for (let i = 0; i < n; i++) { const a = along ? [x0 + ((x1 - x0) * i) / n, y0, x0 + ((x1 - x0) * (i + 1)) / n, y1] : [x0, y0 + ((y1 - y0) * i) / n, x1, y0 + ((y1 - y0) * (i + 1)) / n]; if (!vis(a[0], a[1] - h, a[2], a[3] + 1)) continue;
+          put((a[0] + a[2]) / 2, (a[1] + a[3]) / 2, () => { block(a[0], a[1], a[2] + 0.02, a[3] + 0.02, 0, h, sh(col, -0.12), sh(col, -0.1)); reset(); const R = rng(seed + i), r = Math.max(0.8, 0.062 * s);
+            const lw = a[2] - a[0], lh = a[3] - a[1];
+            for (let j = 0; j < (lw + lh) * h * 60; j++) { const e = R() * (lw + lh), z = R() * h, q = e < lw ? P(a[0] + e, a[3], z) : P(a[2], a[1] + e - lw, z); dab(x, q[0], q[1], r * (0.6 + R() * 0.7), sh(col, (e < lw ? fS : fE) * 0.9 + z * 0.06 + (R() - 0.5) * 0.3), 0.85); }
+            for (let j = 0; j < lw * lh * 110; j++) { const q = P(a[0] - 0.06 + R() * (lw + 0.12), a[1] - 0.06 + R() * (lh + 0.12), h + R() * 0.1); dab(x, q[0], q[1], r * (0.6 + R() * 0.8), snow && R() > 0.18 ? sh("#e9eff3", -R() * 0.09) : sh(col, 0.05 + L.sun * 0.08 + (R() - 0.5) * 0.38), 0.9); }
+            x.globalAlpha = 1; }); }
+      };
+      const gable = (x0, x1, y0, y1, ze, zr, col, wallC, corr, seed) => { // sadeltag langs x
+        const ym = (y0 + y1) / 2; if (!vis(x0, y0 - 5, x1, y1)) return; cast(rect(x0, y0, x1 - x0, y1 - y0), zr * 0.75);
+        put((x0 + x1) / 2, y1, () => {
+          poly([[x0 + 0.3, y1 - 0.4, 0], [x1 - 0.3, y1 - 0.4, 0], [x1 - 0.3, y1 - 0.4, ze], [x0 + 0.3, y1 - 0.4, ze]], sh(wallC, fS * 0.6)); poly([[x1 - 0.3, y0 + 0.4, 0], [x1 - 0.3, y1 - 0.4, 0], [x1 - 0.3, y1 - 0.4, ze], [x1 - 0.3, ym, zr - 0.15], [x1 - 0.3, y0 + 0.4, ze]], sh(wallC, fE * 0.6));
+          const R = rng(seed), side = (ya, lit) => { const dir = Math.sign(ya - ym), len = Math.hypot(ya - ym, zr - ze), u = Math.abs(ya - ym) / len, q = (zr - ze) / len; plane([x0, ym, zr], [1, 0, 0], [0, dir * u, -q]); const w = x1 - x0; x.fillStyle = sh(col, lit - 0.2); x.fillRect(0, 0, w, len);
+            const lx = corr ? 1.0 : 0.26, ly = corr ? 0.45 : 0.36; for (let b = 0; b < len; b += ly) for (let a = 0; a < w; a += lx) { x.fillStyle = sh(col, lit + (R() - 0.5) * (corr ? 0.07 : 0.2)); x.fillRect(a + 0.015, b, Math.min(lx - 0.03, w - a), Math.min(ly - 0.035, len - b)); }
+            if (snow) { x.fillStyle = "rgba(235,241,245,.85)"; x.fillRect(0, 0, w, len); } };
+          side(y0, -0.12 + L.sun * 0.1 * (1 - sunS)); side(y1, L.sun * 0.16 * sunS); line([x0, ym, zr + 0.03], [x1, ym, zr + 0.03], snow ? "#f3f7f9" : sh(col, -0.15), 0.2);
+        });
+      };
+      // rundt om grunden
+      plank(-6.2, 21.3, -1.82, 1.55); black(-6.0, 34.2, 14.25, 1.35); black(8.0, 14.2, 10.8, 1.35, true); black(-1.7, -0.1, 9.7, 1.2, true);
+      hedge(21.4, -2.55, 33.4, -1.8, 1.45, S.beech, 100); hedge(33.35, -2.6, 34.7, 14.6, 1.6, S.hedge, 140); hedge(34.7, 13.6, 46, 14.8, 1.5, S.hedge, 180);
+      { const R = rng(77); for (let i = 0; i < 26; i++) { const px = 27.4 + R() * 5.7, py = 13.55 + R() * 0.45; put(px, py, () => { reset(); const q = P(px, py, 0.15); for (let j = 0; j < 12; j++) dab(x, q[0] + (R() - 0.5) * 0.45 * s, q[1] + (R() - 0.5) * 0.3 * s, 0.075 * s, snow && R() > 0.4 ? "#e4eaee" : sh(i % 3 ? "#4b3b38" : "#6d8a3b", (R() - 0.5) * 0.4), 0.9); x.globalAlpha = 1; }); }
+        for (let i = 0; i < 16; i++) { const px = 21.1 + R() * 4.8, py = 12.65; put(px, py, () => { reset(); const q = P(px, py, 0.15); for (let j = 0; j < 8; j++) dab(x, q[0] + (R() - 0.5) * 0.35 * s, q[1] + (R() - 0.5) * 0.22 * s, 0.06 * s, snow && R() > 0.4 ? "#e4eaee" : sh("#5d7d38", (R() - 0.5) * 0.4), 0.9); x.globalAlpha = 1; }); } }
+      // naboerne
+      gable(0, 13.4, -15.6, -8.2, 2.5, 4.6, "#b3573a", "#e9e8e3", false, 5); gable(-9.5 + 4.5, 17.8, 18.4, 28, 2.5, 4.2, "#3c3f42", "#cfc4a8", true, 6);
+      if (vis(0, -9, 7, -2)) { cast(rect(0, -7.6, 6.2, 4.9), 2.3); put(3, -2.7, () => { block(0.1, -3.1, 6.1, -2.75, 0, 2.2, "#6d3b2c"); poly([[0, -7.6, 2.5], [6.2, -7.6, 2.5], [6.2, -2.6, 2.25], [0, -2.6, 2.25]], "#e4e6e6"); plane([0, -7.6, 2.5], [1, 0, 0], [0, 1, -0.05]); x.fillStyle = "rgba(90,98,104,.16)"; for (let a = 0; a < 6.2; a += 0.18) x.fillRect(a, 0, 0.07, 5); }); }
+      const post = (px, py, h, col, w = 0.09) => { cast(rect(px - w / 2, py - w / 2, w, w), h); put(px, py, () => block(px - w / 2, py - w / 2, px + w / 2, py + w / 2, 0, h, col)); };
+      post(13.6, -5.6, 1.9, "#5d4031"); post(20.8, -4.6, 1.9, "#5d4031"); // naboens tørresnore
+      put(17, -4.6, () => { for (const e of [-0.25, 0, 0.25]) { reset(); const a = P(13.6, -5.6 + e, 1.85), b = P(20.8, -4.6 + e, 1.85), m = P(17.2, -5.1 + e, 1.5); x.strokeStyle = "rgba(238,240,236,.85)"; x.lineWidth = Math.max(0.6, 0.025 * s); x.beginPath(); x.moveTo(a[0], a[1]); x.quadraticCurveTo(m[0], m[1], b[0], b[1]); x.stroke(); } });
+      post(21.2, -0.9, 1.7, "#3a3d3f", 0.06); post(24.4, -0.9, 1.7, "#3a3d3f", 0.06);
+      const tramp = (tx, ty, r) => { if (!vis(tx - r, ty - r - 2, tx + r, ty + r)) return; cast([...Array(12)].map((_, i) => [tx + Math.cos((i / 12) * TAU) * r, ty + Math.sin((i / 12) * TAU) * r]), 0.8); put(tx, ty, () => { const ring = (rr, z) => [...Array(28)].map((_, i) => [tx + Math.cos((i / 28) * TAU) * rr, ty + Math.sin((i / 28) * TAU) * rr, z]); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, q = [tx + Math.cos(a) * r, ty + Math.sin(a) * r]; line([...q, 0], [...q, 2.3], "#4a4e51", 0.05); } poly(ring(r, 0.8), "#2f3335"); poly(ring(r * 0.84, 0.82), snow ? "#dfe6ea" : "#17191b"); poly(ring(r, 2.3), "#16181a", 0.16); reset(); x.strokeStyle = "rgba(25,28,30,.8)"; x.lineWidth = Math.max(0.8, 0.05 * s); path(ring(r, 2.3).map((q) => P(...q))); x.stroke(); }); };
+      tramp(30.6, -8.4, 1.9); tramp(38.6, 11.2, 1.8);
+      // egne ting: rød bænk, borde, overdækkede havemøbler, spande, krukker
+      const bench = (bx, by, w, col) => { cast(rect(bx, by, w, 0.55), 0.6); put(bx + w / 2, by + 0.3, () => { for (const e of [0.05, w - 0.12]) block(bx + e, by + 0.05, bx + e + 0.08, by + 0.5, 0, 0.42, sh(col, -0.2)); for (let i = 0; i < 3; i++) poly([[bx, by + 0.08 + i * 0.15, 0.44], [bx + w, by + 0.08 + i * 0.15, 0.44], [bx + w, by + 0.2 + i * 0.15, 0.44], [bx, by + 0.2 + i * 0.15, 0.44]], snow ? "#e9eff3" : sh(col, 0.08)); for (let i = 0; i < 3; i++) poly([[bx, by + 0.03, 0.52 + i * 0.13], [bx + w, by + 0.03, 0.52 + i * 0.13], [bx + w, by, 0.62 + i * 0.13], [bx, by, 0.62 + i * 0.13]], sh(col, -0.05)); }); };
+      bench(16.6, -1.6, 1.5, "#a5472f"); bench(-4.2, 15.0, 1.4, "#a8653c");
+      const slab = (tx, ty, w, dd, h, col) => { cast(rect(tx, ty, w, dd), h); put(tx + w / 2, ty + dd / 2, () => { for (const [a, b] of [[0.04, 0.04], [w - 0.1, 0.04], [0.04, dd - 0.1], [w - 0.1, dd - 0.1]]) block(tx + a, ty + b, tx + a + 0.06, ty + b + 0.06, 0, h - 0.05, "#3a3e41"); block(tx, ty, tx + w, ty + dd, h - 0.06, h, col); if (!snow && s > 18) { plane([tx, ty, h], [1, 0, 0], [0, 1, 0]); x.fillStyle = "rgba(0,0,0,.22)"; for (let a = 0.12; a < w; a += 0.14) x.fillRect(a, 0, 0.02, dd); } }); };
+      slab(15.7, 13.15, 1.2, 0.8, 0.72, "#6d7276"); // gråt bord ved hegnet
+      slab(7.3, -5.6, 1.7, 0.95, 0.74, "#4b5054"); // naboens bord
+      put(16.35, 13.6, () => { reset(); const q = P(16.4, 13.5, 0.85), R = rng(4); for (let j = 0; j < 26; j++) dab(x, q[0] + (R() - 0.5) * 0.5 * s, q[1] + (R() - 0.5) * 0.35 * s, 0.05 * s, sh("#b9aea6", (R() - 0.5) * 0.4), 0.9); x.globalAlpha = 1; });
+      { // havemøbler under sort overtræk i hjørnet ved gavlen
+        const o = [[11.1, 8.25], [12.55, 8.15], [12.65, 10.2], [12.2, 10.6], [11.25, 10.45]], m = [[11.35, 8.5], [12.3, 8.4], [12.35, 9.9], [11.5, 10.05]]; cast(o, 0.9);
+        put(11.9, 10.2, () => { for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length], p = m[Math.min(3, i)], q = m[Math.min(3, (i + 1) % o.length)]; poly([[...a, 0], [...b, 0], [...q, 0.95], [...p, 0.95]], ["#2b2e31", "#34383b", "#24272a", "#2a2d30", "#1f2224"][i]); } poly(m.map((q) => [...q, 0.95]), snow ? "#e9eff3" : "#3b4044"); reset(); x.strokeStyle = "rgba(255,255,255,.16)"; x.lineWidth = Math.max(0.6, 0.03 * s); for (const [a, b] of [[[11.5, 8.6, 0.96], [12.2, 9.7, 0.96]], [[11.5, 10, 0.9], [11.6, 10.5, 0.1]], [[12.1, 9.9, 0.9], [12.3, 10.5, 0.1]]]) { const p = P(...a), q = P(...b); x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke(); } });
+      }
+      const bin = (bx, by) => { cast(rect(bx, by, 0.56, 0.62), 1.05); put(bx + 0.28, by + 0.3, () => { block(bx + 0.03, by + 0.03, bx + 0.53, by + 0.57, 0.05, 0.98, "#2f3437"); block(bx, by, bx + 0.56, by + 0.62, 0.98, 1.05, "#4a5054"); poly([[bx + 0.18, by + 0.2, 1.06], [bx + 0.38, by + 0.2, 1.06], [bx + 0.38, by + 0.38, 1.06], [bx + 0.18, by + 0.38, 1.06]], "#e6eaeb"); }); };
+      for (const i of [0, 1, 2]) { bin(5.9 + i * 0.68, 13.35); bin(15.9 + i * 0.68, 14.6); }
+      for (const [px, py, r] of POTS) { cast(rect(px - r, py - r, 2 * r, 2 * r), 0.4); put(px, py, () => { reset(); const a = P(px, py, 0), b = P(px, py, 0.42), rr = r * s; x.fillStyle = "#4d3f37"; path([[a[0] - rr * 0.75, a[1]], [a[0] + rr * 0.75, a[1]], [b[0] + rr, b[1]], [b[0] - rr, b[1]]]); x.fill(); x.beginPath(); x.ellipse(a[0], a[1], rr * 0.75, rr * 0.6, 0, 0, TAU); x.fill(); x.fillStyle = "#8a6d58"; x.beginPath(); x.ellipse(b[0], b[1], rr, rr * 0.82, 0, 0, TAU); x.fill(); x.fillStyle = snow ? "#e6ecef" : "#3a2f28"; x.beginPath(); x.ellipse(b[0], b[1], rr * 0.8, rr * 0.64, 0, 0, TAU); x.fill(); }); }
+      // biler i indkørslen (snuden mod huset). Teslaen vises kun, når den er hjemme
+      const car = (cx, cy, len, wid, col, glass, hgt) => {
+        const out = (l, w, r, dx = 0) => { const p = []; for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) for (let i = 0; i <= 5; i++) { const a = ((sx > 0 ? (sy > 0 ? 0 : 3) : sy > 0 ? 1 : 2) + i / 5) * (Math.PI / 2); p.push([cx + dx + sx * (l / 2 - r) + Math.cos(a) * r, cy + sy * (w / 2 - r * 0.8) + Math.sin(a) * r * 0.8]); } return p; };
+        const loft = (a, za, b, zb, c, k = 1) => { for (let i = 0; i < a.length; i++) { const j = (i + 1) % a.length, nx = a[j][1] - a[i][1], ny = -(a[j][0] - a[i][0]), l = Math.hypot(nx, ny) || 1; if ((nx / l) * pr.sn + (ny / l) * pr.cs < -0.05) continue; poly([[...a[i], za], [...a[j], za], [...b[j], zb], [...b[i], zb]], sh(c, (-0.36 + 0.24 * Math.max(0, ny / l) * (0.5 + sunS * 0.5) + L.sun * 0.12) * k)); } };
+        const f0 = out(len, wid, 0.6), f1 = out(len * 0.985, wid * 0.96, 0.62), g0 = out(len * 0.66, wid * 0.86, 0.5, -0.12), g1 = out(len * 0.4, wid * 0.66, 0.4, -0.2);
+        cast(f0, hgt * 0.8);
+        put(cx, cy + wid / 2, () => {
+          loft(f0, 0.28, f0, 0.62, col); loft(f0, 0.62, f1, 0.84, sh(col, 0.08)); poly(f1.map((q) => [...q, 0.84]), snow ? "#e9eff3" : col);
+          for (const e of [-0.31, 0.31]) { reset(); const q = P(cx + e * len, cy + wid / 2, 0.33); x.fillStyle = "#131516"; x.beginPath(); x.ellipse(q[0], q[1], 0.35 * s, 0.26 * s, 0, 0, TAU); x.fill(); x.fillStyle = "#6c7276"; x.beginPath(); x.ellipse(q[0], q[1], 0.2 * s, 0.14 * s, 0, 0, TAU); x.fill(); }
+          reset(); x.strokeStyle = "rgba(0,0,0,.22)"; x.lineWidth = Math.max(0.5, 0.02 * s); for (const e of [-0.3, 0.3]) { const a = P(cx + len * 0.24, cy + e * wid, 0.85), b = P(cx + len * 0.47, cy + e * wid * 0.8, 0.85); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); }
+          for (let i = 0; i < g0.length; i++) { const j = (i + 1) % g0.length; poly([[...g0[i], 0.84], [...g0[j], 0.84], [...g1[j], hgt], [...g1[i], hgt]], sh(glass, 0.04 + (i < 12 ? 0.05 : 0.14))); }
+          poly(g1.map((q) => [...q, hgt]), snow ? "#eef3f6" : sh(glass, 0.02)); poly([[cx - 0.75, cy - wid * 0.26, hgt + 0.01], [cx + 0.35, cy - wid * 0.26, hgt + 0.01], [cx - 0.25, cy + wid * 0.1, hgt + 0.01], [cx - 0.85, cy + wid * 0.1, hgt + 0.01]], "#ffffff", 0.1 + L.sun * 0.14);
+          for (const e of [-1, 1]) { poly([[cx + len * 0.46, cy + e * wid * 0.38, 0.8], [cx + len * 0.485, cy + e * wid * 0.24, 0.8], [cx + len * 0.45, cy + e * wid * 0.24, 0.85], [cx + len * 0.42, cy + e * wid * 0.4, 0.85]], "#f1f5f6"); poly([[cx - len * 0.485, cy + e * wid * 0.4, 0.8], [cx - len * 0.47, cy + e * wid * 0.2, 0.84], [cx - len * 0.45, cy + e * wid * 0.2, 0.85], [cx - len * 0.46, cy + e * wid * 0.42, 0.85]], "#a8343a"); block(cx + len * 0.12 - 0.08, cy + e * (wid / 2 + 0.06) - 0.07, cx + len * 0.12 + 0.08, cy + e * (wid / 2 + 0.06) + 0.07, 0.82, 0.95, col); }
+        });
+      };
+      if (g.tesla) car(-3.35, 1.3, 4.75, 1.95, "#5f8580", "#15191b", 1.5);
+      car(-2.6, 4.7, 3.7, 1.66, "#2c2f32", "#4e585c", 1.45);
+      post(-6.7, -2.4, 4.6, "#b4babd", 0.1); // gadelygte
+      post(33.0, 15.7, 0.8, "#6a5546", 0.2);
+
+      // skygger lægges blødt på jorden (lille lærred, der skaleres op)
+      const q = 3, lo = cv(W / q, H / q), lx = lo.getContext("2d");
+      const drawSh = (off, a) => { lx.setTransform(1, 0, 0, 1, 0, 0); lx.clearRect(0, 0, lo.width, lo.height); lx.setTransform(1 / q, 0, 0, 1 / q, 0, 0); lx.fillStyle = "#0a1018"; for (const [fp, z] of shad) { const h = hull([...fp, ...fp.map((e) => [e[0] + off[0] * z, e[1] + off[1] * z])]); lx.beginPath(); h.forEach((e, i) => { const p = P(e[0], e[1]); i ? lx.lineTo(p[0], p[1]) : lx.moveTo(p[0], p[1]); }); lx.closePath(); lx.fill(); } reset(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.globalAlpha = a; x.drawImage(lo, 0, 0, W, H); x.globalAlpha = 1; };
+      drawSh([0.12, 0.12], 0.26); // blød kontaktskygge
+      if (L.sun > 0.02) drawSh(so, 0.2 + 0.28 * L.sun);
+      items.sort((a, b) => a.d - b.d).forEach((i) => i.f());
+      // farvetone for tid og vejr
+      reset(); x.globalCompositeOperation = "multiply"; x.fillStyle = L.tint; x.fillRect(0, 0, W, H); x.globalCompositeOperation = "source-over";
+      if (L.day < 0.55) { // lys fra gadelygten
+        const a = (0.55 - L.day) / 0.55, b = P(-6.7, -2.4, 0), t = P(-6.7, -2.4, 4.6), r = 6 * s; x.globalCompositeOperation = "lighter"; const gr = x.createRadialGradient(b[0], b[1], 0, b[0], b[1], r); gr.addColorStop(0, `rgba(255,190,110,${0.42 * a})`); gr.addColorStop(1, "rgba(255,170,90,0)"); x.fillStyle = gr; x.beginPath(); x.ellipse(b[0], b[1], r, r * 0.8, 0, 0, TAU); x.fill(); const g3 = x.createRadialGradient(t[0], t[1], 0, t[0], t[1], s); g3.addColorStop(0, `rgba(255,235,195,${a})`); g3.addColorStop(1, "rgba(255,200,130,0)"); x.fillStyle = g3; x.fillRect(t[0] - s, t[1] - s, 2 * s, 2 * s); x.globalCompositeOperation = "source-over";
+      }
+      // blød kant mod kortet
+      const vg = x.createRadialGradient(W / 2, H / 2, H * 0.55, W / 2, H / 2, W * 0.66); vg.addColorStop(0, "rgba(10,16,18,0)"); vg.addColorStop(1, "rgba(10,16,18,.42)"); x.fillStyle = vg; x.fillRect(0, 0, W, H);
+    }
+
+    // ---------------------------------------------------------------- vejret
+    const cloudSprite = (kind, seed) => tile("c" + kind + seed, () => {
+      const c = cv(420, 240), x = c.getContext("2d"), R = rng(seed + 3), base = kind === "storm" ? [104, 114, 128] : kind === "grey" ? [186, 195, 203] : [255, 255, 255];
+      const puff = (px, py, r, k, a) => { const g = x.createRadialGradient(px, py, 0, px, py, r), q = base.map((v) => Math.round(v * k)); g.addColorStop(0, `rgba(${q},${a})`); g.addColorStop(0.5, `rgba(${q},${a * 0.55})`); g.addColorStop(1, `rgba(${q},0)`); x.fillStyle = g; x.fillRect(px - r, py - r, 2 * r, 2 * r); };
+      const pts = [...Array(26)].map(() => { const a = R() * TAU, q = Math.sqrt(R()); return [210 + Math.cos(a) * q * 125, 122 + Math.sin(a) * q * 48, 34 + R() * 44 * (1.15 - q * 0.6)]; });
+      pts.forEach((p) => puff(p[0] + 6, p[1] + 16, p[2], 0.8, 0.34)); pts.forEach((p) => puff(p[0], p[1], p[2], 0.96, 0.42)); pts.forEach((p) => puff(p[0] - 8, p[1] - 12, p[2] * 0.62, 1, 0.5));
+      return c;
+    });
+    const shadowSprite = (seed) => tile("s" + seed, () => { const s = cloudSprite("white", seed), c = cv(420, 240), x = c.getContext("2d"); x.drawImage(s, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = "#0b1420"; x.fillRect(0, 0, 420, 240); return c; });
+
+    function setup(st, g) { // kaldes når kortet tegnes om
+      const { W, H, pr, hs } = g, L = light(g.cond, g.el), c = g.cond;
+      st.g = g; st.L = L;
+      const zs = pr.s / g.s0;
+      let n = { partlycloudy: 3, cloudy: 7, windy: 3, "windy-variant": 6, rainy: 7, pouring: 9, snowy: 6, "snowy-rainy": 7, lightning: 8, "lightning-rainy": 9, hail: 7, sunny: 0 }[c] ?? 0;
+      if (g.cover != null && /cloudy/.test(c)) n = Math.max(2, Math.round(g.cover / 13));
+      const kind = /pour|lightning|hail/.test(c) ? "storm" : /rain|snow|^cloudy|variant/.test(c) ? "grey" : "white";
+      if (st.cKey !== c + n) { st.cKey = c + n; const R = rng(n * 13 + 7); st.clouds = [...Array(n)].map((_, i) => ({ u: (i + R() * 0.6) / n, v: ((i * 0.381 + 0.08) % 1) * 1.05 - 0.02, k: 0.75 + R() * 0.65, sp: 0.75 + R() * 0.5, q: i % 4, kind, flip: R() > 0.5 })); }
+      // husets omrids: skyer og tåge er tyndere her, så lamper og rum altid kan ses
+      const q = 26, m = cv(W / q, H / q), x = m.getContext("2d"); x.setTransform(1 / q, 0, 0, 1 / q, 0, 0); x.fillStyle = "#000";
+      for (const r of hs.rooms) { x.beginPath(); rect(r.x - 0.4, r.y - 0.9, r.w + 0.8, r.h + 1.2).forEach((e, i) => { const p = pr.p(e[0], e[1]); i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]); }); x.fill(); }
+      st.mask = m;
+      const np = c === "pouring" || c === "lightning-rainy" ? 520 : c === "snowy-rainy" ? 170 : /rain/.test(c) ? 280 : c === "hail" ? 130 : 0, ns = /snow/.test(c) ? (c === "snowy" ? 380 : 180) : 0;
+      const spot = () => { for (let i = 0; i < 12; i++) { const a = Math.random() * W, b = Math.random() * (H + 60), e = pr.inv(a, b); if (!inRoom(hs, e[0], e[1], 0.15)) return [a, b, true]; } return [0, 0, false]; };
+      st.spot = spot;
+      const make = (k) => { const e = spot(); return { x: e[0], y: e[1], ok: e[2], z: Math.random() * (k === "r" ? 3.4 : 4.5), v: k === "r" ? 9 + Math.random() * 3 : 0.55 + Math.random() * 0.5, ph: Math.random() * 6.3, r: 0.8 + Math.random() * 1.5 }; };
+      let free = 0; for (let i = 0; i < 240; i++) { const e = pr.inv(((i * 0.618) % 1) * W, (i / 240) * H); if (!inRoom(hs, e[0], e[1], 0.15)) free++; } free = Math.min(1, free / 240 / 0.7); // færre dråber, når det meste af billedet er indendørs
+      st.drops = [...Array(Math.round(np * free))].map(() => make("r")); st.flakes = [...Array(Math.round(ns * free))].map(() => make("s")); st.rings = [];
+      const nl = /windy/.test(c) || (g.wind > 34 && !ns) ? 16 : 0; if ((st.leaves || []).length !== nl) st.leaves = [...Array(nl)].map(() => ({ x: Math.random() * W, y: Math.random() * H, ph: Math.random() * 6, v: 0.7 + Math.random() * 0.7, c: ["#b98a3c", "#a5642f", "#7d8a3d", "#c2a25a"][Math.floor(Math.random() * 4)] }));
+      const S = seasonOf(g.mo), pk = [pr.s.toFixed(2), g.mo, L.snow, g.d].join();
+      if (st.pKey !== pk) { st.pKey = pk; const lim = Math.min(2, g.d); st.plants = g.real ? PLANTS.map((o) => ({ o, sp: plant(o, pr.s * lim, S, L.snow), lim })).concat(POTS.map(([px, py, r], i) => ({ o: { x: px, y: py, z: 0.4 }, lim, sp: plant({ k: "bush", x: px, y: py, r: r * 0.95, h: 0.3, c: i % 3 === 0 ? "#7c5a4a" : "#7f9a48" }, pr.s * lim, S, L.snow) }))) : []; st.plants.sort((a, b) => pr.p(a.o.x, a.o.y)[2] - pr.p(b.o.x, b.o.y)[2]); }
+      // vindens retning på skærmen (bearing = hvor vinden kommer fra)
+      const w = (((g.bearing ?? 270) + 180) * Math.PI) / 180, a = pr.p(0, 0), b = pr.p(Math.sin(w), -Math.cos(w)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; st.wd = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; st.zs = zs;
+      const sp = pr.p(g.sd[0], g.sd[1]), sl = Math.hypot(sp[0] - a[0], sp[1] - a[1]) || 1; st.sdir = [(sp[0] - a[0]) / sl, (sp[1] - a[1]) / sl];
+    }
+
+    function tick(st, t, dt) {
+      const { g, L } = st, { W, H, pr, d } = g, P = pr.p, s = pr.s, blow = Math.min(1, g.wind / 45);
+      // --- planter og plæneklipper
+      const m = st.mid.getContext("2d");
+      m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, st.mid.width, st.mid.height);
+      const reset = () => m.setTransform(d, 0, 0, d, 0, 0);
+      for (const { o, sp, lim } of st.plants) {
+        const b = P(o.x, o.y, o.z || 0), w = sp.w / lim, h = sp.h / lim; if (b[0] < -w || b[0] > W + w || b[1] < -h || b[1] > H + 2 * h) continue;
+        const sw = (Math.sin(t * (1.1 + blow * 1.6) + o.x * 1.7) * 0.6 + Math.sin(t * 2.7 + o.y) * 0.25) * (0.02 + blow * 0.11) + st.wd[0] * blow * 0.07;
+        m.setTransform(d, 0, -sw * d, d, b[0] * d, b[1] * d); m.drawImage(sp.c, -sp.ax / lim, -sp.ay / lim, w, h);
+      }
+      if (st.plants.length && L.tint !== "#ffffff") { reset(); m.globalCompositeOperation = "source-atop"; const c = rgb(L.tint); const a = 1 - (c[0] + c[1] + c[2]) / 765; m.fillStyle = `rgba(${c.map((v) => Math.round(v * 0.45))},${Math.min(0.88, a * 1.35)})`; m.fillRect(0, 0, W, H); m.globalCompositeOperation = "source-over"; }
+      if (g.real) { // robotklipperen: i dokken bag huset eller i baner på plænen
+        let mx = 26.0, my = -1.0, ang = Math.PI / 2;
+        if (g.mowing) { const len = 12.6, lane = 0.5, n = 10, T = (t * 0.45) % (n * (len + lane)), i = Math.floor(T / (len + lane)), f = Math.min(len, T % (len + lane)); mx = 28 + i * lane; my = i % 2 ? 12.4 - f : -0.2 + f; ang = i % 2 ? -Math.PI / 2 : Math.PI / 2; }
+        const bx = (l, w, z) => rect(-l / 2, -w / 2, l, w).map(([a, b]) => P(mx + a * Math.cos(ang) - b * Math.sin(ang), my + a * Math.sin(ang) + b * Math.cos(ang), z)), fill = (p, c) => { reset(); m.fillStyle = c; m.beginPath(); p.forEach((e, i) => (i ? m.lineTo(e[0], e[1]) : m.moveTo(e[0], e[1]))); m.closePath(); m.fill(); }, dk = 1 - L.day;
+        fill(bx(0.72, 0.52, 0), "rgba(0,0,0,.35)"); fill(bx(0.66, 0.46, 0.12), mix("#23272a", "#0a0c0e", dk)); fill(bx(0.56, 0.38, 0.26), mix("#3a4044", "#121618", dk)); fill(bx(0.2, 0.3, 0.3), mix("#d8552f", "#4a2012", dk));
+      }
+      // --- vejr
+      const x = st.wx.getContext("2d"), dw = st.dw;
+      const R0 = () => x.setTransform(dw, 0, 0, dw, 0, 0);
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, st.wx.width, st.wx.height); R0();
+      const zc = Math.pow(st.zs, 0.6), speed = 6 + g.wind * 0.75, night = 1 - L.day;
+      const drift = (c, i) => { const cw = 340 * c.k * zc, span = W + cw * 1.3, dir = st.wd[0] < 0 ? -1 : 1, u = (((c.u * span + t * speed * c.sp * dir * zc) % span) + span) % span; return [u - cw * 0.65, c.v * H + Math.sin(t * 0.05 + i) * 8 + st.wd[1] * (u / span - 0.5) * 90, cw, cw * 0.571]; };
+      const thin = (a) => { x.globalCompositeOperation = "destination-out"; x.globalAlpha = a; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(st.mask, 0, 0, W, H); x.globalAlpha = 1; x.globalCompositeOperation = "source-over"; };
+      if (st.clouds?.length) {
+        const al = (st.clouds[0].kind === "white" ? 0.86 : st.clouds[0].kind === "grey" ? 0.6 : 0.62) * (1 - night * 0.55);
+        st.clouds.forEach((c, i) => { const [cx, cy, w, h] = drift(c, i); x.globalAlpha = al; x.drawImage(cloudSprite(c.kind, c.q), cx - w / 2, cy - h / 2, w, h); });
+        x.globalAlpha = 1;
+        if (night > 0.3) { x.globalCompositeOperation = "source-atop"; x.fillStyle = `rgba(28,38,62,${night * 0.72})`; x.fillRect(0, 0, W, H); x.globalCompositeOperation = "source-over"; }
+        thin(0.62);
+        // skyernes skygger glider hen over have og hus
+        x.globalCompositeOperation = "destination-over"; const off = L.sun > 0 ? [-st.sdir[0] * 70 * zc, -st.sdir[1] * 60 * zc + 34 * zc] : [10 * zc, 46 * zc];
+        st.clouds.forEach((c, i) => { const [cx, cy, w, h] = drift(c, i); x.globalAlpha = (L.sun > 0 ? 0.36 : 0.13) * L.day; if (x.globalAlpha > 0.01) x.drawImage(shadowSprite(c.q), cx + off[0] - w / 2, cy + off[1] - h / 2, w, h); });
+        x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+      }
+      if (g.cond === "fog") {
+        const f = cloudSprite("white", 1); for (let i = 0; i < 9; i++) { const w = 640 * zc, u = ((i * 0.31 * W + t * (5 + (i % 3) * 3)) % (W + w)) - w / 2; x.globalAlpha = (0.34 + 0.08 * Math.sin(t * 0.2 + i)) * (1 - night * 0.55); x.drawImage(f, u - w / 2, ((i * 0.27) % 1) * H - 150 * zc, w, 300 * zc); }
+        x.globalAlpha = 0.2 * (1 - night * 0.5); x.fillStyle = "#dde3e6"; x.fillRect(0, 0, W, H); x.globalAlpha = 1; thin(0.5);
+      }
+      if (L.sun > 0.02) { // solstråler hen over huset fra solens retning
+        const a = (L.sun * (st.clouds?.length ? 0.7 : 1)) / Math.pow(st.zs, 0.45), sx = W / 2 + st.sdir[0] * W * 0.68, sy = H / 2 + st.sdir[1] * H * 0.8, warm = L.gold > 0.3 ? "255,190,110" : "255,226,160", base = Math.atan2(H / 2 - sy, W / 2 - sx);
+        x.globalCompositeOperation = "lighter";
+        const gl = x.createRadialGradient(sx, sy, 0, sx, sy, W * 0.78); gl.addColorStop(0, `rgba(${warm},${0.5 * a})`); gl.addColorStop(0.35, `rgba(${warm},${0.16 * a})`); gl.addColorStop(1, `rgba(${warm},0)`); x.fillStyle = gl; x.fillRect(0, 0, W, H);
+        // strålerne tegnes småt og skaleres op, så kanterne bliver bløde
+        const q = 14, rc = (st.ray ||= cv(W / q, H / q)), y = rc.getContext("2d"), len = W * 1.4; y.setTransform(1, 0, 0, 1, 0, 0); y.clearRect(0, 0, rc.width, rc.height); y.setTransform(1 / q, 0, 0, 1 / q, 0, 0); y.globalCompositeOperation = "lighter";
+        for (let i = 0; i < 6; i++) { const an = base + (i - 2.5) * 0.2 + Math.sin(t * 0.09 + i * 1.9) * 0.06, wd = 0.045 + 0.02 * Math.sin(i * 2.3), al = a * (0.12 + 0.08 * Math.sin(t * 0.33 + i * 2.1)), e = y.createRadialGradient(sx, sy, 0, sx, sy, len); e.addColorStop(0, `rgba(${warm},${al * 1.5})`); e.addColorStop(0.6, `rgba(${warm},${al})`); e.addColorStop(1, `rgba(${warm},0)`); y.fillStyle = e; y.beginPath(); y.moveTo(sx, sy); y.lineTo(sx + Math.cos(an - wd) * len, sy + Math.sin(an - wd) * len); y.lineTo(sx + Math.cos(an + wd) * len, sy + Math.sin(an + wd) * len); y.fill(); }
+        x.imageSmoothingQuality = "high"; x.drawImage(rc, 0, 0, W, H);
+        // glimt i ruderne, der får sol
+        (g.glints || []).forEach((q, i) => { const f = Math.pow(Math.max(0, Math.sin(t * 0.55 + i * 2.4)), 10) * a; if (f < 0.03) return; const p = P(...q), r = (5 + 9 * f) * Math.sqrt(st.zs); const e = x.createRadialGradient(p[0], p[1], 0, p[0], p[1], r); e.addColorStop(0, `rgba(255,250,228,${f})`); e.addColorStop(1, "rgba(255,235,180,0)"); x.fillStyle = e; x.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r); x.fillStyle = `rgba(255,252,240,${f * 0.8})`; x.fillRect(p[0] - r, p[1] - 0.4, 2 * r, 0.8); x.fillRect(p[0] - 0.4, p[1] - r, 0.8, 2 * r); });
+        x.globalCompositeOperation = "source-over";
+        // fugle i godt vejr
+        const T = (t % 47) / 13; if (T < 1.15 && st.zs < 1.5) for (let i = 0; i < 3; i++) { const bx = T * (W + 160) - 80 - i * 24, by = H * 0.22 + Math.sin(T * 3) * 40 + (i % 2) * 18 + T * 90, f = Math.sin(t * 9 + i) * 4; for (const [ox, oy, c] of [[-st.sdir[0] * 46, -st.sdir[1] * 40 + 26, "rgba(0,0,0,.2)"], [0, 0, "#3a4146"]]) { x.strokeStyle = c; x.lineWidth = 1.7; x.lineCap = "round"; x.beginPath(); x.moveTo(bx + ox - 7, by + oy - f); x.quadraticCurveTo(bx + ox - 2, by + oy - 2, bx + ox, by + oy); x.quadraticCurveTo(bx + ox + 2, by + oy - 2, bx + ox + 7, by + oy - f); x.stroke(); } }
+      }
+      if (st.drops.length) {
+        const hail = g.cond === "hail", sl = st.wd[0] * blow * 0.55, q = Math.min(2.2, Math.sqrt(st.zs)), hz = pr.Q * g.s0 * q;
+        x.strokeStyle = night > 0.6 ? "rgba(150,178,205,.55)" : "rgba(214,230,242,.62)"; x.lineWidth = hail ? 2.4 * q : 1.1 * q; x.lineCap = "round"; x.beginPath();
+        for (const e of st.drops) {
+          e.z -= e.v * dt * (hail ? 0.8 : 1);
+          if (e.z <= 0) { if (e.ok && st.rings.length < 170) st.rings.push({ x: e.x, y: e.y, a: 0 }); const n = st.spot(); e.x = n[0]; e.y = n[1]; e.ok = n[2]; e.z = 2.6 + Math.random() * 1.2; }
+          if (!e.ok) continue;
+          const y1 = e.y - e.z * hz, l = hail ? 0.6 : 10 * q; x.moveTo(e.x - e.z * hz * sl, y1); x.lineTo(e.x - e.z * hz * sl - l * sl, y1 - l);
+        }
+        x.stroke();
+        x.lineWidth = 0.8 * q; st.rings = st.rings.filter((r) => (r.a += dt * 2.6) < 1);
+        for (const r of st.rings) { x.strokeStyle = `rgba(222,236,246,${(1 - r.a) * 0.55})`; x.beginPath(); x.ellipse(r.x, r.y, r.a * 6 * q, r.a * 4.4 * q, 0, 0, TAU); x.stroke(); if (r.a < 0.4) { x.fillStyle = `rgba(230,242,250,${0.6 - r.a})`; x.fillRect(r.x - 2.5 * q * r.a * 2, r.y - 5 * q * r.a, 1.2, 1.2); x.fillRect(r.x + 2.5 * q * r.a * 2, r.y - 6 * q * r.a, 1.2, 1.2); } }
+      }
+      if (st.flakes.length) {
+        const q = Math.min(2.2, Math.sqrt(st.zs)), hz = pr.Q * g.s0 * q; x.fillStyle = night > 0.6 ? "rgba(205,216,232,.85)" : "#ffffff"; x.beginPath();
+        for (const e of st.flakes) { e.z -= e.v * dt; if (e.z <= 0) { const n = st.spot(); e.x = n[0]; e.y = n[1]; e.ok = n[2]; e.z = 3.6 + Math.random(); } if (!e.ok) continue; const px = e.x + Math.sin(t * 1.1 + e.ph) * 9 * q - e.z * hz * st.wd[0] * (0.15 + blow * 0.8), py = e.y - e.z * hz; x.moveTo(px + e.r * q, py); x.arc(px, py, e.r * q, 0, TAU); }
+        x.fill();
+      }
+      for (const l of st.leaves || []) { const v = (90 + g.wind * 3) * l.v; l.x += st.wd[0] * v * dt; l.y += (st.wd[1] * v * 0.8 + Math.sin(t * 2 + l.ph) * 26) * dt; if (l.x < -20) l.x = W + 15; if (l.x > W + 20) l.x = -15; if (l.y < -20) l.y = H + 15; if (l.y > H + 20) l.y = -15; x.save(); x.translate(l.x, l.y); x.rotate(t * 4 * l.v + l.ph); x.fillStyle = l.c; x.globalAlpha = 0.9; x.beginPath(); x.ellipse(0, 0, 4, 1.4 + Math.abs(Math.sin(t * 5 + l.ph)) * 1.4, 0, 0, TAU); x.fill(); x.restore(); }
+      if (/lightning/.test(g.cond)) { // roligt lyn hvert 6.–14. sekund
+        if (!st.bolt || t > st.bolt.next) { const e = st.spot(); let bx = e[0], by = -10; const p = [[bx, by]]; const ey = Math.max(80, e[1]), n = 9; for (let i = 1; i <= n; i++) p.push([bx + (e[0] - bx) * (i / n) + (Math.random() - 0.5) * 46 * (i < n ? 1 : 0), by + ((ey - by) * i) / n]); st.bolt = { p, t0: st.bolt ? t : t + 1.5, next: t + 6 + Math.random() * 8 }; }
+        const a = t - st.bolt.t0; if (a > 0 && a < 0.55) { const f = a < 0.12 ? 1 : a < 0.2 ? 0.25 : Math.max(0, 1 - (a - 0.2) / 0.35) * 0.7; x.fillStyle = `rgba(214,226,252,${0.24 * f})`; x.fillRect(0, 0, W, H); for (const [w, c] of [[9, `rgba(170,195,255,${0.2 * f})`], [2.2, `rgba(248,250,255,${0.95 * f})`]]) { x.strokeStyle = c; x.lineWidth = w; x.lineJoin = "round"; x.beginPath(); st.bolt.p.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.stroke(); } }
+      }
+    }
+    return { light, mix, drawEnv, setup, tick };
+  })();
+  // == SCENE end
+
+  const LW = 884, LH = 586, ZMAX = 5; // 3D-kortets mål og største zoom
   const PICTO = {
     mad: ["#2e9e48", '<path d="M12 4c-.6 0-1 .4-1 1v1.2C9 6.6 8 8.3 8 10c0 1.5.8 2.5 1.6 3.2.5.5.6 1.1.4 1.8-.3 1-.9 2-.9 3 0 1.4 1.3 2 2.9 2s2.9-.6 2.9-2c0-1-.6-2-.9-3-.2-.7-.1-1.3.4-1.8.8-.7 1.6-1.7 1.6-3.2 0-1.7-1-3.4-3-3.8V5c0-.6-.4-1-1-1z"/>'],
     rest: ["#1d1d1f", '<path d="M10 4h4l-1 2.2c2.9 1.2 5 4.4 5 8.3C18 18.6 15.3 20 12 20s-6-1.4-6-5.5c0-3.9 2.1-7.1 5-8.3z"/>'],
@@ -966,12 +1344,6 @@
   // Styling
   // ---------------------------------------------------------------------------
   const CSS = `
-  @keyframes fssway { from { transform: rotate(calc(var(--sw) * -1)); } to { transform: rotate(var(--sw)); } }
-  @keyframes fsdrift{from{transform:translateX(-360px)}to{transform:translateX(1100px)}}
-  @keyframes fsrain{from{transform:translate(0,-48px)}to{transform:translate(-10px,0)}}
-  @keyframes fssnow{from{transform:translate(0,-60px)}to{transform:translate(12px,0)}}
-  @keyframes fsflash{0%,93%,97%,100%{opacity:0}94%,96%{opacity:.55}95%{opacity:.15}}
-  @keyframes fstwinkle{0%,100%{opacity:.25}50%{opacity:.9}}
   :host { all: initial; display:block; position:fixed; inset:0; background:#0e0e0f; z-index:0;
     font-family: Poppins, Inter, "Segoe UI", system-ui, sans-serif; color:#f4f4f5; -webkit-font-smoothing:antialiased; }
   * { box-sizing:border-box; }
@@ -1173,6 +1545,7 @@
       this._built = true;
       this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="stage"><header></header><main></main><div id="ov"></div></div>`;
       this.stage = this.shadowRoot.querySelector(".stage");
+      this._zoomInit();
       this.shadowRoot.addEventListener("click", (e) => this._click(e));
       // Autoudfyld fra varekataloget, mens der skrives (uden at tegne hele skærmen om)
       this.shadowRoot.addEventListener("input", (e) => {
@@ -1806,6 +2179,7 @@
       // Undlad at gentegne mens der skrives i en dialog
       const active = this.shadowRoot.activeElement;
       if (active && (active.tagName === "INPUT" || active.tagName === "SELECT")) return;
+      if (this._zooming && this.page === "light" && !this.saver) return; // tegnes igen, når zoom er færdig
       const now = new Date();
       const title = (SUBS[mainOf(this.page)] || []).find((p) => p[0] === this.page)?.[1] || ALLPAGES.find((p) => p[0] === this.page)[1];
       const main = mainOf(this.page);
@@ -1843,7 +2217,7 @@
         else i.addEventListener("error", () => { if (i.dataset.fb && i.src !== i.dataset.fb) { i.src = i.dataset.fb; return; } (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
       });
       this._renderOverlay(now);
-      if (this.page === "light") this._catStart();
+      if (this.page === "light") { this._sceneAttach(); this._catStart(); }
     }
 
     _renderOverlay(now) {
@@ -4169,18 +4543,103 @@
       if (L.house) return L.house;
       return HOUSE3D;
     }
-    _proj3d(W, H) {
+    _proj3d(W, H, view = null) { // view = { z: zoom, x, y: midtpunkt i meter } – null viser hele huset og haven
       const hs = this._house(), yaw = ((L3D.yaw) * Math.PI) / 180, cs = Math.cos(yaw), sn = Math.sin(yaw);
       const cx = hs.w / 2, cy = hs.h / 2, P = L3D.pitch, Q = L3D.rise;
       const raw = (X, Y, Z) => { const x = (X - cx) * cs - (Y - cy) * sn, y = (X - cx) * sn + (Y - cy) * cs; return [x, y * P - Z * Q, y]; };
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       const pad = L3D.pad;
-      for (const [X, Y] of [[-1.2, -1.9], [hs.w + 3.6, -1.9], [-1.2, hs.h + 2.0], [hs.w + 3.6, hs.h + 2.0]]) for (const Z of [0, L3D.wall * 0.6]) { const p = raw(X, Y, Z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-      const s = Math.min(W / (x1 - x0), H / (y1 - y0));
-      const ox = (W - (x1 - x0) * s) / 2 - x0 * s, oy = (H - (y1 - y0) * s) / 2 - y0 * s;
+      for (const [X, Y] of [[-5.4, -1.9], [hs.w + 5.6, -1.9], [-5.4, hs.h + 2.0], [hs.w + 5.6, hs.h + 2.0]]) for (const Z of [0, L3D.wall * 0.6]) { const p = raw(X, Y, Z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      const s0 = Math.min(W / (x1 - x0), H / (y1 - y0)), s = s0 * (view?.z || 1);
+      let ox = (W - (x1 - x0) * s0) / 2 - x0 * s0, oy = (H - (y1 - y0) * s0) / 2 - y0 * s0;
+      if (view) { // hold udsnittet inden for det viste område
+        const r = raw(view.x, view.y, 0), z = view.z, hold = (v, d) => Math.max(d / 2 / z, Math.min(d - d / 2 / z, v));
+        const mx = hold(ox + r[0] * s0, W), my = hold(oy + r[1] * s0, H);
+        ox = W / 2 - (mx - ox) * z; oy = H / 2 - (my - oy) * z;
+      }
       const p = (X, Y, Z = 0) => { const r = raw(X, Y, Z); return [ox + r[0] * s, oy + r[1] * s, r[2]]; };
       const inv = (sx, sy) => { const x = (sx - ox) / s, y = (sy - oy) / s / P; return [cx + x * cs + y * sn, cy - x * sn + y * cs]; };
-      return { p, inv, s, cs, sn, P, Q };
+      return { p, inv, s, s0, cs, sn, P, Q };
+    }
+    // --- zoom på 3D-huset: tryk på et rum, knib, dobbelttryk eller knapperne. Lamperne kan betjenes hele tiden
+    _roomView(name) {
+      const pr = this._proj3d(LW, LH), q = [];
+      this._house().rooms.filter((r) => r.name === name).forEach((r) => { for (const X of [r.x, r.x + r.w]) for (const Y of [r.y, r.y + r.h]) for (const Z of [0, L3D.wall]) q.push(pr.p(X, Y, Z)); });
+      if (!q.length) return null;
+      const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const c = pr.inv((x0 + x1) / 2, (y0 + y1) / 2);
+      return { z: Math.max(1.6, Math.min(ZMAX * 0.8, 0.8 * Math.min(LW / (x1 - x0), LH / (y1 - y0)))), x: c[0], y: c[1] };
+    }
+    _zoomTo(view, ms = 420) { // glidende zoom: billedet skaleres først, derefter tegnes det skarpt
+      const v = view && view.z > 1.02 ? { ...view, z: Math.min(ZMAX, view.z) } : null;
+      const el = this.shadowRoot.getElementById("fsworld"), a = this._proj3d(LW, LH, this._lview), b = this._proj3d(LW, LH, v), k = b.s / a.s, p = a.p(0, 0), q = b.p(0, 0);
+      this._lview = v;
+      clearTimeout(this._zoomT);
+      const done = () => { this._zooming = false; this._render(); };
+      if (!el || !ms) return done();
+      this._zooming = true;
+      el.style.transition = `transform ${ms}ms cubic-bezier(.3,.7,.2,1)`;
+      el.style.transform = `translate(${q[0] - p[0] * k}px,${q[1] - p[1] * k}px) scale(${k})`;
+      this._zoomT = setTimeout(done, ms + 20);
+    }
+    _zoomBy(f) {
+      const v = this._lview, pr = this._proj3d(LW, LH, v), c = pr.inv(LW / 2, LH / 2);
+      this._zoomTo({ z: (v?.z || 1) * f, x: c[0], y: c[1] }, 260);
+    }
+    _zoomInit() { // knib og træk. Et træk tæller ikke som tryk på rum eller lampe
+      const pt = new Map(), root = this.shadowRoot;
+      let g = null, off = 0;
+      const at = (e) => { const r = root.getElementById("fsview").getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * LW, ((e.clientY - r.top) / r.height) * LH]; };
+      const mid = () => { const q = [...pt.values()]; return q.length > 1 ? { x: (q[0][0] + q[1][0]) / 2, y: (q[0][1] + q[1][1]) / 2, d: Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) } : { x: q[0][0], y: q[0][1], d: 0 }; };
+      const start = () => { const m = mid(), pr = this._proj3d(LW, LH, this._lview); g = { m, z: this._lview?.z || 1, pr, c: pr.inv(m.x, m.y), moved: g?.moved || false }; };
+      const target = () => { const m = mid(), z = Math.max(1, Math.min(ZMAX, g.z * (g.m.d && m.d ? m.d / g.m.d : 1))), s = g.pr.s0 * z, c = g.pr.p(g.c[0], g.c[1]); // punktet under fingrene bliver under fingrene
+        const k = s / g.pr.s, cx = c[0] + (LW / 2 - m.x) / k, cy = c[1] + (LH / 2 - m.y) / k, q = g.pr.inv(cx, cy); return z > 1.02 ? { z, x: q[0], y: q[1] } : null; };
+      root.addEventListener("pointerdown", (e) => {
+        if (this.page !== "light" || this._zooming && !g || !e.composedPath().some((n) => n.id === "fsview") || pt.size > 1) return;
+        pt.set(e.pointerId, at(e)); start(); if (pt.size === 1) g.moved = false;
+      });
+      window.addEventListener("pointermove", this._zMove = (e) => {
+        if (!g || !pt.has(e.pointerId)) return;
+        if (!root.getElementById("fsview")) { pt.clear(); g = null; this._zooming = false; return; }
+        pt.set(e.pointerId, at(e));
+        const m = mid();
+        if (!g.moved && Math.hypot(m.x - g.m.x, m.y - g.m.y) < 9 && Math.abs(m.d - g.m.d) < 9) return;
+        if (pt.size === 1 && !this._lview && !g.view) return; // intet at trække i, når hele huset vises
+        g.moved = true; this._zooming = true;
+        const v = (g.view = target()), b = this._proj3d(LW, LH, v), a = this._proj3d(LW, LH, this._lview), k = b.s / a.s, p = a.p(0, 0), q = b.p(0, 0), el = root.getElementById("fsworld");
+        el.style.transition = "none"; el.style.transform = `translate(${q[0] - p[0] * k}px,${q[1] - p[1] * k}px) scale(${k})`;
+      });
+      window.addEventListener("pointerup", this._zUp = (e) => {
+        if (!pt.delete(e.pointerId) || !g) return;
+        if (g.moved) { off = Date.now(); if (pt.size) { this._lview = g.view; this._zooming = false; this._render(); this._zooming = true; start(); g.moved = true; g.view = this._lview; return; } this._lview = g.view; this._zooming = false; g = null; setTimeout(() => this._render(), 0); }
+        else if (!pt.size) g = null;
+      });
+      window.addEventListener("pointercancel", this._zUp);
+      root.addEventListener("click", (e) => { if (Date.now() - off < 350 && e.composedPath().some((n) => n.id === "fsview")) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+      root.addEventListener("wheel", (e) => { if (this.page !== "light" || !e.composedPath().some((n) => n.id === "fsview")) return; e.preventDefault(); if (this._zooming) return; const m = at(e), v = this._lview, z0 = v?.z || 1, z = Math.max(1, Math.min(ZMAX, z0 * Math.exp(-e.deltaY * 0.0022))), pr = this._proj3d(LW, LH, v), k = z / z0, q = pr.inv(m[0] + (LW / 2 - m[0]) / k, m[1] + (LH / 2 - m[1]) / k); clearTimeout(this._wheelT); this._lview = z > 1.02 ? { z, x: q[0], y: q[1] } : null; this._wheelT = setTimeout(() => this._render(), 30); }, { passive: false });
+    }
+    // --- omgivelser og vejr: lærrederne bevares, når kortet tegnes om, så intet blinker eller starter forfra
+    _sceneAttach() {
+      const root = this.shadowRoot, g = this._scGeo;
+      if (!g || !root.getElementById("fsview")) return;
+      const st = (this._sc ||= { env: document.createElement("canvas"), mid: document.createElement("canvas"), wx: document.createElement("canvas"), dw: 1 });
+      const sharp = (this.stage.getBoundingClientRect().width / 1280 || 1) * (window.devicePixelRatio || 1);
+      g.d = Math.max(1, Math.min(2, sharp)); st.dw = Math.max(1, Math.min(1.5, sharp));
+      for (const k of ["env", "mid", "wx"]) { const c = st[k]; c.style.cssText = `position:absolute;left:0;top:0;width:${LW}px;height:${LH}px;pointer-events:none`; root.getElementById("fs" + k).replaceWith(c); c.dataset.k = k; }
+      for (const [c, d] of [[st.mid, g.d], [st.wx, st.dw]]) { const w = Math.round(LW * d), h = Math.round(LH * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
+      const v = this._lview, base = [v ? [v.z, v.x, v.y].map((n) => n.toFixed(3)) : 0, g.mo, g.cond, g.d], key = [...base, g.tesla, Math.round(g.el / 2), Math.round(g.az / 8)].join();
+      if (st.key !== key) { st.key = key; SCENE.drawEnv(st.env, g); }
+      const wk = [...base, Math.round(g.el), Math.round(g.az / 4), g.wind, g.bearing, g.mowing, g.cover].join();
+      if (st.wk !== wk) { st.wk = wk; SCENE.setup(st, g); }
+      if (this._scRAF) return;
+      const step = (ts) => {
+        if (!st.wx.isConnected || this.saver && document.hidden) { this._scRAF = null; return; }
+        this._scRAF = requestAnimationFrame(step);
+        if (this.saver || ts - (st.t || 0) < 31) return;
+        const dt = Math.min(0.1, (ts - (st.t || ts)) / 1000); st.t = ts;
+        try { SCENE.tick(st, ts / 1000, dt); } catch (e) { console.error(e); cancelAnimationFrame(this._scRAF); }
+      };
+      this._scRAF = requestAnimationFrame(step);
     }
     _lampPos() {
       if (!this._lpos) { try { this._lpos = JSON.parse(localStorage.getItem("fs_light_pos") || "{}"); } catch (e) { this._lpos = {}; } }
@@ -4256,7 +4715,7 @@
       // hyggepladser (m, z = højde): senge, sofa, daybeds. Ude: græsplænen syd for bryggers/alrum.
       const COZY = (this.cfg.lights?.cat_spots || [[13.4, 1.75, 0.58], [23.3, 1.4, 0.61], [23.9, 4.25, 0.42], [25.75, 4.7, 0.42], [23.4, 6.0, 0.42], [18.5, 1.9, 0.45], [8.25, 1.7, 0.42], [23.5, 8.4, 0.42]]).map((q) => ({ x: q[0], y: q[1], z: q[2] || 0 }));
       const DOOR = { in: [17.6, 9.25], d: [17.6, 9.77], out: [17.6, 10.45] }; // terrassedøren i gavlfremspringet
-      const OUT = [{ x: 13.3, y: 10.3, w: 6.3, h: 3.5 }, { x: 27.6, y: -0.6, w: 6.8, h: 14.0 }]; // terrasse, græsplæne øst
+      const OUT = [{ x: 13.3, y: 10.3, w: 6.3, h: 3.5 }, { x: 27.6, y: -0.6, w: 5.4, h: 13.6 }]; // terrasse, græsplæne øst
       const isOut = (c) => c.y > 7.85 + 0.05 && !roomAt(c.x, c.y) || c.x > 26.4;
       const outSpot = () => { const o = OUT[Math.random() < 0.35 ? 0 : 1]; return [rnd(o.x + 0.3, o.x + o.w - 0.3), rnd(o.y + 0.3, o.y + o.h - 0.3)]; };
       const zone = (q) => (q[0] > 26.4 ? 1 : 0);
@@ -4363,8 +4822,8 @@
     _lightPlan(ids, rowOf, moodBtns, planRows, planForm) {
       const L = this.cfg.lights || {};
       const hs = this._house(), rooms = hs.rooms;
-      const W = 884, H = 586;
-      const pr = this._proj3d(W, H), P = pr.p, s = pr.s;
+      const W = LW, H = LH;
+      const pr = this._proj3d(W, H, this._lview), P = pr.p, s = pr.s, Z = s / pr.s0;
       const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
       const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || ""; };
       const roomOf = (id) => { const a = areaOf(id); const n = AMAP[a.toLowerCase()] || a; return rooms.find((r) => !r.part && r.name.toLowerCase() === n.toLowerCase()); };
@@ -4388,22 +4847,21 @@
       const wst = this.s(this.cfg.weather?.entity), cond = wst?.state || "";
       const sun = this.s(this.cfg.weather?.sun || "sun.sun");
       const night = sun ? sun.state === "below_horizon" : new Date().getHours() < 7 || new Date().getHours() > 17;
-      const az = +(sun?.attributes?.azimuth ?? 180) + (+L.north_deg || 0), el = +(sun?.attributes?.elevation ?? 20);
+      const az = +(sun?.attributes?.azimuth ?? 180) + (+L.north_deg || 0), el = +(sun?.attributes?.elevation ?? (night ? -15 : 20));
       const sdx = Math.sin((az * Math.PI) / 180), sdy = -Math.cos((az * Math.PI) / 180);
-      const clear = /sunny|partlycloudy|windy|clear/.test(cond);
-      const nClouds = { partlycloudy: 2, cloudy: 4, windy: 3, rainy: 4, pouring: 5, snowy: 4, "snowy-rainy": 4, lightning: 4, "lightning-rainy": 5, hail: 4 }[cond] || 0;
-      const wind = +(wst?.attributes?.wind_speed ?? 3), tnow = Date.now() / 1000;
+      const wind = +(wst?.attributes?.wind_speed ?? 3), sky = SCENE.light(cond, el);
       const lit = {};
       ids.forEach((id) => { if (pos[id] && this.v(id) === "on") { const r = inRoom(pos[id]); if (r) lit[r.name] = Math.max(lit[r.name] || 0, bri(id)); } });
       const anyLit = Object.keys(lit).length;
-      const dark = night ? 1 : /rain|pour|light|cloud|fog|snow/.test(cond) ? 0.35 : 0;
+      const dark = Math.max(1 - sky.day, sky.clear ? 0 : 0.22);
       const mix = (a, b, t) => { const A = a.match(/\w\w/g).map((x) => parseInt(x, 16)), B = b.match(/\w\w/g).map((x) => parseInt(x, 16)); return "#" + A.map((x, i) => Math.round(x + (B[i] - x) * t).toString(16).padStart(2, "0")).join(""); };
       const pts = (arr) => arr.map((q) => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" ");
       // farver: mørkt, teal-tonet (som eksempel 2) men med detaljer (eksempel 1)
       const C = {
         ground: mix("#1d2a29", "#0c1214", dark), grass: mix("#22302a", "#0e1513", dark),
-        wood: mix("#3f4b4c", "#1b2224", dark), ltile: mix("#5d6665", "#22292a", dark), tile: mix("#353d42", "#171c20", dark), conc: mix("#2e3436", "#151a1c", dark), glass: mix("#33403f", "#161d1e", dark),
-        wallTop: mix("#cfd6d2", "#5d6a6a", dark), wallS: mix("#7d8b89", "#2c3637", dark), wallE: mix("#97a4a1", "#38443f", dark),
+        wood: mix("#6d7774", "#1b2224", dark), ltile: mix("#959b97", "#22292a", dark), tile: mix("#5b666c", "#171c20", dark), conc: mix("#565d5f", "#151a1c", dark), glass: mix("#5a6765", "#161d1e", dark),
+        wallTop: mix("#f1f2ee", "#5d6a6a", dark), wallS: mix(sky.sun > 0.3 ? "#b3bab6" : "#9aa5a2", "#2c3637", dark), wallE: mix("#a7b1ae", "#38443f", dark),
+        brickS: mix(sky.sun > 0.3 ? "#d3c6b2" : "#b0a697", "#3a3a38", dark), brickE: mix("#a89d8d", "#33342f", dark), // facadens lyse mursten
         furn: mix("#7f8e8c", "#3a4646", dark), furnTop: mix("#9fadab", "#4a5757", dark),
       };
       const floorCol = (r) => (r.floor === "ltile" ? C.ltile : r.floor === "tile" ? C.tile : r.floor === "conc" ? C.conc : r.floor === "glass" ? C.glass : C.wood);
@@ -4457,7 +4915,7 @@
           box(x0, y0, x1, y1, 0.5, WH, "rgba(171,214,223,.18)", "rgba(171,214,223,.26)", "rgba(171,214,223,.2)");
         } else if (w.k === "port") {
           box(x0, y0, x1, y1, 0, WH, mix("#6f7c7b", "#2a3333", dark), mix("#56615f", "#222a2a", dark), mix("#647170", "#263030", dark));
-        } else box(x0, y0, x1, y1, 0, WH, C.wallTop, C.wallS, C.wallE);
+        } else { const outS = w.h != null && w.t > 0.2 && !inRoom([(w.a + w.b) / 2, w.h + 0.3]), outE = w.v != null && w.t > 0.2 && !inRoom([w.v + 0.3, (w.a + w.b) / 2]); box(x0, y0, x1, y1, 0, WH, C.wallTop, outS ? C.brickS : C.wallS, outE || w.v == null && Math.abs(w.b - hs.w) < 0.3 ? C.brickE : C.wallE); }
       }
       const extrude = (poly, z0, z1, top, side) => {
         const cx = poly.reduce((a, q) => a + q[0], 0) / poly.length, cy = poly.reduce((a, q) => a + q[1], 0) / poly.length;
@@ -4495,61 +4953,26 @@
         const top = f.c ? mix(f.c, "#101416", dark * 0.7) : C.furnTop, side = mix(top, "#000000", 0.32), side2 = mix(top, "#000000", 0.2);
         box(f.x, f.y, f.x + f.w, f.y + f.d, f.z || 0, (f.z || 0) + f.h, top, side, side2);
       }
-      // --- udenoms: hegn, hæk, havemøbler, krukker, buske og træer (svajer i vinden), naboernes trampolin/tørrestativ
-      const snowy = /snow/.test(cond), sway = Math.min(6, 1 + wind * 0.5);
-      const leafC = (() => { const mo = new Date().getMonth(); return mo < 2 || mo === 11 ? "#55604f" : mo < 4 ? "#6f8a5c" : mo < 8 ? "#4f7a4a" : mo < 10 ? "#8a7a45" : "#6a6448"; })();
-      for (const o of hs.outdoor || []) {
-        if (o.fence) {
-          const t = o.fence === "plank" ? 0.06 : 0.05, hh = o.fence === "plank" ? 1.5 : 1.2, col = mix(o.c, "#0c0e0f", dark * 0.6);
-          const [x0, y0, x1, y1] = o.h != null ? [o.a, o.h - t, o.b, o.h + t] : [o.v - t, o.a, o.v + t, o.b];
-          box(x0, y0, x1, y1, 0, hh, mix(col, "#ffffff", 0.12), col, mix(col, "#000000", 0.15));
-          continue;
-        }
-        if (o.hedge) { const hc = mix(snowy ? "#c9d1cf" : "#3f5a3c", "#0e1410", dark * 0.7); box(o.x, o.y, o.x + o.w, o.y + o.d, 0, 1.7, mix(hc, "#ffffff", 0.08), mix(hc, "#000000", 0.25), mix(hc, "#000000", 0.15)); continue; }
-        if (o.pot) { const c = P(o.x, o.y, 0.5), k = pr.s; prisms.push({ d: P(o.x, o.y)[2], svg: `<ellipse cx="${c[0].toFixed(1)}" cy="${(c[1] + k * 0.25).toFixed(1)}" rx="${(k * 0.2).toFixed(1)}" ry="${(k * 0.14).toFixed(1)}" fill="${mix("#6a6f70", "#15191a", dark)}"/><circle cx="${c[0].toFixed(1)}" cy="${(c[1] - k * 0.05).toFixed(1)}" r="${(k * 0.26).toFixed(1)}" fill="${mix(leafC, "#0e1410", dark * 0.7)}" style="transform-box:fill-box;transform-origin:50% 100%;animation:fssway ${(3 + o.x % 2).toFixed(1)}s ease-in-out infinite alternate;--sw:${sway}deg"/>` }); continue; }
-        if (o.tree) {
-          const base = P(o.x, o.y, 0), k = pr.s, sh = o.tree === "conifer" ? 3.2 : o.tree === "small" ? 2.6 : 1.4;
-          const top = P(o.x, o.y, sh);
-          let svg = `<ellipse cx="${(base[0] + k * 0.5).toFixed(1)}" cy="${(base[1] + k * 0.2).toFixed(1)}" rx="${(k * 0.8).toFixed(1)}" ry="${(k * 0.35).toFixed(1)}" fill="#000" opacity="${night ? 0.1 : 0.22}"/>`;
-          const anim = `style="transform-box:fill-box;transform-origin:50% 100%;animation:fssway ${(2.6 + (o.x % 3) * 0.4).toFixed(1)}s ease-in-out infinite alternate;--sw:${sway}deg"`;
-          if (o.tree === "pampas") { const pc = mix(snowy ? "#e8ece9" : "#d8c49a", "#1a1812", dark * 0.7); svg += `<g ${anim}>${[-0.5, -0.25, 0, 0.25, 0.5].map((dx, j) => `<path d="M${base[0].toFixed(1)} ${base[1].toFixed(1)} Q${(base[0] + dx * k * 0.6).toFixed(1)} ${(base[1] - k * 0.8).toFixed(1)} ${(base[0] + dx * k * 1.1).toFixed(1)} ${(top[1] - (j % 2) * k * 0.2).toFixed(1)}" stroke="${pc}" stroke-width="${(k * 0.16).toFixed(1)}" stroke-linecap="round" fill="none"/>`).join("")}</g>`; }
-          else if (o.tree === "conifer") { const cc = mix(snowy ? "#c7d0cc" : "#2f4a35", "#0b120e", dark * 0.7); svg += `<g ${anim}><path d="M${(base[0] - k * 0.75).toFixed(1)} ${base[1].toFixed(1)} L${top[0].toFixed(1)} ${top[1].toFixed(1)} L${(base[0] + k * 0.75).toFixed(1)} ${base[1].toFixed(1)}Z" fill="${cc}"/></g>`; }
-          else { const lc = mix(snowy ? "#d6dcda" : leafC, "#0e1410", dark * 0.7); svg += `<path d="M${base[0].toFixed(1)} ${base[1].toFixed(1)} L${top[0].toFixed(1)} ${(top[1] + k * 0.6).toFixed(1)}" stroke="${mix("#5d4a3c", "#15110d", dark * 0.7)}" stroke-width="${(k * 0.12).toFixed(1)}"/><g ${anim}>${[[-0.35, 0.2], [0.3, 0.1], [0, -0.25], [0.1, 0.35]].map(([dx, dy]) => `<circle cx="${(top[0] + dx * k).toFixed(1)}" cy="${(top[1] + k * 0.4 + dy * k).toFixed(1)}" r="${(k * 0.55).toFixed(1)}" fill="${lc}" opacity=".92"/>`).join("")}</g>`; }
-          prisms.push({ d: base[2], svg });
-          continue;
-        }
-        if (o.tramp) { const k = pr.s, c0 = P(o.x, o.y, 0.9), r = 1.8; const ring = [...Array(24)].map((_, j) => P(o.x + Math.cos(j / 24 * 6.283) * r, o.y + Math.sin(j / 24 * 6.283) * r, 0.9)); prisms.push({ d: P(o.x, o.y)[2], svg: `<polygon points="${pts(ring)}" fill="${mix("#1a1c1d", "#08090a", dark)}" stroke="${mix("#4a5052", "#15191a", dark)}" stroke-width="${(k * 0.12).toFixed(1)}"/>${[0, 6, 12, 18].map((j) => `<line x1="${ring[j][0].toFixed(1)}" y1="${ring[j][1].toFixed(1)}" x2="${ring[j][0].toFixed(1)}" y2="${(ring[j][1] + k * 0.9 * pr.Q).toFixed(1)}" stroke="#3a3f41" stroke-width="1.5"/>`).join("")}` }); continue; }
-        if (o.dryer) { const k = pr.s, b = P(o.x, o.y, 0), t = P(o.x, o.y, 1.7), arms = [0, 1, 2, 3].map((j) => P(o.x + Math.cos(j * 1.571 + 0.4) * 1.3, o.y + Math.sin(j * 1.571 + 0.4) * 1.3, 1.6)); prisms.push({ d: b[2], svg: `<line x1="${b[0]}" y1="${b[1]}" x2="${t[0]}" y2="${t[1]}" stroke="#9aa0a2" stroke-width="1.5"/>${arms.map((a) => `<line x1="${t[0]}" y1="${t[1]}" x2="${a[0]}" y2="${a[1]}" stroke="#b8bec0" stroke-width="1"/>`).join("")}<polygon points="${pts(arms)}" fill="none" stroke="#b8bec0" stroke-width=".6" opacity=".7"/>` }); continue; }
-        const top = mix(o.c, "#101416", dark * 0.7);
-        box(o.x, o.y, o.x + o.w, o.y + o.d, o.z || 0, (o.z || 0) + o.h, top, mix(top, "#000000", 0.32), mix(top, "#000000", 0.2));
-      }
       prisms.sort((a, b) => a.d - b.d);
-      // --- terræn, skygger og vejr
-      const g0 = [P(-5, -4), P(hs.w + 5, -4), P(hs.w + 5, hs.h + 4), P(-5, hs.h + 4)];
-      let ground = `<radialGradient id="gfade" cx=".5" cy=".5" r=".62"><stop offset=".55" stop-color="${C.grass}"/><stop offset="1" stop-color="${C.grass}" stop-opacity="0"/></radialGradient><polygon points="${pts(g0)}" fill="url(#gfade)"/>`;
-      { const mo = new Date().getMonth(), snowy = /snow/.test(cond), wet = /rain|pour/.test(cond);
-        const lawn = snowy ? "#d9dfdd" : mo < 2 || mo === 11 ? "#4d5a45" : mo < 4 ? "#56704a" : mo < 8 ? "#4f7346" : mo < 10 ? "#66703f" : "#535c41";
-        const lawnC = mix(mix(lawn, "#1d2a29", wet ? 0.35 : 0.18), "#0b100e", dark * 0.85);
-        const big = [P(-40, -30), P(70, -30), P(70, 45), P(-40, 45)];
-        ground = `<polygon points="${pts(big)}" fill="${lawnC}"/><polygon points="${pts(big)}" fill="url(#grassP)" opacity="${snowy ? 0.15 : 0.5}"/>`;
-        for (const a of hs.areas || []) ground += `<polygon points="${pts([P(a.x, a.y), P(a.x + a.w, a.y), P(a.x + a.w, a.y + a.h), P(a.x, a.y + a.h)])}" style="fill:url(#paveP)" opacity="${a.k === "strip" ? 0.85 : 1}"/>`;
-        if (snowy) ground += (hs.areas || []).map((a) => `<polygon points="${pts([P(a.x, a.y), P(a.x + a.w, a.y), P(a.x + a.w, a.y + a.h), P(a.x, a.y + a.h)])}" fill="#e6ebea" opacity=".55"/>`).join("");
-        if (wet) ground += (hs.areas || []).map((a) => `<polygon points="${pts([P(a.x, a.y), P(a.x + a.w, a.y), P(a.x + a.w, a.y + a.h), P(a.x, a.y + a.h)])}" fill="#9fb6c4" opacity=".08"/>`).join("");
-        defs += `<pattern id="paveP" width="26" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-16)"><rect width="26" height="13" fill="${mix(wet ? "#4b5254" : "#5e6466", "#16191a", dark * 0.85)}"/><path d="M0 12.5H26M12.5 0V13" stroke="#000" stroke-opacity=".25" stroke-width=".8"/></pattern>
-          <pattern id="grassP" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M2 8 l1 -4 M6 6 l-1 -4 M8 9 l.5 -3" stroke="${mix(lawn, "#ffffff", 0.18)}" stroke-width=".7" opacity=".45"/></pattern>`; }
-      let shadow = "";
-      if (!night && clear && el > 2) {
-        const k = Math.min(3, 1 / Math.tan((Math.max(el, 6) * Math.PI) / 180)) * WH;
-        const ox = -sdx * k, oy = -sdy * k;
-        shadow = `<g opacity=".45" filter="url(#fsblur2)" pointer-events="none">${hs.walls.map((w) => { const t = w.t / 2, [x0, y0, x1, y1] = w.h != null ? [w.a, w.h - t, w.b, w.h + t] : [w.v - t, w.a, w.v + t, w.b]; return `<polygon points="${pts([P(x0, y0), P(x1, y0), P(x1 + ox, y0 + oy), P(x1 + ox, y1 + oy), P(x0 + ox, y1 + oy), P(x0, y1)])}" fill="#000"/>`; }).join("")}</g>`;
+      // --- sollys ind gennem vinduerne og lys ud gennem dem om aftenen
+      let sunIn = "", spill = "";
+      const glints = [];
+      for (const w of hs.walls) {
+        if (!/win|glass/.test(w.k)) continue;
+        const h = w.h != null, m = (w.a + w.b) / 2, c = h ? w.h : w.v, inA = h ? inRoom([m, c - 0.3]) : inRoom([c - 0.3, m]), inB = h ? inRoom([m, c + 0.3]) : inRoom([c + 0.3, m]);
+        const out = inA && !inB ? 1 : inB && !inA ? -1 : 0, r = out > 0 ? inA : inB;
+        if (!r || (!out && w.k !== "glass")) continue;
+        const face = out * (h ? sdy : sdx), A = h ? [w.a, c] : [c, w.a], B = h ? [w.b, c] : [c, w.b];
+        if (sky.sun > 0.02 && face > 0.12) {
+          const k = Math.min(2.4, 1 / Math.tan((Math.max(el, 8) * Math.PI) / 180)), z0 = (w.k === "hwin" ? 0.95 : 0.1) * k, z1 = 1.9 * k, q = (p, z) => P(p[0] - sdx * z, p[1] - sdy * z);
+          sunIn += `<g clip-path="url(#rc${rooms.indexOf(r)})"><polygon points="${pts([q(A, z0), q(B, z0), q(B, z1), q(A, z1)])}" fill="#ffe2a6" opacity="${(0.34 * sky.sun * Math.min(1, face + 0.3) * (w.k === "glass" ? 0.6 : 1)).toFixed(2)}"/></g>`;
+          glints.push(h ? [m, c, WH * 0.8] : [c, m, WH * 0.8]);
+        }
+        const lv = lit[r.name];
+        if (lv && out && dark > 0.45) { const e = 2.6, sp = 0.5, q = h ? [[w.a, c], [w.b, c], [w.b + sp, c + out * e], [w.a - sp, c + out * e]] : [[c, w.a], [c, w.b], [c + out * e, w.b + sp], [c + out * e, w.a - sp]]; const a = P(m, c), g0 = h ? P(m, c) : P(c, m), g1 = h ? P(m, c + out * e) : P(c + out * e, m), gid = "sp" + glints.length + "_" + Math.round(m * 10) + (h ? "h" : "v") + Math.round(c * 10); defs += `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${g0[0].toFixed(1)}" y1="${g0[1].toFixed(1)}" x2="${g1[0].toFixed(1)}" y2="${g1[1].toFixed(1)}"><stop offset="0" stop-color="#ffd48a" stop-opacity="${(0.55 * dark * (0.4 + lv / 160)).toFixed(2)}"/><stop offset="1" stop-color="#ffc870" stop-opacity="0"/></linearGradient>`; spill += `<polygon points="${pts(q.map((p) => P(p[0], p[1])))}" fill="url(#${gid})"/>`; }
       }
-      const stars = night ? [...Array(34)].map((_, i) => `<circle cx="${((i * 97) % 100) * W / 100}" cy="${((i * 61) % 100) * H / 100}" r="${i % 3 ? 0.8 : 1.3}" fill="#dfe6f2" style="animation:fstwinkle ${3 + (i % 5)}s ${-i * 0.7}s infinite"/>`).join("") : "";
-      const weather = `<g pointer-events="none">
-            ${[...Array(nClouds)].map((_, i) => { const dur = Math.max(40, 140 - wind * 8) + i * 17; return `<ellipse cx="0" cy="${((i * 0.37 + 0.15) % 1) * H}" rx="${150 + (i % 3) * 50}" ry="${60 + (i % 2) * 22}" fill="#000" opacity="${/rain|pour|light/.test(cond) ? 0.3 : 0.2}" filter="url(#fsblur)" style="animation:fsdrift ${dur}s linear ${-((tnow + i * 31) % dur)}s infinite"/>`; }).join("")}
-            ${cond === "fog" ? `<rect width="${W}" height="${H}" fill="#c9ced4" opacity=".14"/>` : ""}
-            ${/rain|pour|lightning-rainy|hail/.test(cond) ? `<rect x="-48" y="-48" width="${W + 96}" height="${H + 96}" fill="url(#rainP)" opacity="${cond === "pouring" ? 0.55 : 0.32}" style="animation:fsrain ${cond === "pouring" ? 0.35 : 0.55}s linear infinite"/>` : ""}
-            ${/snow/.test(cond) ? `<rect x="-60" y="-60" width="${W + 120}" height="${H + 120}" fill="url(#snowP)" opacity=".6" style="animation:fssnow 5s linear infinite"/>` : ""}
-            ${/lightning/.test(cond) ? `<rect width="${W}" height="${H}" fill="#e8eefc" style="animation:fsflash 9s linear ${-(tnow % 9)}s infinite"/>` : ""}</g>`;
+      const mower = Object.keys(this._hass.states).find((e) => e.startsWith("lawn_mower."));
+      this._scGeo = { pr, W, H, hs, s0: pr.s0, real: hs === HOUSE3D, cond, el, az, sd: [sdx, sdy], night, wind, bearing: wst?.attributes?.wind_bearing, cover: wst?.attributes?.cloud_coverage, mo: new Date().getMonth(), tesla: !/^(not_home|away)$/.test(this.v(this.ce("location")) || ""), mowing: !!mower && this.v(mower) === "mowing", glints };
       // --- lamper
       const BULB = `<path d="M-3 6h6M-2 8.6h4M0-9a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 0-9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
       let lamps = "";
@@ -4558,18 +4981,19 @@
         const c = P(pos[id][0], pos[id][1], 0.25), b = bri(id), on = this.v(id) === "on", un = this.v(id) === "unavailable", sel = this.ui.lamp === id;
         const f = P(pos[id][0], pos[id][1], 0);
         lamps += `<line x1="${f[0]}" y1="${f[1]}" x2="${c[0]}" y2="${c[1]}" stroke="${on ? "#ffe3a0" : "#8fa3a0"}" stroke-width="1" stroke-dasharray="2 3" opacity=".5" pointer-events="none"/>
-          <g data-a="lamp" data-e="${esc(id)}" transform="translate(${c[0].toFixed(1)},${c[1].toFixed(1)})" style="cursor:pointer;color:${on ? "#2a2410" : un ? "#5a5a5f" : "#dfe6e4"}">
+          <g data-a="lamp" data-e="${esc(id)}" transform="translate(${c[0].toFixed(1)},${c[1].toFixed(1)})" style="cursor:pointer;pointer-events:auto;color:${on ? "#2a2410" : un ? "#5a5a5f" : "#dfe6e4"}">
           <circle r="24" fill="transparent"/>
           ${on ? `<circle r="22" fill="url(#lglow)" opacity=".9"/>` : ""}
           <circle r="16" fill="${on ? "#f1d98a" : "rgba(28,36,37,.75)"}" stroke="${sel ? "#8fb3ad" : on ? "#fff3c4" : "rgba(223,230,228,.55)"}" stroke-width="${sel ? 3 : 1.4}"/>${BULB}
-          ${on ? `<text y="31" text-anchor="middle" fill="#ffe9b0" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="31" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
+          ${on ? `<text y="31" text-anchor="middle" fill="#ffe9b0" stroke="#1a1c16" stroke-opacity=".6" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="31" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
       }
       // rumnavne
       const RN = L.room_names || {};
-      const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); const nm = String(RN[r.name] || r.name).toUpperCase(); const fs = Math.max(6, Math.min(r.w * s < 70 ? 8 : 10, (r.w * s * 0.92) / (nm.length * 0.78))); return `<text x="${c[0].toFixed(1)}" y="${(c[1] + 4).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(223,230,228,.5)"}" font-size="${fs.toFixed(1)}" font-weight="600" letter-spacing="${fs < 8 ? 0.6 : 1.3}" pointer-events="none">${esc(nm)}</text>`; }).join("");
+      const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); const nm = String(RN[r.name] || r.name).toUpperCase(); const fs = Math.max(6, Math.min((r.w * s < 70 ? 8 : 10) * Math.min(1.5, Math.sqrt(Z)), (r.w * s * 0.92) / (nm.length * 0.78))); return `<text x="${c[0].toFixed(1)}" y="${(c[1] + 4).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(240,244,243,.86)"}" stroke="#10191b" stroke-opacity=".5" stroke-width="2.2" paint-order="stroke" stroke-linejoin="round" font-size="${fs.toFixed(1)}" font-weight="600" letter-spacing="${fs < 8 ? 0.6 : 1.3}" pointer-events="none">${esc(nm)}</text>`; }).join("");
       this._catEls = null; this._catGeo = { pr, night, cond, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
       const on = ids.filter((id) => this.v(id) === "on").length;
       const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">💡 ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
+      const zb = "width:auto;height:46px;border-radius:14px;background:rgba(18,26,28,.82);border:1px solid rgba(223,230,228,.22);color:#eef2f1;font-weight:600";
       // Højre panel
       let side = "";
       const lid = this.ui.lamp && this.s(this.ui.lamp) ? this.ui.lamp : null;
@@ -4593,25 +5017,24 @@
           <div style="font-size:19px;font-weight:700;margin-top:2px">${esc(this.ui.lroom)}</div>
           <div class="muted" style="font-size:12.5px">${litN.length} af ${list.length} lys tændt</div>
           ${list.length ? `<div class="row" style="gap:8px;margin-top:10px"><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_on", x: { entity_id: list } }))}' class="btn c-up" style="flex:1;height:42px">Tænd alle</button><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_off", x: { entity_id: list } }))}' class="btn c-down" style="flex:1;height:42px">Sluk alle</button></div>${list.map(rowOf).join("")}` : `<div class="muted" style="font-size:13px;margin-top:10px">Ingen lamper i rummet endnu.</div>`}`;
-      } else side = `<div class="muted" style="font-size:13px;line-height:1.5">Tryk på en lampe for at tænde eller slukke. Den bliver valgt, så du kan dæmpe og skifte lysfarve her. Tryk på et gulv for at styre hele rummet.</div>`;
+      } else side = `<div class="muted" style="font-size:13px;line-height:1.5">Tryk på en lampe for at tænde eller slukke. Den bliver valgt, så du kan dæmpe og skifte lysfarve her. Tryk på et rum for at zoome ind og styre hele rummet. Du kan også knibe og trække i tegningen.</div>`;
       return `
         <div class="card" style="left:0;top:0;width:916px;height:648px;padding:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 40%,${night ? "#152024" : "#1b2a2b"},#101617)">
           <div class="between" style="position:absolute;left:18px;right:18px;top:14px;z-index:2"><span class="lbl">Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
             <span class="row" style="gap:6px">${wst ? `<span class="row muted" style="gap:4px;font-size:12.5px;margin-right:6px">${wIcon(cond, 20, night)} ${nf(wst.attributes.temperature, 0)}° ${esc(COND[cond] || cond)}</span>` : ""}${edit && Object.keys(saved).length ? `<button type="button" data-a="lamp_reset" class="pill" style="cursor:pointer">Nulstil placering</button>` : ""}<button type="button" data-a="lamp_edit" class="pill ${edit ? "accent" : ""}" style="cursor:pointer;border:0">${edit ? "✓ Færdig" : "✥ Flyt lamper"}</button></span></div>
-          <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:16px;top:46px">
+          <div id="fsview" style="position:absolute;left:16px;top:46px;width:${W}px;height:${H}px;overflow:hidden;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none"><div id="fsworld" style="position:absolute;inset:0;transform-origin:0 0"><i id="fsenv"></i><i id="fsmid"></i>
+          <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0">
             <defs>${defs}<radialGradient id="lglow"><stop offset="0" stop-color="#fff0c0" stop-opacity=".95"/><stop offset=".35" stop-color="#f1d98a" stop-opacity=".45"/><stop offset="1" stop-color="#f1d98a" stop-opacity="0"/></radialGradient>
-              <filter id="fsblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter><filter id="fsblur2"><feGaussianBlur stdDeviation="2.5"/></filter>
-              <pattern id="woodP" width="40" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI})"><rect width="40" height="7" fill="${C.wood}"/><path d="M0 6.5H40M22 0v7" stroke="#000" stroke-opacity=".18" stroke-width=".8"/></pattern>
-              <pattern id="tileP" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-20)"><rect width="12" height="12" fill="${C.tile}"/><path d="M0 11.5H12M11.5 0V12" stroke="#000" stroke-opacity=".22" stroke-width=".8"/></pattern>
-              <pattern id="ltileP" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-14)"><rect width="22" height="22" fill="${C.ltile}"/><path d="M0 21.5H22M21.5 0V22" stroke="#000" stroke-opacity=".16" stroke-width=".8"/></pattern>
-              <pattern id="rainP" width="24" height="48" patternUnits="userSpaceOnUse"><line x1="12" y1="0" x2="8" y2="14" stroke="#a9c4d6" stroke-width="1.2" stroke-linecap="round"/><line x1="2" y1="26" x2="-2" y2="40" stroke="#a9c4d6" stroke-width="1" stroke-linecap="round"/><line x1="22" y1="30" x2="18" y2="44" stroke="#a9c4d6" stroke-width="1" stroke-linecap="round"/></pattern>
-              <pattern id="snowP" width="60" height="60" patternUnits="userSpaceOnUse"><circle cx="8" cy="10" r="1.8" fill="#fff"/><circle cx="38" cy="22" r="1.3" fill="#fff"/><circle cx="22" cy="44" r="2.1" fill="#fff"/><circle cx="52" cy="52" r="1.4" fill="#fff"/></pattern></defs>
-            ${stars}
-            <g pointer-events="none">${ground}</g>${shadow}
-            <g data-pr="1">${floors}</g>${tints}${glows}
+              <pattern id="woodP" width="40" height="7" patternUnits="userSpaceOnUse" patternTransform="scale(${Z.toFixed(3)}) rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI})"><rect width="40" height="7" fill="${C.wood}"/><path d="M0 6.5H40M22 0v7" stroke="#000" stroke-opacity=".18" stroke-width=".8"/></pattern>
+              <pattern id="tileP" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="scale(${Z.toFixed(3)}) rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-20)"><rect width="12" height="12" fill="${C.tile}"/><path d="M0 11.5H12M11.5 0V12" stroke="#000" stroke-opacity=".22" stroke-width=".8"/></pattern>
+              <pattern id="ltileP" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="scale(${Z.toFixed(3)}) rotate(${(-Math.atan2(pr.sn * pr.P, pr.cs) * 180) / Math.PI}) skewX(-14)"><rect width="22" height="22" fill="${C.ltile}"/><path d="M0 21.5H22M21.5 0V22" stroke="#000" stroke-opacity=".16" stroke-width=".8"/></pattern></defs>
+            <g pointer-events="none">${spill}</g>
+            <g data-pr="1">${floors}</g><g pointer-events="none">${sunIn}</g>${tints}${glows}
             <g id="fscats" pointer-events="none"></g>
             <g pointer-events="none">${prisms.map((x) => x.svg).join("")}</g><g id="fscats2" pointer-events="none"></g>
-            ${labels}${weather}${lamps}</svg>
+            ${labels}</svg><i id="fswx"></i>
+          <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0;pointer-events:none">${lamps}</svg></div></div>
+          <div style="position:absolute;right:28px;bottom:28px;display:flex;gap:8px;z-index:2">${this._lview ? `<button type="button" data-a="lzoom" data-v="all" class="btn" style="${zb};padding:0 16px;font-size:13.5px">⌂ Hele huset</button>` : ""}<button type="button" data-a="lzoom" data-v="out" aria-label="Zoom ud" class="btn" style="${zb};width:46px;font-size:22px;${this._lview ? "" : "opacity:.45"}">−</button><button type="button" data-a="lzoom" data-v="in" aria-label="Zoom ind" class="btn" style="${zb};width:46px;font-size:22px">+</button></div>
           ${unpl}
           ${!ids.length ? `<div class="muted" style="position:absolute;left:18px;bottom:14px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant.</div>` : ""}</div>
         <div class="card" style="left:925px;top:0;width:323px;height:648px;overflow:auto">
@@ -4998,6 +5421,9 @@
           this.ui.lamp = null;
           this.ui.lroom = null;
           break;
+        case "lzoom":
+          if (v === "all") { this.ui.lroom = null; this._zoomTo(null); } else this._zoomBy(v === "in" ? 1.6 : 1 / 1.6);
+          break;
         case "lamp_edit":
           this.ui.lampEdit = !this.ui.lampEdit;
           break;
@@ -5013,8 +5439,10 @@
             P[this.ui.lamp] = [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100];
             try { localStorage.setItem("fs_light_pos", JSON.stringify(P)); } catch (x) {}
           } else {
-            this.ui.lroom = this.ui.lroom === v && !this.ui.lamp ? null : v;
+            const same = this.ui.lroom === v && !this.ui.lamp && this._lview;
+            this.ui.lroom = same ? null : v;
             this.ui.lamp = null;
+            this._zoomTo(same ? null : this._roomView(v)); // samme rum igen = tilbage til hele huset
           }
           break;
         case "lbri":
