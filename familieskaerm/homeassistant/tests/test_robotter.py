@@ -44,6 +44,22 @@ def test_grundkortets_udgave_skifter_kun_med_grundkortet():
     assert a["v"] == b["v"] and a["robot"] != b["robot"]
 
 
+def test_rummets_omrids_og_midte():
+    (rum,) = tegn(raakort())["rum"]
+    assert rum["id"] == 1 and rum["sti"].count("M") == H - 2
+    assert rum["sti"].startswith(f"M{VENSTRE + 1} {-(TOP + 1)}h{B - 2}v1")
+    x, y = rum["midt"]
+    assert abs(x - (VENSTRE + B / 2)) <= 1 and abs(y + TOP + H / 2) <= 1
+
+
+class Rum:
+    def __init__(self):
+        self.antal, self.rooms = 0, [SimpleNamespace(segment_id=1, raw_name="Stue"), SimpleNamespace(segment_id=2, raw_name=None)]
+
+    async def refresh(self):
+        self.antal += 1
+
+
 class Kort:
     def __init__(self):
         self.raw_api_response, self.antal, self.fejl = None, 0, None
@@ -58,11 +74,12 @@ class Kort:
 @pytest.mark.asyncio
 async def test_stoevsuger_deler_hentning_og_taaler_fejl(hass, monkeypatch):
     kort = Kort()
-    api = SimpleNamespace(map_content=kort, status=SimpleNamespace(in_cleaning=1))
+    api = SimpleNamespace(map_content=kort, status=SimpleNamespace(in_cleaning=1), rooms=Rum())
     robot = Stoevsuger(hass)
     monkeypatch.setattr(robot, "_api", lambda: api)
     foerste = await robot.hent()
     assert foerste["robot"] and await robot.hent() is foerste and kort.antal == 1
+    assert foerste["navne"] == {1: "Stue"} and api.rooms.antal == 1
     robot._naeste, kort.fejl = 0, RuntimeError("væk")
     assert await robot.hent() is foerste and kort.antal == 2
 

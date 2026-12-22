@@ -30,7 +30,7 @@ class StoevsugerView(HomeAssistantView):
         if data is None:
             return self.json_message("Kortet kan ikke hentes lige nu", 503)
         if request.query.get("v") == data["v"]:
-            data = {k: val for k, val in data.items() if k != "billede"}
+            data = {k: val for k, val in data.items() if k not in ("billede", "rum")}
         return self.json(data)
 
 

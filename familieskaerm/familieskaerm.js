@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.81";
+  const VERSION = "0.82";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4047,7 +4047,7 @@
       const fan = this.a(V, "fan_speed");
       // Kortet vises i boksen, mens den er ude at køre. Ellers ligger det bag knappen
       const vMap = !!this._robotsReady() && this._robotRuns("vacuum");
-      const mapBtn = (k) => (this._robotsReady() ? `<button data-a="robotmap" data-v="${k}" class="btn" style="height:44px;padding:0 16px;font-size:13.5px">Vis kort</button>` : "");
+      const mapBtn = (k) => (this._robotsReady() ? `<button data-a="robotmap" data-v="${k}" class="btn" style="height:44px;padding:0 16px;font-size:13.5px">${k === "vacuum" ? "Vælg rum" : "Vis kort"}</button>` : "");
       const vacHtml = !st(V)
         ? `<div class="muted" style="margin-top:14px">Robotstøvsugeren blev ikke fundet.</div>`
         : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(VST[vState] || vState)}</div>
@@ -4110,6 +4110,7 @@
         const self = this;
         this._robots = new globalThis.FSRobotter({
           get hass() { return self._hass; },
+          nyt: () => this._schedule(),
           kører: (k) => ["cleaning", "mowing", "returning"].includes(this.v(this._robotId(k))),
           // Home Assistants eget kortbillede, hvis live-kortet ikke er sat op
           billede: (k) => {
@@ -4139,14 +4140,16 @@
       if (kind === "vacuum") facts.push(["Areal", num(`sensor.${own}_rengoringsareal`, "m²", 1)], ["Tid", num(`sensor.${own}_rengoringstid`, "min")], ["Forløb", num(`sensor.${own}_rengoringsforlob`, "%")]);
       else facts.push(["Forløb", live?.forloeb != null && st === "mowing" ? `${Math.round(live.forloeb)} %` : "–"], ["Sidst set", live?.set ? `${new Date(live.set * 1000).getDate()}. ${MON3[new Date(live.set * 1000).getMonth()]} kl. ${hhmm(new Date(live.set * 1000))}` : "–"]);
       const d = kind === "vacuum" ? "vacuum" : "lawn_mower", busy = st === "cleaning" || st === "mowing";
+      const rooms = kind === "vacuum" ? this._robots?.rum() || [] : [], picked = rooms.filter((r) => r.valgt), choose = kind === "vacuum" && !busy && live;
+      const hint = !choose ? "" : rooms.length < 2 ? "Rumvalg virker, når Roborock-appen har et gemt kort, der er delt i rum." : picked.length ? "" : "Tryk på de rum, der skal gøres rent.";
       const act = (label, s, cls) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d, s, x: { entity_id: id } }))}' class="btn ${cls}" style="height:46px">${label}</button>`;
       return `<div class="overlay"><div class="dialog" style="width:1180px;padding:20px">
-        <div class="between" style="margin-bottom:14px"><h3 style="margin:0">${kind === "vacuum" ? "Robotstøvsuger" : "Plæneklipper"} på kort</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
+        <div class="between" style="margin-bottom:14px"><h3 style="margin:0">${kind === "vacuum" ? "Robotstøvsuger" : "Plæneklipper"} på kort${hint ? ` <span class="muted" style="font-size:14px;font-weight:500;margin-left:12px">${hint}</span>` : ""}</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
         <div style="display:grid;grid-template-columns:1fr 210px;gap:16px"><div data-robot="${kind}" data-big="1" style="height:560px"></div>
         <div style="display:flex;flex-direction:column;gap:8px">${facts.map(([k, t]) => `<div class="tile" style="padding:10px 12px"><div class="k">${k}</div><div class="v" style="font-size:17px">${t}</div></div>`).join("")}
           <div style="flex:1"></div>
           <button data-a="robotturn" data-v="${kind}" class="btn" style="height:46px">Drej kortet</button>
-          ${busy ? act("❚❚ Pause", "pause", "c-down") : act(kind === "vacuum" ? "▶ Gør rent" : "▶ Klip", kind === "vacuum" ? "start" : "start_mowing", "c-up")}
+          ${choose && picked.length ? `<button data-a="robotclean" class="btn primary c-up sel" style="height:auto;min-height:46px;padding:8px 10px;font-size:13.5px;line-height:1.3">▶ Gør ${picked.length === 1 ? esc(picked[0].navn) : `${picked.length} rum`} rent</button>` : busy ? act("❚❚ Pause", "pause", "c-down") : act(kind === "vacuum" ? "▶ Gør alt rent" : "▶ Klip", kind === "vacuum" ? "start" : "start_mowing", "c-up")}
           ${act("⌂ Hjem", kind === "vacuum" ? "return_to_base" : "dock", "")}</div></div></div></div>`;
     }
 
@@ -6018,6 +6021,22 @@
           this.ui.robot = v;
           this.ui.dialog = "robotmap";
           break;
+        case "robotroom":
+          if (this.v(this._robotId("vacuum")) === "cleaning") this._toast("Støvsugeren er i gang. Send den hjem, før du vælger rum");
+          else this._robots?.vælg(+v);
+          break;
+        case "robotclean": {
+          const rooms = this._robots?.rum().filter((r) => r.valgt) || [];
+          if (!rooms.length) break;
+          try {
+            await this._hass.callService("vacuum", "send_command", { entity_id: this._robotId("vacuum"), command: "app_segment_clean", params: [{ segments: rooms.map((r) => r.id), repeat: 1 }] });
+            this._robots.vælg(null);
+            this._toast(`Støvsugeren gør ${rooms.map((r) => r.navn).join(", ")} rent`);
+          } catch (err) {
+            this._toast("Støvsugeren kunne ikke startes: " + (err.message || err.code || "fejl"));
+          }
+          break;
+        }
         case "robotturn":
           this._robots?.drej(v);
           break;

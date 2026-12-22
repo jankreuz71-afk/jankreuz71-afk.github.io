@@ -37,8 +37,10 @@
         try {
           const v = this.data?.v ? `?v=${this.data.v}` : "";
           const ny = await this.ejer.hass.callApi("GET", `familie_robotter/${SLAGS[this.slags].api}${v}`);
-          if (!ny.billede && ny.v && ny.v === this.data?.v) ny.billede = this.data.billede;
+          if (!ny.billede && ny.v && ny.v === this.data?.v) Object.assign(ny, { billede: this.data.billede, rum: this.data.rum });
+          const før = this.data?.rum?.length;
           Object.assign(this, { data: ny, mangler: false, fejl: 0 });
+          if (før !== ny.rum?.length) this.ejer.nyt?.();
         } catch (e) {
           this.fejl++;
           if (e?.status_code === 404) this.mangler = true;
@@ -62,7 +64,10 @@
       this.lag = { felter: el("path", { fill: "#46604f" }), billede: el("image"), bane: this.linje(this.s.bred ? "rgba(141,181,150,.38)" : "none", this.s.bred || 0), rute: this.linje("rgba(171,214,223,.8)", this.s.spor), hale: this.linje("rgba(171,214,223,.8)", this.s.spor) };
       this.dock = this.ikonDock();
       this.robot = this.ikonRobot();
-      this.drej = el("g", {}, ...Object.values(this.lag), this.dock, this.robot);
+      this.rum = el("g");
+      this.navne = el("g", { "pointer-events": "none" });
+      this.drej = el("g", {}, this.lag.felter, this.lag.billede, this.rum, this.lag.bane, this.lag.rute, this.lag.hale, this.dock, this.robot, this.navne);
+      for (const e of [this.lag.bane, this.lag.rute, this.lag.hale, this.dock, this.robot]) e.setAttribute("pointer-events", "none");
       this.svg = el("svg", { width: "100%", height: "100%", preserveAspectRatio: "xMidYMid meet" }, this.drej);
       this.svg.style.display = "block";
       this.foto = document.createElement("img");
@@ -112,6 +117,7 @@
         const s = d.felt;
         felter.setAttribute("d", d.felter.map(([x, y]) => `M${f(x * s)} ${f(y * s)}h${s}v${s}h${-s}z`).join(""));
       }
+      this.visRum(d);
       const dock = d.dock;
       this.dock.setAttribute("visibility", dock ? "visible" : "hidden");
       if (dock) this.dock.setAttribute("transform", `translate(${dock[0]} ${dock[1]})`);
@@ -122,6 +128,24 @@
         this.pulsen?.cancel();
         this.pulsen = kører ? this.puls.animate([{ transform: "scale(.8)", opacity: 0.55 }, { transform: "scale(2.2)", opacity: 0 }], { duration: 2200, iterations: Infinity, easing: "ease-out" }) : null;
       }
+    }
+
+    // Rummene kan vælges på det store kort. Valgte rum er guld, også på det lille
+    visRum(d) {
+      const valgt = this.kilde.ejer.valgt, kvart = this.kvart();
+      const nu = JSON.stringify([d.v, d.navne, [...valgt], kvart]);
+      if (!d.rum || nu === this.rumNu) return;
+      this.rumNu = nu;
+      this.rum.replaceChildren(...d.rum.map((r) => {
+        const på = valgt.has(r.id), e = el("path", { d: r.sti, fill: på ? "#a6984f" : "transparent", "fill-opacity": på ? 0.85 : 1 });
+        if (this.stor) { e.dataset.a = "robotroom"; e.dataset.v = r.id; e.style.cursor = "pointer"; }
+        return e;
+      }));
+      this.navne.replaceChildren(...(this.stor ? d.rum : []).map((r) => {
+        const t = el("text", { transform: `translate(${r.midt[0]} ${r.midt[1]}) rotate(${-kvart * 90})`, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 6.5, "font-weight": 600, fill: "#fff", stroke: "#141a1b", "stroke-width": 1.4, "stroke-linejoin": "round", "paint-order": "stroke" });
+        t.textContent = `${valgt.has(r.id) ? "✓ " : ""}${d.navne?.[r.id] || `Rum ${r.id}`}`;
+        return t;
+      }));
     }
 
     // Zoom ind på det, der er på kortet, og drej det, som brugeren har valgt
@@ -190,11 +214,23 @@
   }
 
   class Robotter {
-    // ejer: { hass, kører(slags), billede(slags) }
+    // ejer: { hass, kører(slags), billede(slags), nyt() }
     constructor(ejer) {
       this.kilder = {};
       this.kort = {};
       this.ejer = ejer;
+      ejer.valgt = new Set();
+    }
+    // Rum, støvsugeren kender på det kort, den bruger nu: [{ id, navn, valgt }]
+    rum() {
+      const d = this.data("vacuum");
+      return (d?.rum || []).map((r) => ({ id: r.id, navn: d.navne?.[r.id] || `Rum ${r.id}`, valgt: this.ejer.valgt.has(r.id) }));
+    }
+    vælg(id) {
+      const v = this.ejer.valgt;
+      if (id == null) v.clear();
+      else if (!v.delete(id)) v.add(id);
+      for (const k of this.kilder.vacuum?.kort || []) k.vis();
     }
     // Samme element genbruges, så bevægelsen fortsætter, når skærmen tegnes om
     element(slags, stor) {
