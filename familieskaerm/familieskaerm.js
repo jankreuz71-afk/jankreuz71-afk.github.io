@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.84";
+  const VERSION = "0.85";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -3122,6 +3122,12 @@
         a += x.v;
         b += o.v;
       }
+      if (per === "day") {
+        // Et sprunget døgn tælles med i det næste, så måneder sammenlignes på summen og ikke dag for dag
+        const all = [...old.values()], open = now && U.open;
+        a = rows.reduce((t, x) => t + x.v, 0) - (open ? U.days[U.days.length - 1].v : 0);
+        b = U.first <= back.at ? all.reduce((t, x) => t + x.v, 0) : 0;
+      }
       if (now && U.open && per !== "day" && b) a -= U.days[U.days.length - 1].v; // dagen i dag har ingen modpart endnu
       return b > 0 ? { sum: b, pct: Math.round((a / b - 1) * 100) } : null;
     }
@@ -3137,7 +3143,7 @@
       const sum = rows.reduce((a, b) => a + b.v, 0);
       const full = rows.filter((x) => !x.part);
       const kr = (kind === "heat" || R.per === "hour") && rows.length && rows.every((x) => x.kr != null) ? rows.reduce((a, b) => a + b.kr, 0) : null;
-      const avg = R.per !== "hour" && full.length ? full.reduce((a, b) => a + b.v, 0) / full.length : null;
+      const avg = R.per !== "hour" && full.length ? full.reduce((a, b) => a + b.v, 0) / (R.per === "day" ? Math.max(full.length, full[full.length - 1].t.getDate() - (full[0].t.getMonth() === U.first.getMonth() && full[0].t.getFullYear() === U.first.getFullYear() ? U.first.getDate() - 1 : 0)) : full.length) : null;
       const L = U.last;
       const grad = this._scaleStops().map(([at, c]) => `rgb(${c.join(",")}) ${at * 100}%`).join(",");
       // En halv måned skal ikke ligne en sparemåned: ufærdige perioder tæller ikke med i farveskalaen
@@ -3174,11 +3180,17 @@
       const days = U.open && U.days.length > 1 ? U.days.slice(0, -1) : U.days;
       const D = days[days.length - 1];
       const sum = (l) => ({ n: l.length, v: l.reduce((a, b) => a + b.v, 0), kr: l.length && l.every((x) => x.kr != null) ? l.reduce((a, b) => a + b.kr, 0) : null });
+      // Måleren springer nogle døgn over, og forbruget lægges så på næste døgn. Snit regnes derfor pr. kalenderdag
+      const span = (from) => Math.round((startOfDay(D.t) - startOfDay(new Date(Math.max(from, days[0].t)))) / 86400000) + 1;
+      const prev = days[days.length - 2], gap = prev ? span(prev.t) - 1 : 1;
       const wk = sum(days.filter((x) => x.t < D.t && x.t >= addDays(D.t, -7)));
+      if (wk.n) wk.n = Math.max(1, span(addDays(D.t, -7)) - gap);
       const mo = sum(days.filter((x) => x.t.getFullYear() === D.t.getFullYear() && x.t.getMonth() === D.t.getMonth()));
       const yr = sum(days.filter((x) => x.t.getFullYear() === D.t.getFullYear()));
+      mo.n = span(new Date(D.t.getFullYear(), D.t.getMonth(), 1));
+      yr.n = span(new Date(D.t.getFullYear(), 0, 1));
       const upto = `til ${D.t.getDate()}. ${MON3[D.t.getMonth()]}`;
-      const diff = wk.n && wk.v > 0 ? Math.round((D.v / (wk.v / wk.n) - 1) * 100) : null;
+      const diff = wk.n && wk.v > 0 ? Math.round((D.v / gap / (wk.v / wk.n) - 1) * 100) : null;
       const krTxt = (x) => (x != null ? ` · <b style="color:#c9b866">${nf(x, 0)} kr</b>` : "");
       const card = (i, title, right, v, unit, foot) => `<div class="card" style="left:${i * 314}px;top:0;width:306px;height:150px">
           <div class="between"><span class="lbl">${title}</span><span class="muted" style="font-size:12.5px">${right}</span></div>
@@ -3194,7 +3206,7 @@
       const unit = water ? "m³" : "kWh", big = (v) => nf(v, water ? 1 : 0);
       const perDay = (x) => (water ? `${nf((x.v / x.n) * 1000, 0)} liter pr. døgn` : `${nf(x.v / x.n, 1)} pr. døgn`);
       return `
-      ${card(0, "Seneste hele døgn", `${cap(DAYS[D.t.getDay()])} ${D.t.getDate()}. ${MON3[D.t.getMonth()]}`, water ? nf(D.v * 1000, 0) : nf(D.v, 1), water ? "liter" : unit, `${diff == null ? "" : diff === 0 ? "Som ugen før" : `${Math.abs(diff)} % ${diff > 0 ? "over" : "under"} ugen før`}${krTxt(D.kr)}`)}
+      ${card(0, gap > 1 ? `Seneste ${gap} døgn samlet` : "Seneste hele døgn", `${cap(DAYS[D.t.getDay()])} ${D.t.getDate()}. ${MON3[D.t.getMonth()]}`, water ? nf(D.v * 1000, 0) : nf(D.v, 1), water ? "liter" : unit, `${diff == null ? "" : diff === 0 ? "Som ugen før" : `${Math.abs(diff)} % ${diff > 0 ? "over" : "under"} ugen før`}${krTxt(D.kr)}`)}
       ${card(1, cap(MONTHS[m0]), upto, big(mo.v), unit, `${perDay(mo)}${krTxt(mo.kr)}`)}
       ${card(2, `${D.t.getFullYear()} indtil nu`, upto, big(yr.v), unit, `${perDay(yr)}${krTxt(yr.kr)}`)}
       ${!water && ret != null ? card(3, "Returtemperatur", fwd != null ? `Fremløb ${nf(fwd, 0)}°` : "", nf(ret, 0), "°C", "Jo lavere, jo bedre udnyttes varmen") : card(3, `${cap(MONTHS[m0])} ${y0}`, upto, ly?.n ? big(ly.v) : "–", ly?.n ? unit : "", yd == null ? "Ingen tal fra sidste år" : yd === 0 ? "Det samme i år" : `${Math.abs(yd)} % ${yd > 0 ? "mere" : "mindre"} i år`)}
