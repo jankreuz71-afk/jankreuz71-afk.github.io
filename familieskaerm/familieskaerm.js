@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.55";
+  const VERSION = "0.59";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -52,6 +52,11 @@
       birthdays: [], // fx { name: "Mormor", date: "1952-03-14" }
       day_start: 7, // første time i uge-/dagsvisning
       day_end: 22,
+      // Månedsbaggrunde 01.webp … 12.webp. Egne billeder pr. måned: backgrounds: { 1: "/local/kalender/januar.jpg", ... }
+      background_base: "https://jankreuz71-afk.github.io/familieskaerm/kalender/",
+      night_from: 20, // aften/nat-udgaven af baggrunden (stjerner og blåt skær)
+      night_to: 6,
+      animations: true, // små animationer efter måned (snefnug, bi, blade, regn)
     },
     waste: [
       // affalddk: én sensor pr. fraktion. State = dato eller antal dage.
@@ -697,6 +702,8 @@
       svg(`<path fill="currentColor" d="M12 4.5c3.6 0 6.9 1.4 9.4 3.7l-1.6 1.7A11.3 11.3 0 0 0 12 6.8c-2.9 0-5.6 1.1-7.8 3.1L2.6 8.2A13.6 13.6 0 0 1 12 4.5zm0 4.6c2.4 0 4.5.9 6.2 2.4l-1.6 1.7A6.7 6.7 0 0 0 12 11.4c-1.7 0-3.3.7-4.6 1.8l-1.6-1.7A9 9 0 0 1 12 9.1zm0 4.6c1.1 0 2.2.4 3 1.2L12 18l-3-3.1c.8-.8 1.9-1.2 3-1.2z"/>`, s),
     house: (s) =>
       svg(`<path fill="currentColor" fill-rule="evenodd" d="M4 7.5A2.5 2.5 0 0 1 6.5 5h8A2.5 2.5 0 0 1 17 7.5v1.3l3.4-2.1A1 1 0 0 1 22 7.6v8.8a1 1 0 0 1-1.6.9L17 15.2v1.3a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 4 16.5z"/>`, s),
+    appl: (s) => // opvaskemaskine: knapper, lågekant og vanddråbe
+      svg(`<path fill="currentColor" fill-rule="evenodd" d="M6 2.5h12a2 2 0 0 1 2 2v2.7H4V4.5a2 2 0 0 1 2-2zM7.3 3.8a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zM10.8 3.8a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zM4 8.7h16v10.8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 10.4c-1.7 2.2-3 3.9-3 5.6a3 3 0 0 0 6 0c0-1.7-1.3-3.4-3-5.6z"/>`, s),
     home: (s) => svg(`<path fill="currentColor" d="M3 11.2 12 3.5l9 7.7V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1z"/>`, s),
     car: (s) =>
       svg(
@@ -993,11 +1000,53 @@
 
   main { position:absolute; left:16px; right:16px; top:80px; bottom:48px; }
   .card { background:var(--card); border:1px solid #2a2a2d; border-radius:16px; padding:18px; position:absolute; overflow:hidden; }
-  .seasonbg { position:absolute; inset:0; border-radius:18px; overflow:hidden; }
-  main.season .card { background:linear-gradient(180deg, rgba(14,16,16,.12) 0, rgba(14,16,16,.38) 80px, rgba(14,16,16,.68) 160px, rgba(14,16,16,.72) 100%); border-color:rgba(255,255,255,.14); box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  .seasonbg { position:absolute; left:16px; right:16px; top:80px; height:672px; border-radius:18px; overflow:hidden; background:#212525; }
+  .seasonbg > * { position:absolute; inset:0; width:100%; height:100%; }
+  .seasonbg img { object-fit:cover; object-position:50% 100%; }
+  .seasonbg .night { background:linear-gradient(180deg, rgba(8,16,46,.62) 0, rgba(8,16,46,.42) 60%, rgba(8,16,46,.14) 100%); }
+  .seasonbg .gold { background:radial-gradient(120% 90% at 50% 0, rgba(166,152,79,.22), rgba(0,0,0,.5) 70%, rgba(0,0,0,.1) 100%); }
+  .seasonbg.dim::after { content:""; position:absolute; inset:0; background:rgba(18,22,23,.62); }
+  .calanim { pointer-events:none; overflow:hidden; }
+  .calanim i { position:absolute; display:block; will-change:transform; }
+  .calanim .fall { top:-24px; animation:fsFall linear infinite; }
+  .calanim .fall > i { position:static; animation:fsSway ease-in-out infinite alternate; }
+  .calanim .flake { border-radius:50%; background:#fff; }
+  .calanim .rain { top:-40px; width:1.5px; height:26px; background:linear-gradient(rgba(190,215,225,0), rgba(190,215,225,.55)); animation:fsRain linear infinite; }
+  .calanim .fly { left:0; top:0; animation:fsFly 46s linear infinite; }
+  .calanim .fly.b { animation-name:fsFlyB; animation-duration:58s; }
+  .calanim .hum { position:static; animation:fsHum .9s ease-in-out infinite alternate; }
+  .calanim .fly.b .hum { animation-duration:1.6s; }
+  .calanim .wing { transform-box:fill-box; transform-origin:50% 100%; animation:fsWing .09s linear infinite alternate; }
+  .calanim .flap { transform-box:fill-box; transform-origin:0 50%; animation:fsFlap .32s ease-in-out infinite alternate; }
+  .calanim .flap.l { transform-origin:100% 50%; }
+  .calanim .glow { width:6px; height:6px; border-radius:50%; background:#ffe58a; box-shadow:0 0 10px 4px rgba(255,220,110,.45); animation:fsGlow ease-in-out infinite; }
+  .seasonbg.still .calanim * { animation-play-state:paused; }
+  @keyframes fsFall { to { transform:translateY(720px); } }
+  @keyframes fsSway { from { transform:translateX(-16px) rotate(-35deg); } to { transform:translateX(16px) rotate(50deg); } }
+  @keyframes fsRain { to { transform:translate(-26px,740px); } }
+  @keyframes fsHum { from { transform:translateY(-6px) rotate(-5deg); } to { transform:translateY(6px) rotate(5deg); } }
+  @keyframes fsWing { to { transform:scaleY(.45); } }
+  @keyframes fsFlap { to { transform:scaleX(.25); } }
+  @keyframes fsGlow { 0%,100% { opacity:0; transform:translate(0,0); } 40% { opacity:.95; } 60% { opacity:.3; } 80% { opacity:.9; transform:translate(26px,-30px); } }
+  @keyframes fsFly { 0% { transform:translate(-50px,560px); } 12% { transform:translate(230px,490px); } 20% { transform:translate(330px,580px); } 34% { transform:translate(640px,520px); } 44% { transform:translate(800px,590px); } 60% { transform:translate(1290px,440px); } 60.01% { transform:translate(1290px,440px) scaleX(-1); } 74% { transform:translate(900px,330px) scaleX(-1); } 100% { transform:translate(-60px,420px) scaleX(-1); } }
+  @keyframes fsFlyB { 0% { transform:translate(1290px,520px); } 16% { transform:translate(1020px,430px); } 30% { transform:translate(860px,560px); } 48% { transform:translate(560px,470px); } 64% { transform:translate(400px,590px); } 82% { transform:translate(150px,500px); } 100% { transform:translate(-60px,380px); } }
+  @media (prefers-reduced-motion:reduce) { .calanim { display:none; } }
+  main.season .btn { white-space:nowrap; flex:none; }
+  main.season .card { height:672px !important; background:transparent; border-color:rgba(255,255,255,.12); }
+  main.season .card.plan { padding:14px 28px; }
+  main.season .btn:not(.on):not(.newev) { background:#1a1f20; }
+  main.season .card.plan .newev svg { color:#16140c; }
+  .daychip { display:flex; align-items:center; gap:7px; padding:0 7px 0 0; border-radius:7px; background:rgba(22,26,27,.82); min-width:0; }
   .pcell:hover::after, .pcell:active::after { content:"+"; position:absolute; right:10px; top:0; color:#e9e3cf; opacity:.7; font-size:16px; }
   main.season .card .muted, main.season .card .caltitle span { color:#dcd8c8 !important; }
-  main.season .card .caltitle { font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; font-weight:600; letter-spacing:.2px; text-shadow:0 1px 8px rgba(0,0,0,.45); }
+  main.season .card .caltitle { font-weight:700; letter-spacing:-.3px; text-shadow:0 1px 8px rgba(0,0,0,.5); white-space:nowrap; }
+  .evchip { display:block; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:rgba(22,26,27,.88); border-left:3px solid; border-radius:7px; padding:0 9px 0 7px; color:#f6f4ec; font-weight:600; font-size:14.5px; }
+  .evchip.two { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; font-size:13px; line-height:15.5px !important; padding-top:1px; padding-bottom:1px; }
+  .evchip.two.small { font-size:11px; line-height:11px !important; padding-top:0; padding-bottom:0; }
+  .holi { font-size:11.5px; color:#e9c3ce; white-space:nowrap; overflow:hidden; min-width:0; }
+  .evchip.two.three { -webkit-line-clamp:3; font-size:11px; line-height:11px !important; padding-top:0; padding-bottom:0; }
+  .holi.two { font-size:9.5px; letter-spacing:-.35px; line-height:10.5px; white-space:normal; }
+  .evchip.imp { background:rgba(108,58,66,.92); }
   .lbl { font-size:11.5px; font-weight:600; letter-spacing:2.2px; color:#a7a7ad; text-transform:uppercase; }
   .lbl.accent { color:var(--accent); }
   .row { display:flex; align-items:center; }
@@ -1212,7 +1261,9 @@
 
     _members() {
       const C = this.cfg.calendar;
-      const m = (C.members || []).filter((x) => x && x.calendar);
+      // De første dæmpede kalenderfarver vises i den lysere udgave, der kan læses på de mørke felter
+      const lift = { "#8fc0cb": "#92c7cf", "#c9b866": "#d8c36e", "#d8a36a": "#dda473", "#c77d8b": "#df8da4", "#8fb3ad": "#9dc5b4" };
+      const m = (C.members || []).filter((x) => x && x.calendar).map((x) => ({ ...x, color: lift[String(x.color).toLowerCase()] || x.color }));
       if (m.length) return m;
       const pal = ["#6d8883", "#8fc0cb", "#c9b866", "#dedcc3", "#a6984f"];
       return (C.shared || []).map((c, i) => ({ name: this.a(c, "friendly_name") || c, calendar: c, color: pal[i % pal.length] }));
@@ -1453,6 +1504,23 @@
     }
 
     async _loadBrowse() {
+      try {
+        const all = await this._sp("library", { kind: "playlists" });
+        if (!Array.isArray(all)) throw new Error("Uventet svar");
+        this.data.browse.playlists = all;
+        this._fsSpotify = true;
+        this._schedule();
+        for (const k of ["liked", "albums", "artists", "shows", "recent", "top"]) {
+          try {
+            this.data.browse[k] = await this._sp("library", { kind: k });
+          } catch (e) {
+            this.data.browse[k] = this.data.browse[k] || [];
+          }
+        }
+        return;
+      } catch (e) {
+        if (this._fsSpotify) return; // midlertidig fejl: behold det, der allerede er hentet
+      }
       // Gennemse via en afspiller der understøtter det (Spotify-kontoen kun når en enhed er aktiv; Sonos altid)
       const sp = this.cfg.spotify || {};
       const cands = [sp.entity, ...(sp.speakers || []).map((x) => x.entity)].filter((x) => this.s(x));
@@ -1464,7 +1532,7 @@
         const lib = (root.children || []).find((c) => /^spotify:\/\//.test(c.media_content_id || "") && !/playlist|album|recent/i.test(c.title || ""));
         if (lib) root = await this._hass.callWS({ type: "media_player/browse_media", entity_id: e, media_content_id: lib.media_content_id, media_content_type: lib.media_content_type });
         const find = (re) => (root.children || []).find((c) => re.test(c.title || "") || re.test(c.media_content_id || ""));
-        const map = { playlists: find(/playlist/i), albums: find(/album/i), recent: find(/recent|senest/i) };
+        const map = { playlists: find(/playlist/i), liked: find(/liked|saved_tracks/i), albums: find(/album/i), artists: find(/followed_artists|^artists$/i), shows: find(/podcast|saved_shows/i), recent: find(/recent|senest/i), top: find(/top.tracks/i) };
         for (const [k, node] of Object.entries(map)) {
           if (!node) continue;
           try {
@@ -1475,7 +1543,9 @@
               media_content_type: node.media_content_type,
             });
             this.data.browse[k] = r.children || [];
-          } catch (err) {}
+          } catch (err) {
+            this.data.browse[k] = this.data.browse[k] || [];
+          }
         }
       } catch (err) {
         console.warn("Familieskærm: spotify browse", err);
@@ -1761,7 +1831,7 @@
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
-        <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "plug" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
       const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
       let html = "";
@@ -1772,10 +1842,21 @@
         html = `<div class="card" style="inset:0"><div class="lbl">Fejl</div><p>${esc(e.message)}</p></div>`;
       }
       const mainEl = this.stage.querySelector("main");
-      if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; html = this._seasonBg(sd.getMonth()) + html; }
+      let bgEl = null;
+      if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; bgEl = this._calBg(sd, now); }
       mainEl.classList.toggle("season", this.page === "cal");
+      mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
       else mainEl.innerHTML = html;
+      // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
+      const oldBg = this.stage.querySelector(".seasonbg");
+      if (oldBg && oldBg !== bgEl) oldBg.remove();
+      if (this.page === "cal") this._fitPlan(mainEl);
+      if (bgEl) {
+        if (!bgEl.isConnected) mainEl.before(bgEl);
+        bgEl.classList.toggle("dim", !mainEl.classList.contains("plan"));
+        bgEl.classList.toggle("still", !!this.saver);
+      }
       this.stage.querySelectorAll("img[data-tile]").forEach((i) => {
         if (this._badTiles?.has(i.src)) i.style.visibility = "hidden";
         else i.addEventListener("error", () => { if (i.dataset.fb && i.src !== i.dataset.fb) { i.src = i.dataset.fb; return; } (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
@@ -2419,10 +2500,7 @@
       const evOn = (d) => evs.filter((e) => e.start < addDays(d, 1) && e.end > d && !(e.allDay && e.end <= d));
       const sd = this.ui.calDay;
       const H0 = C.day_start ?? 7, H1 = C.day_end ?? 22;
-      const chip = (e, fs = 12) =>
-        e.allDay
-          ? `<div class="ellipsis" style="font-size:${fs}px;background:${esc(e.color)}33;border-left:3px solid ${esc(e.color)};border-radius:4px;padding:1px 5px;margin-top:3px">${evT(e)}</div>`
-          : `<div class="ellipsis" style="font-size:${fs}px;margin-top:3px"><span style="color:${esc(e.color)}">●</span> ${hhmm(e.start)} ${evT(e)}</div>`;
+      const chip = (e, fs = 12, two) => `<div class="evchip" style="${two ? "white-space:normal;max-height:32px;line-height:14.5px;" : ""}font-size:${fs}px;border-color:${esc(e.color)};padding:1px 5px;margin-top:3px">${e.allDay ? "" : hhmm(e.start) + " "}${evT(e)}</div>`;
 
       // ---- titel + navigation
       // "Uge" = de 7 dage fra den valgte dag (på en væg er det mere nyttigt end man–søn)
@@ -2451,10 +2529,13 @@
           return `<button data-a="calwho" data-v="${esc(p.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:15px;font-size:13px;font-weight:600;border:1.5px solid ${esc(p.color)};background:${off ? "transparent" : esc(p.color) + "33"};color:${off ? "#7a7a80" : "#eee"}"><span style="width:9px;height:9px;border-radius:50%;background:${off ? "transparent" : esc(p.color)};border:1.5px solid ${esc(p.color)}"></span>${esc(p.name)}</button>`;
         })
         .join("");
-      const head = `<div class="between"><div class="row" style="gap:12px;align-items:baseline"><span class="caltitle" style="font-size:26px">${title}</span><span style="font-size:13px;color:#e9e3cf;opacity:.85;text-shadow:0 1px 6px rgba(0,0,0,.5)">${["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"][(sd || now).getMonth()]}</span></div>
+      const mood = this._calMood(sd || now, now);
+      const moodTxt = mood.names.length ? `Tillykke ${esc(mood.names.join(" og "))} 🎉` : mood.newYear ? "Godt nytår 🥂" : "";
+      const inset = view === "plan" ? 52 : 0; // fri af pynten i hjørnet
+      const head = `<div class="between" style="height:36px"><div class="row" style="gap:12px;align-items:baseline;min-width:0;padding-left:${inset}px"><span class="caltitle" style="font-size:${view === "plan" ? 28 : 23}px;line-height:36px">${title}</span><span class="ellipsis" style="font-size:15px;color:#e9e3cf;text-shadow:0 1px 6px rgba(0,0,0,.5)">${moodTxt || (view === "week" ? [] : ["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"])[(sd || now).getMonth()] || ""}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px"><span class="muted" style="margin-right:auto;font-size:12.5px">Tryk på en tom plads for at skrive en aftale · tryk på datoen for at se dagen</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px"><span class="muted" style="margin-right:auto;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for at skrive en aftale · tryk på datoen for at se dagen</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -2481,7 +2562,7 @@
             if (e0 <= H0 || s0 >= H1) return;
             const top = (s0 - H0) * ph, h = Math.max(20, (e0 - s0) * ph - 2);
             const w = colW / nl;
-            body += `<button data-a="calday" data-v="${startOfDay(d).getTime()}" style="position:absolute;top:${top}px;left:calc(${i * colW + e._lane * w}% + 2px);width:calc(${w}% - 4px);height:${h}px;background:${esc(e.color)}38;border-left:3px solid ${esc(e.color)};border-radius:6px;padding:3px 6px;text-align:left;overflow:hidden">
+            body += `<button data-a="calday" data-v="${startOfDay(d).getTime()}" style="position:absolute;top:${top}px;left:calc(${i * colW + e._lane * w}% + 2px);width:calc(${w}% - 4px);height:${h}px;background:rgba(22,26,27,.9);border-left:3px solid ${esc(e.color)};border-radius:7px;padding:3px 6px;text-align:left;overflow:hidden">
               <div class="ellipsis" style="font-size:12.5px;font-weight:600">${evT(e)}</div>${h > 34 ? `<div class="muted" style="font-size:11px">${hhmm(e.start)}–${hhmm(e.end)}${days.length === 1 && e.where ? " · " + esc(e.where) : ""}</div>` : ""}${days.length === 1 && h > 50 ? `<div style="font-size:11px;color:${esc(e.color)}">${esc(e.who)}</div>` : ""}</button>`;
           });
         });
@@ -2512,9 +2593,9 @@
           const inMonth = d.getMonth() === m.getMonth();
           const isToday = sameDay(d, now), isSel = sameDay(d, sd);
           const de = evOn(d), weekend = i % 7 >= 5;
-          cells += `<button data-a="calday" data-v="${d.getTime()}" class="mcell" style="text-align:left;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border-radius:10px;padding:5px 7px;height:72px;overflow:hidden;${inMonth ? `background:${weekend ? "#19191b" : "#212124"};` : ""}${isSel ? "border:1.5px solid #6d8883;background:#1d2826;" : ""}opacity:${inMonth ? 1 : 0.45}">
+          cells += `<button data-a="calday" data-v="${d.getTime()}" class="mcell" style="text-align:left;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border-radius:10px;padding:5px 7px;height:72px;overflow:hidden;${inMonth ? `background:rgba(255,255,255,${weekend ? 0.03 : 0.07});` : ""}${isSel ? "border:1.5px solid #6d8883;background:#1d2826;" : ""}opacity:${inMonth ? 1 : 0.45}">
             <div class="between" style="font-weight:700;font-size:15px">${isToday ? `<span style="display:inline-flex;width:23px;height:23px;border-radius:50%;background:#c9b866;color:#111;align-items:center;justify-content:center;font-size:13px">${d.getDate()}</span>` : d.getDate()}${de.length > 2 ? `<span class="muted" style="font-size:11px;font-weight:500">+${de.length - 2}</span>` : ""}</div>
-            ${de.slice(0, 2).map((e) => chip(e, 11.5)).join("")}</button>`;
+            ${de.slice(0, 2).map((e) => chip(e, 11.5, de.length === 1)).join("")}</button>`;
         }
         main = `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px">${["man", "tir", "ons", "tor", "fre", "lør", "søn"].map((x) => `<div class="muted" style="font-size:12px;padding-left:8px">${x}</div>`).join("")}</div>
           <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:4px">${cells}</div>`;
@@ -2538,16 +2619,142 @@
           <div class="ellipsis" style="flex:1;font-weight:600;font-size:14px">${evT(e)}</div><div class="muted" style="font-size:12px">${e.allDay ? "" : hhmm(e.start)}</div></div>`
           )
           .join("")}</div>
-        <button data-a="dialog" data-v="event" class="btn" style="position:absolute;left:16px;right:16px;bottom:14px;height:50px;background:#2b3d39;border-color:#45605a;font-size:15px">${I.plus(16)} Ny aftale</button>
+        <button data-a="dialog" data-v="event" class="btn newev" style="position:absolute;left:16px;right:16px;bottom:14px;height:50px;background:#2b3d39;border-color:#45605a;font-size:15px">${I.plus(16)} Ny aftale</button>
       </div>`;
     }
 
-    // Årstidsbaggrund til kalenderen: varm, blød "animationsfilm"-stil (Pixar-agtig) – dybde i lag, diset luft,
+    // Lange aftaler i Plan: brug først tomme felter til højre (som på papir), ellers to linjer i en lidt højere række.
+    _fitPlan(root) {
+      const over = (x) => x.scrollWidth > x.clientWidth + 1;
+      let room = 84; // så meget må rækkerne vokse i alt, før de dækker for meget af kattene
+      root.querySelectorAll(".holi").forEach((x) => over(x) && x.classList.add("two"));
+      root.querySelectorAll(".plr").forEach((row) => {
+        let tall = false;
+        row.querySelectorAll(".plc").forEach((cell) => {
+          const wrap = cell.querySelector(".plw");
+          const chips = [...wrap.querySelectorAll(":scope > .evchip")];
+          if (!chips.some(over)) return;
+          const badge = cell.lastElementChild !== wrap;
+          const need = chips.reduce((a, x) => a + x.scrollWidth + 7, 0) - wrap.clientWidth;
+          let extra = 0;
+          for (let n = cell.nextElementSibling; !badge && extra < need && n && n.matches(".plc") && n.children.length === 1 && !n.querySelector(".plw").children.length; n = n.nextElementSibling) extra += n.offsetWidth;
+          if (extra) {
+            wrap.style.marginRight = `${4 - extra}px`;
+            cell.style.overflow = "visible";
+            cell.style.zIndex = 2;
+          }
+          const long = chips.filter(over);
+          if (!long.length) return;
+          if (!tall && room >= 8) { tall = true; room -= 8; row.style.height = `${row.offsetHeight + 8}px`; }
+          long.forEach((x) => x.classList.add("two", ...(tall ? [] : ["small"])));
+          if (tall) long.filter((x) => x.scrollHeight > x.clientHeight + 2).forEach((x) => x.classList.add("three"));
+        });
+      });
+    }
+    // Dagens stemning oven på månedsbilledet: fødselsdag, nytår og aften/nat. Kun når den viste måned er den aktuelle.
+    _calMood(sd, now) {
+      const C = this.cfg.calendar;
+      if (sd.getMonth() !== now.getMonth() || sd.getFullYear() !== now.getFullYear()) return { names: [] };
+      const md = `${now.getMonth()}-${now.getDate()}`;
+      const names = (C.birthdays || []).filter((b) => { const d = new Date(b.date); return `${d.getMonth()}-${d.getDate()}` === md; }).map((b) => b.name);
+      for (const e of this.data.events) {
+        const m = /^(.*?)\s*\((?:f\.|født)\s*\d{4}\)\s*$/i.exec(e.title || "");
+        if (m && e.allDay && sameDay(e.start, now)) names.push(m[1]);
+      }
+      const h = now.getHours();
+      return { names, newYear: md === "11-31" || md === "0-1", night: h >= (C.night_from ?? 20) || h < (C.night_to ?? 6) };
+    }
+    _calBg(sd, now) {
+      const C = this.cfg.calendar, mo = sd.getMonth();
+      const src = (i) => { const own = C.backgrounds?.[i + 1]; return own && safeUrl(own) ? own : `${C.background_base}${pad(i + 1)}.webp`; };
+      const mood = this._calMood(sd, now);
+      const key = [src(mo), mood.names.length > 0, !!mood.newYear, !!mood.night].join("|");
+      if (this._cbg?.key === key) return this._cbg.el;
+      const el = document.createElement("div");
+      el.className = "seasonbg";
+      const img = new Image();
+      img.alt = "";
+      img.onerror = () => { const t = document.createElement("template"); t.innerHTML = this._seasonBg(mo); img.replaceWith(t.content); };
+      img.src = src(mo);
+      el.append(img);
+      el.insertAdjacentHTML("beforeend", this._moodSvg(mood) + (C.animations === false ? "" : this._calAnim(mo, mood.night)));
+      this._cbg = { key, el };
+      for (const i of [(mo + 1) % 12, (mo + 11) % 12]) new Image().src = src(i); // nabomåneder klar, når der bladres
+      return el;
+    }
+    // Små animationer efter måned. Kun transform/opacity og få elementer, så iPad'en kan følge med. Ligger bag aftalerne.
+    _calAnim(mo, night) {
+      let seed = 97 + mo * 131;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const f1 = (n) => n.toFixed(1);
+      const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
+      // falder ned over hele fladen; negativ forsinkelse, så de er spredt fra start
+      const fall = (n, dur, inner) => many(n, (i) => { const t = dur * (0.75 + rnd() * 0.6); return `<i class="fall" style="left:${f1(((i + rnd()) / n) * 98)}%;animation-duration:${f1(t)}s;animation-delay:-${f1(rnd() * t)}s"><i style="animation-duration:${f1(2.6 + rnd() * 2.4)}s;animation-delay:-${f1(rnd() * 4)}s">${inner(i)}</i></i>`; });
+      const flake = (i) => {
+        if (i % 4 === 0) return `<svg width="16" height="16" viewBox="-8 -8 16 16" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".8">${[0, 60, 120].map((a) => `<path transform="rotate(${a})" d="M0-7V7M-2-5 0-3 2-5M-2 5 0 3 2 5" fill="none"/>`).join("")}</svg>`;
+        const d = f1(3 + rnd() * 4);
+        return `<i class="flake" style="position:static;width:${d}px;height:${d}px;opacity:${f1(0.5 + rnd() * 0.4)}"></i>`;
+      };
+      const leaf = (cols) => (i) => `<svg width="18" height="18" viewBox="0 0 20 20" opacity=".9"><path d="M10 1C16 5 17 12 10 17 3 12 4 5 10 1Z" fill="${cols[i % cols.length]}"/><path d="M10 4V19" stroke="rgba(60,30,10,.55)" stroke-width="1"/></svg>`;
+      const petal = (i) => `<svg width="12" height="12" viewBox="0 0 12 12" opacity=".85"><path d="M6 0C11 3 10 9 6 12 2 9 1 3 6 0Z" fill="${i % 2 ? "#f7d3dd" : "#fdeef2"}"/></svg>`;
+      const heart = () => `<svg width="13" height="13" viewBox="0 0 24 24" opacity=".8"><path fill="#df8da4" d="M12 21C4 15 1 11 1 7a5.5 5.5 0 0 1 11-1.500A5.500 5.500 0 0 1 23 7c0 4-3 8-11 14z"/></svg>`;
+      const bee = `<i class="fly"><i class="hum"><svg width="36" height="30" viewBox="0 0 36 30"><g class="wing"><ellipse cx="15" cy="8" rx="5" ry="8" fill="#e8f3f6" opacity=".8" transform="rotate(-18 15 8)"/><ellipse cx="21" cy="8" rx="4.500" ry="7.500" fill="#fff" opacity=".75" transform="rotate(14 21 8)"/></g><ellipse cx="17" cy="19" rx="11" ry="7.500" fill="#f0b93a"/><path d="M12 12.500q-2.500 6.500 0 13M17.500 11.500q-2.500 7.500 0 15" stroke="#3a2a1c" stroke-width="3" fill="none"/><circle cx="27" cy="18" r="5.500" fill="#4a3524"/><circle cx="28.800" cy="16.800" r="1.700" fill="#fff"/><circle cx="29.200" cy="17" r=".9" fill="#111"/><path d="M28 13q1-4 4-4M30.500 14q2-2.500 4-2" stroke="#3a2a1c" stroke-width="1" fill="none"/></svg></i></i>`;
+      const butterfly = (a, b) => `<i class="fly b"><i class="hum"><svg width="30" height="26" viewBox="0 0 30 26"><g class="flap l"><path d="M15 13C8-2-1 3 2 10c1 3 7 4 13 3Z" fill="${a}"/><path d="M15 13C7 13 3 18 6 22c3 3 8-2 9-9Z" fill="${b}"/></g><g class="flap"><path d="M15 13C22-2 31 3 28 10c-1 3-7 4-13 3Z" fill="${a}"/><path d="M15 13c8 0 12 5 9 9-3 3-8-2-9-9Z" fill="${b}"/></g><path d="M15 7V20" stroke="#4a3524" stroke-width="2" stroke-linecap="round"/></svg></i></i>`;
+      const glow = (n) => many(n, () => `<i class="glow" style="left:${f1(4 + rnd() * 90)}%;top:${f1(380 + rnd() * 220)}px;animation-duration:${f1(5 + rnd() * 5)}s;animation-delay:-${f1(rnd() * 9)}s"></i>`);
+      const rain = (n) => many(n, () => { const t = 1.1 + rnd() * 0.7; return `<i class="rain" style="left:${f1(rnd() * 101)}%;animation-duration:${f1(t)}s;animation-delay:-${f1(rnd() * t)}s"></i>`; });
+      const autumn = ["#e08a3c", "#c9562c", "#e7b04a"];
+      const html = [
+        () => fall(24, 15, flake),
+        () => fall(12, 16, flake) + fall(4, 20, heart),
+        () => fall(8, 18, petal) + (night ? "" : bee),
+        () => fall(12, 17, petal) + (night ? "" : bee + butterfly("#f3dc8a", "#e8c65a")),
+        () => fall(7, 19, petal) + (night ? glow(8) : bee + butterfly("#bfe0c4", "#8fc49a")),
+        () => (night ? glow(14) : bee + butterfly("#f6f0dc", "#e9d9a8")),
+        () => (night ? glow(12) : bee + butterfly("#a9d6e4", "#7fb9cc")),
+        () => (night ? glow(12) : bee + butterfly("#f6d98a", "#e9a94c")),
+        () => fall(9, 15, leaf(autumn)),
+        () => fall(14, 14, leaf(autumn)),
+        () => rain(30) + fall(4, 15, leaf(["#b89a4a", "#8f7a3c"])),
+        () => fall(24, 15, flake),
+      ][mo]();
+      return `<div class="calanim">${html}</div>`;
+    }
+    _moodSvg({ names, newYear, night }) {
+      const W = 1248, H = 672;
+      let seed = 4711;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const f1 = (n) => n.toFixed(1);
+      let out = "", g = "";
+      if (night) {
+        out += `<div class="night"></div>`;
+        for (let i = 0; i < 90; i++) g += `<circle cx="${f1(rnd() * W)}" cy="${f1(rnd() * 430)}" r="${f1(0.5 + rnd() * 1.1)}" fill="#fff" opacity="${f1(0.25 + rnd() * 0.55)}"/>`;
+      }
+      if (newYear) {
+        out += `<div class="gold"></div>`;
+        for (const [x, y, r, c] of [[668, 56, 44, "#f3e3a6"], [345, 330, 56, "#d8c36e"], [1130, 290, 66, "#f3e3a6"], [660, 330, 54, "#a6984f"]]) {
+          for (let k = 0; k < 22; k++) {
+            const a = (k / 22) * Math.PI * 2, l = r * (0.75 + rnd() * 0.35), ca = Math.cos(a), sa = Math.sin(a);
+            g += `<path d="M${f1(x + ca * r * 0.25)} ${f1(y + sa * r * 0.25)}L${f1(x + ca * l)} ${f1(y + sa * l)}" stroke="${c}" stroke-width="1.6" stroke-linecap="round" opacity=".6"/><circle cx="${f1(x + ca * (l + 5))}" cy="${f1(y + sa * (l + 5))}" r="1.8" fill="${c}" opacity=".9"/>`;
+          }
+        }
+      }
+      if (names.length) {
+        // guirlande med Dannebrog og konfetti
+        const y = (x) => 1 + Math.abs(Math.sin((x / W) * Math.PI * 4)) * 5;
+        let d = "M0 1";
+        for (let x = 0; x <= W; x += 12) d += `L${x} ${f1(y(x))}`;
+        g += `<path d="${d}" stroke="#dedcc3" stroke-width="1.5" fill="none" opacity=".8"/>`;
+        for (let x = 18; x < W; x += 44) g += `<g transform="translate(${x},${f1(y(x))})"><path d="M0 0h14v10h-14z" fill="#c8102e"/><path d="M4 0h2v10h-2zM0 4h14v2h-14z" fill="#fff"/></g>`;
+        const cs = ["#92c7cf", "#d8c36e", "#dda473", "#df8da4", "#9dc5b4"];
+        for (let i = 0; i < 110; i++) { const x = rnd() * W, yy = 24 + rnd() * 600; g += `<rect x="${f1(x)}" y="${f1(yy)}" width="7" height="4" rx="1" fill="${cs[i % 5]}" opacity="${f1(0.45 + rnd() * 0.4)}" transform="rotate(${Math.round(rnd() * 180)} ${f1(x)} ${f1(yy)})"/>`; }
+      }
+      return out + (g ? `<svg viewBox="0 0 ${W} ${H}">${g}</svg>` : "");
+    }
+
+    // Tegnet reservebaggrund til kalenderen: varm, blød "animationsfilm"-stil (Pixar-agtig) – dybde i lag, diset luft,
     // runde trækroner med lys/skygge, glødende vinduer og lysstråler. Ingen eksterne billeder.
-    // Egne fotos kan bruges i stedet: calendar.backgrounds: { 1: "/local/kalender/januar.jpg", ... }
+    // Vises kun, hvis månedsbilledet ikke kan hentes (se _calBg).
     _seasonBg(mo) {
-      const own = this.cfg.calendar?.backgrounds?.[mo + 1];
-      if (own && safeUrl(own)) return `<div class="seasonbg"><img src="${esc(own)}" style="width:100%;height:100%;object-fit:cover"></div>`;
       if (this._sbg?.mo === mo) return this._sbg.html;
       const W = 1248, H = 648;
       let seed = 11 + mo * 977;
@@ -2653,7 +2860,7 @@
       if (motif === "rape" || motif === "sea" || motif === "beach" || motif === "wheat") svg += [...Array(18)].map(() => `<circle cx="${f1(rnd() * W)}" cy="${f1(250 + rnd() * 300)}" r="${f1(2 + rnd() * 5)}" fill="#fff8dc" opacity="${f1(0.15 + rnd() * 0.25)}" filter="url(#sbb3)"/>`).join("");
       if (snow) svg += [...Array(120)].map(() => { const r = 0.8 + rnd() * 2.6; return `<circle cx="${f1(rnd() * W)}" cy="${f1(rnd() * H)}" r="${f1(r)}" fill="#fff" opacity="${f1(0.55 + rnd() * 0.4)}"${r > 2.6 ? ' filter="url(#sbb1)"' : ""}/>`; }).join("");
       svg += `<rect width="${W}" height="${H}" fill="url(#sbvig)"/>`;
-      const html = `<div class="seasonbg"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" width="100%" height="100%"><defs>${defs}</defs>${svg}</svg></div>`;
+      const html = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><defs>${defs}</defs>${svg}</svg>`;
       this._sbg = { mo, html };
       return html;
     }
@@ -2680,7 +2887,7 @@
       const hide = []; // filtre fjernet (brugeren: blev ikke brugt)
       const famName = C.family === undefined ? "Familie" : C.family;
       // plan_columns: navne (= medlemmer) eller objekter { name, from: [medlemmer], color, birthdays: true, hours: true }
-      const pal = ["#8fc0cb", "#c9b866", "#d8a36a", "#c77d8b", "#8fb3ad", "#dedcc3"];
+      const pal = ["#92c7cf", "#d8c36e", "#dda473", "#df8da4", "#9dc5b4", "#dedcc3"];
       let cols = (C.plan_columns || [])
         .map((c, i) => {
           if (typeof c === "string") {
@@ -2700,7 +2907,7 @@
       const bdays = (C.birthdays || []).map((b) => ({ ...b, d: new Date(b.date) })).filter((b) => !isNaN(b.d));
       const from = half ? 16 : 1, to = half ? lastD : 15;
       const rows = to - from + 1;
-      const RH = Math.floor(488 / rows);
+      const RH = Math.floor(422 / rows);
       const dayW = 200;
       const allCols = (fam ? [fam] : []).concat(cols);
       const txt = (e, d) => {
@@ -2711,11 +2918,10 @@
         if (jobRe.test(e.title) && !e.allDay) s += ` <b>= ${halfH((e.end - e.start) / 3600000)} t</b>`;
         return s;
       };
+      const chipP = (col, html, cls = "", attr = "") => `<span class="evchip${cls}" ${attr} style="border-color:${esc(col)};line-height:${RH - 4}px">${html}</span>`;
       const pill = (e, d, col) => {
         const imp = /!/.test(e.title);
-        const isJob = jobRe.test(e.title);
-        const bg = imp ? "rgba(185,115,123,.5)" : e.allDay ? col + "40" : "transparent";
-        return `<span style="white-space:nowrap;${bg !== "transparent" ? `background:${bg};border-radius:4px;padding:0 5px;` : ""}${isJob ? "color:#cfcfd4;" : ""}">${txt(e, d)}</span>`;
+        return chipP(col, txt(e, d), imp ? " imp" : "");
       };
       let body = "";
       let weekJob = [], weekDiff = [];
@@ -2744,13 +2950,13 @@
             const label = (e) => {
               if (e.allDay && (e.end - e.start) > 86400000 * 1.5) {
                 const last = addDays(e.end, -1);
-                return `<span style="white-space:nowrap;background:${esc(c.color)}40;border-radius:4px;padding:0 5px">${evT(e)} <span style="opacity:.75;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span></span>`;
+                return chipP(c.color, `${evT(e)} <span style="opacity:.8;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span>`);
               }
               if (c.hours && !e.allDay) {
                 const cont = e.start < d;
                 const key = `${e.cal}|${e.uid || ""}|${e.start.getTime()}`;
                 (this._shifts = this._shifts || {})[key] = e;
-                return `<span data-a="shift" data-v="${esc(key)}" style="white-space:nowrap;cursor:pointer;border-bottom:1px dashed ${esc(c.color)}80">${c.icon || "🧒"} ${cont ? "↳ " : tShort(e.start)}–${tShort(e.end)}</span>${cont ? "" : diffPill(shiftDiff(e), true)}`;
+                return chipP(c.color, `${c.icon || "🧒"} ${cont ? "↳ " : tShort(e.start)}–${tShort(e.end)}`, "", `data-a="shift" data-v="${esc(key)}"`) + (cont ? "" : diffPill(shiftDiff(e), true));
               }
               return pill(e, d, c.color);
             };
@@ -2758,37 +2964,37 @@
               const m = c.birthdays && /^(.*?)\s*\((?:f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.title);
               if (!m) return label(e);
               const love = /♥|bryllup/i.test(m[1]);
-              return `<span style="white-space:nowrap">${love ? "" : flag}${esc(m[1])} ${d.getFullYear() - +m[2]}${love ? " år" : ""}</span>`;
+              return chipP(c.color, `${love ? "" : flag}${esc(m[1])} ${d.getFullYear() - +m[2]}${love ? " år" : ""}`);
             });
-            if (c.birthdays) items = bd.map((b) => `<span style="white-space:nowrap">${flag}${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}</span>`).concat(items);
+            if (c.birthdays) items = bd.map((b) => chipP(c.color, `${flag}${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}`)).concat(items);
             let badge = "";
             if (c.hours && endOfWeek && weekJob[ci] > 0) {
-              badge = `<span style="position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;background:rgba(20,22,22,.85);border-radius:12px"><span style="border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:12px;font-weight:700">${halfH(weekJob[ci])} t/uge</span>${diffPill(weekDiff[ci] || 0, true)}</span>`;
+              badge = `<span style="position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;align-items:center;background:rgba(20,22,22,.85);border-radius:12px"><span style="border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:13px;font-weight:700;color:#f6f4ec">${halfH(weekJob[ci])} ${items.length ? "t" : "t/uge"}</span>${diffPill(weekDiff[ci] || 0, true)}</span>`;
               weekJob[ci] = 0;
               weekDiff[ci] = 0;
             }
-            const padR = badge ? (/diff|[+−]\d/.test(badge) ? 150 : 80) : 0;
+            const padR = badge ? (/diff|[+−]\d/.test(badge) ? 130 : items.length ? 52 : 80) : 0;
             const ncal = !items.length && !badge && !c.birthdays ? mem.find((x) => c.from.includes(x.name))?.calendar : null;
-            return `<div ${ncal ? `data-a="calnew" data-v="${d.getTime()}|${esc(ncal)}" class="pcell"` : ""} style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid #2e2e33;font-size:13.5px;line-height:${RH}px;color:${esc(c.color)}${c === fam ? ";font-weight:600" : ""}">${barHtml}<div class="ellipsis" style="margin:0 ${8 + padR}px 0 ${bars.length ? 12 : 8}px">${items.join(" · ")}</div>${badge}</div>`;
+            return `<div ${ncal ? `data-a="calnew" data-v="${d.getTime()}|${esc(ncal)}" class="pcell plc"` : `class="plc"`} style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid rgba(255,255,255,.1)">${barHtml}<div class="plw" style="display:flex;align-items:center;gap:4px;height:100%;margin:0 ${4 + padR}px 0 ${bars.length ? 11 : 5}px">${items.join("")}</div>${badge}</div>`;
           })
           .join("");
-        body += `<button data-a="calplan" data-v="${d.getTime()}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid ${dow === 1 ? "#4a4a50" : "#26262a"};background:${isT ? "rgba(109,136,131,.28)" : weekend ? "rgba(0,0,0,.16)" : "transparent"}">
-          <div style="width:${dayW}px;flex:none;display:flex;align-items:center;gap:8px;padding-left:6px;overflow:hidden">
-            <span style="width:22px;font-size:10.5px;color:#6b6b70">${dow === 1 ? isoWeek(d) : ""}</span>
-            <span style="width:24px;text-align:right;font-weight:700;font-size:16px;color:${red ? "#c2777f" : "#eee"}">${isT ? `<span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#c9b866;color:#111;align-items:center;justify-content:center;font-size:13.5px">${d.getDate()}</span>` : d.getDate()}</span>
-            <span style="font-size:11px;letter-spacing:.8px;color:${red ? "#c2777f" : "#9a9aa0"};text-transform:uppercase;width:28px">${DAYS[dow].slice(0, 3)}</span>
-            <span class="ellipsis" style="font-size:10.5px;color:#8e8e93;flex:1">${h ? esc(h.n) : ""}</span>
-            <span style="width:12px;display:flex">${moonIcon(moon)}</span></div>
+        body += `<button data-a="calplan" data-v="${d.getTime()}" class="plr" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid rgba(255,255,255,${dow === 1 ? 0.38 : 0.1});background:${isT ? "rgba(216,195,110,.15)" : h?.red ? "rgba(223,141,164,.1)" : weekend ? "rgba(0,0,0,.12)" : "transparent"}">
+          <div style="width:${dayW}px;flex:none;display:flex;align-items:center;gap:6px;padding-left:6px;overflow:hidden">
+            <span style="width:20px;font-size:13px;color:#b9b7aa">${dow === 1 ? isoWeek(d) : ""}</span>
+            <span class="daychip" style="height:${RH - 3}px"><span style="width:26px;text-align:right;font-weight:700;font-size:18px;line-height:1;color:${red ? "#e59ab0" : "#f6f4ec"}">${isT ? `<span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#d8c36e;color:#16140c;align-items:center;justify-content:center;font-size:14.5px">${d.getDate()}</span>` : d.getDate()}</span>
+            <span style="font-size:13px;font-weight:500;flex:none;color:${red ? "#e59ab0" : "#dcd8c8"};text-transform:uppercase;width:31px">${DAYS[dow].slice(0, 3)}</span>
+            <span class="holi">${h ? esc(h.n) : ""}</span></span>
+            <span style="width:12px;flex:none;margin-left:auto;margin-right:4px;display:flex">${moonIcon(moon)}</span></div>
           ${cells}
           ${famLayer}
         </button>`;
       }
-      const colHead = `<div style="display:flex;margin-top:12px;height:26px;align-items:flex-end;padding-bottom:4px">
-        <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:11px;color:#77777d;letter-spacing:1px">UGE · DAG</div>
-        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;box-sizing:border-box;padding-left:9px;font-size:14px;font-weight:700;letter-spacing:1.5px;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
-      return `<div class="card" style="left:0;top:0;width:1248px;height:648px">
-        <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn" style="position:absolute;right:0;top:44px;height:34px;padding:0 16px;background:#a6984f;border-color:#c9b866;color:#16140c;font-weight:700;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
-        ${colHead}<div style="border-bottom:1px solid #2e2e33">${body}</div></div>`;
+      const colHead = `<div style="display:flex;margin-top:6px;height:26px;align-items:flex-end;padding-bottom:4px">
+        <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:13px;color:#dcd8c8">UGE · DAG</div>
+        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;box-sizing:border-box;padding-left:9px;font-size:15px;font-weight:700;letter-spacing:.4px;white-space:nowrap;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
+      return `<div class="card plan" style="left:0;top:0;width:1248px;height:672px">
+        <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn newev" style="position:absolute;right:0;top:46px;height:34px;padding:0 16px;background:#a6984f;border-color:#c9b866;color:#16140c;font-weight:700;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
+        ${colHead}<div style="border-bottom:1px solid rgba(255,255,255,.1)">${body}</div></div>`;
     }
 
     pWeather(now) {
@@ -2878,16 +3084,11 @@
       const vol = Math.round((a.volume_level || 0) * 100);
       const spk = this._sonosList();
       const sources = spk.length ? [] : (this.cfg.spotify.sources?.length ? this.cfg.spotify.sources : a.source_list) || [];
-      const tab = this.ui.musicTab;
-      const items = this.data.browse[tab] || [];
-      const per = 18;
-      const pages = Math.max(1, Math.ceil(items.length / per));
-      const pg = Math.min(this.ui.musicPage, pages - 1);
-      const tabBtn = (k, l) => `<button data-a="mtab" data-v="${k}" class="btn" style="height:38px;padding:0 16px;border-radius:19px;${tab === k ? "background:var(--accent);border-color:var(--accent)" : ""}">${l}</button>`;
+      const H = spk.length ? 531 : 648; // højttalerne ligger fast i bunden
       return `
-      <div class="card" style="left:0;top:0;width:486px;height:648px">
+      <div class="card" style="left:0;top:0;width:486px;height:${H}px">
         <div class="between"><span class="lbl">${playing ? "Spiller" : mp?.state === "paused" ? "Pause" : "Pause"}</span>${a.source ? `<span class="pill">${esc(a.source)}</span>` : ""}</div>
-        <div style="width:236px;height:236px;margin:14px auto 0;border-radius:16px;background:#2a2a2e;display:flex;align-items:center;justify-content:center;color:#55555a;overflow:hidden">${
+        <div style="width:220px;height:220px;margin:12px auto 0;border-radius:16px;background:#2a2a2e;display:flex;align-items:center;justify-content:center;color:#55555a;overflow:hidden">${
           safeUrl(a.entity_picture) ? `<img src="${esc(a.entity_picture)}" style="width:100%;height:100%;object-fit:cover">` : I.note(64)
         }</div>
         <div class="ellipsis" style="font-size:21px;font-weight:700;margin-top:18px">${esc(a.media_title || "Intet afspilles")}</div>
@@ -2904,57 +3105,173 @@
         <div class="row" style="gap:5px;margin-top:20px;align-items:flex-end"><span class="muted" style="margin-right:6px">${I.vol(14)}</span>
           ${Array.from({ length: 10 }, (_, i) => `<button data-a="vol" data-v="${(i + 1) / 10}" style="flex:1;height:${12 + i * 1.8}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? "#8fb3ad" : "#2e2e33"}"></button>`).join("")}
           <span class="muted" style="font-size:12px;width:40px;text-align:right">${vol}%</span></div>
-        <div class="lbl" style="margin-top:22px;font-size:11px">Afspil på</div>
-        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${spk
-          .map((x) => `<button data-a="speaker" data-v="${esc(x.entity)}" class="pill" style="padding:8px 13px;${x.entity === id ? "background:var(--accent);color:#fff" : ""}">${this.v(x.entity) === "playing" ? "♪ " : ""}${esc(x.name)}</button>`)
-          .join("")}${sources
+        ${sources.length ? `<div class="lbl" style="margin-top:22px;font-size:11px">Afspil på</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${sources
           .slice(0, 8)
           .map((s) => `<button data-a="src" data-v="${esc(s)}" class="pill" style="padding:8px 13px;${s === a.source ? "background:var(--accent);color:#fff" : ""}">${esc(s)}</button>`)
-          .join("")}</div>
+          .join("")}</div>` : ""}
       </div>
-      <div class="card" style="left:495px;top:0;width:753px;height:648px">
-        <div class="between"><div class="row" style="gap:8px">${tabBtn("playlists", "Playlister")}${tabBtn("albums", "Album")}${tabBtn("recent", "Senest afspillet")}${tabBtn("speakers", "🔊 Højttalere")}</div>
-          <div class="row" style="gap:8px"><span class="muted" style="font-size:13px">${pg + 1} / ${pages}</span><button data-a="mpage" data-v="-1" class="btn" style="width:38px;height:38px;border-radius:19px">‹</button><button data-a="mpage" data-v="1" class="btn" style="width:38px;height:38px;border-radius:19px">›</button></div></div>
-        ${tab === "speakers" ? this._sonosPanel(id, spk) : `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 12px;margin-top:14px">
-          ${
-            items.length
-              ? items
-                  .slice(pg * per, pg * per + per)
-                  .map(
-                    (it, i) => `<button data-a="playitem" data-v="${pg * per + i}" style="text-align:left;min-width:0">
-            <div style="position:relative;width:100%;aspect-ratio:1;border-radius:10px;background:#2a2a2e;overflow:hidden">${
-              safeUrl(it.thumbnail) ? `<img src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : ""
-            }<span style="position:absolute;right:6px;bottom:6px;width:30px;height:30px;border-radius:15px;background:#8fb3ad;display:flex;align-items:center;justify-content:center">${I.play(13)}</span></div>
-            <div class="ellipsis" style="font-weight:600;font-size:13.5px;margin-top:6px">${esc(it.title)}</div></button>`
-                  )
-                  .join("")
-              : `<div class="muted" style="grid-column:1/-1;font-size:14px">${this._browseVia ? "Henter fra Spotify …" : "Kan ikke gennemse Spotify – tilføj Sonos-højttalere under spotify.speakers"}</div>`
-          }
-        </div>`}
+      <div class="card" style="left:495px;top:0;width:753px;height:${H}px">${this._musicPanel()}</div>
+      ${spk.length ? this._sonosBar(id, spk) : ""}`;
+    }
+
+    // Biblioteket: Spotifys egne lister, søgning og åbning af playlister, album, kunstnere og podcasts
+    _musicPanel() {
+      const tab = this.ui.musicTab, sub = this.ui.musicSub, q = this.ui.musicQ;
+      const items = this._musicItems();
+      const per = 18;
+      const pages = Math.max(1, Math.ceil(items.length / per));
+      const pg = Math.min(this.ui.musicPage, pages - 1);
+      const chip = (act, k, l, on) => `<button data-a="${act}" data-v="${k}" class="btn" style="height:38px;padding:0 ${act === "mtab" ? 10 : 13}px;border-radius:19px;font-size:13px;white-space:nowrap;flex:none;${on ? "background:var(--accent);border-color:var(--accent)" : ""}">${l}</button>`;
+      const tabs = [["playlists", "Playlister"], ["liked", "Likede sange"], ["albums", "Album"], ["artists", "Kunstnere"], ["shows", "Podcast"], ["recent", "Senest"], ["top", "Top"]];
+      const back = `<button data-a="mback" class="btn" style="height:38px;padding:0 14px;border-radius:19px;flex:none">‹ Tilbage</button>`;
+      const head = sub
+        ? `${back}<b class="ellipsis" style="font-size:16px;margin:0 6px;flex:1">${esc(sub.title)}</b>`
+        : tab === "search"
+          ? `${back}<form data-f="msearch" style="display:flex;gap:6px;flex:1"><input name="q" value="${esc(q?.text || "")}" placeholder="Søg på Spotify" enterkeyhint="search" autocomplete="off" autocorrect="off" style="flex:1;min-width:0;height:38px;border-radius:19px;border:1px solid #3a3a3f;background:#26262a;color:#fff;padding:0 16px;font:inherit;font-size:16px;outline:none"><button class="btn primary" style="height:38px;padding:0 16px;border-radius:19px">Søg</button></form>`
+          : `${this._fsSpotify ? `<button data-a="mtab" data-v="search" aria-label="Søg" class="btn" style="width:38px;height:38px;border-radius:19px;padding:0;flex:none"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>` : ""}${tabs.map(([k, l]) => chip("mtab", k, l, tab === k)).join("")}`;
+      const pager = pages > 1 ? `<div class="row" style="gap:4px;flex:none"><span class="muted" style="font-size:12px;white-space:nowrap">${pg + 1}/${pages}</span><button data-a="mpage" data-v="-1" class="btn" aria-label="Forrige" style="width:34px;height:38px;padding:0;border-radius:17px">‹</button><button data-a="mpage" data-v="1" class="btn" aria-label="Næste" style="width:34px;height:38px;padding:0;border-radius:17px">›</button></div>` : "";
+      const isTrack = (it) => /(track|episode)$/.test(it?.media_content_type || "");
+      const rows = items.length > 0 && items.every(isTrack);
+      const kinds = !sub && tab === "search" && q?.res ? `<div class="row" style="gap:4px;margin-top:10px">${[["track", "Sange"], ["artist", "Kunstnere"], ["album", "Album"], ["playlist", "Playlister"], ["show", "Podcast"]].map(([k, l]) => chip("mkind", k, l, q.kind === k)).join("")}</div>` : "";
+      // Afspil-linje over sanglister
+      const canAll = (sub && (sub.src || rows)) || (rows && (tab === "liked" || tab === "top"));
+      const bar = canAll ? `<div class="row" style="gap:6px;margin-top:10px"><button data-a="mall" data-v="0" class="btn primary" style="height:34px;padding:0 16px;border-radius:17px;font-size:13px">${I.play(12)} Afspil</button>${rows ? `<button data-a="mall" data-v="1" class="btn" style="height:34px;padding:0 14px;border-radius:17px;font-size:13px">${I.shuffle(14)} Bland</button>` : ""}${items.length ? `<span class="muted" style="font-size:12px;margin-left:6px">${items.length} ${rows ? "numre" : ""}</span>` : ""}</div>` : "";
+      const thumb = (it, sz) => `<span style="width:${sz};height:${sz};flex:none;border-radius:7px;background:#2a2a2e;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#55555a">${safeUrl(it.thumbnail) ? `<img loading="lazy" src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : I.note(16)}</span>`;
+      const now = this.a(this.player(), "media_title");
+      const shown = items.slice(pg * per, pg * per + per);
+      const row = (it, i) => `<button data-a="playitem" data-v="${pg * per + i}" style="display:flex;align-items:center;gap:10px;height:${kinds || bar ? 42 : 46}px;min-width:0;text-align:left;border-radius:9px;padding:0 6px">${thumb(it, "36px")}<span style="min-width:0;flex:1"><span class="ellipsis" style="display:block;font-weight:600;font-size:13.5px;${now && it.title === now ? "color:#8fb3ad" : ""}">${esc(it.title)}</span>${it.subtitle ? `<span class="muted ellipsis" style="display:block;font-size:11.5px">${esc(it.subtitle)}</span>` : ""}</span></button>`;
+      const round = (it) => (/artist$/.test(it.media_content_type || "") ? "50%" : "10px");
+      const w = kinds || bar ? 100 : 109; // mindre billeder, når der er en ekstra linje over
+      const tile = (it, i) => `<div style="position:relative;min-width:0;width:${w}px"><button data-a="openitem" data-v="${pg * per + i}" style="display:block;width:100%;text-align:left">
+            <span style="display:block;width:100%;aspect-ratio:1;border-radius:${round(it)};background:#2a2a2e;overflow:hidden">${safeUrl(it.thumbnail) ? `<img loading="lazy" src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : ""}</span>
+            <span class="ellipsis" style="display:block;font-weight:600;font-size:13px;margin-top:5px">${esc(it.title)}</span></button>${
+              /artist$/.test(it.media_content_type || "") ? "" : `<button data-a="playitem" data-v="${pg * per + i}" aria-label="Afspil ${esc(it.title)}" style="position:absolute;right:5px;top:${w - 41}px;width:36px;height:36px;border-radius:18px;background:#8fb3ad;display:flex;align-items:center;justify-content:center">${I.play(14)}</button>`
+            }</div>`;
+      const empty = sub
+        ? sub.failed || (sub.items ? "Ingen fundet" : "Henter fra Spotify …")
+        : tab === "search"
+          ? !q ? "Søg efter sange, kunstnere, album, playlister og podcasts." : q.failed || (q.res ? "Ingen fundet" : "Søger …")
+          : this.data.browse[tab] ? "Ingen fundet på jeres Spotify" : this._browseVia || this._fsSpotify ? "Henter fra Spotify …" : "Kan ikke gennemse Spotify – tilføj Sonos-højttalere under spotify.speakers";
+      return `<div class="between" style="gap:6px"><div class="row" style="gap:4px;min-width:0;flex:1">${head}</div>${pager}</div>${kinds}${bar}
+        ${
+          !items.length
+            ? `<div class="muted" style="font-size:14px;margin-top:16px">${esc(empty)}</div>`
+            : rows
+              ? `<div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(9,auto);grid-auto-flow:column;gap:0 14px;margin-top:10px">${shown.map(row).join("")}</div>`
+              : `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:${kinds || bar ? 7 : 12}px 12px;margin-top:${kinds || bar ? 10 : 14}px">${shown.map(tile).join("")}</div>`
+        }`;
+    }
+    _musicItems() {
+      if (this.ui.musicSub) return this.ui.musicSub.items || [];
+      if (this.ui.musicTab === "search") return this.ui.musicQ?.res?.[this.ui.musicQ.kind] || [];
+      return this.data.browse[this.ui.musicTab] || [];
+    }
+    // spotify:playlist:… ud fra begge former for id
+    _spUri(it) {
+      return it?.uri || /spotify:\w+:\w+$/.exec(decodeURIComponent(it?.media_content_id || ""))?.[0] || null;
+    }
+    // Egen integration (familie_spotify): alle elementer, søgning og "senest brugt". Findes den ikke, bruges HA's egen liste (48 stk.)
+    async _sp(cmd, data) {
+      return this._hass.callWS({ type: `familie_spotify/${cmd}`, ...data });
+    }
+    _used(uri) {
+      if (this._fsSpotify && uri) this._sp("used", { uri }).then(() => ["playlists", "albums", "artists", "shows"].forEach((k) => {
+        // flyt straks det brugte forrest, så rækkefølgen passer næste gang listen vises
+        const l = this.data.browse[k], n = (l || []).findIndex((x) => this._spUri(x) === uri);
+        if (n > 0) this.data.browse[k] = [l[n], ...l.slice(0, n), ...l.slice(n + 1)];
+      })).catch(() => {});
+    }
+    async _openMusic(it) {
+      const uri = this._spUri(it), artist = /artist$/.test(it.media_content_type || "");
+      const sub = { title: it.title, items: null, src: artist ? null : it, uri, up: this.ui.musicSub, page: this.ui.musicPage };
+      this.ui.musicSub = sub;
+      this.ui.musicPage = 0;
+      try {
+        sub.items = this._fsSpotify && uri
+          ? await this._sp("open", { uri })
+          : (await this._hass.callWS({ type: "media_player/browse_media", entity_id: this._browseVia, media_content_id: it.media_content_id, media_content_type: it.media_content_type })).children || [];
+      } catch (e) {
+        sub.failed = e?.code === "spotify" && e.message ? e.message : "Kunne ikke hentes fra Spotify";
+      }
+      this._schedule();
+    }
+    async _searchMusic(text) {
+      const q = (this.ui.musicQ = { text, res: null, kind: this.ui.musicQ?.kind || "track" });
+      this.ui.musicPage = 0;
+      this._schedule();
+      try {
+        q.res = await this._sp("search", { q: text });
+        if (!q.res[q.kind]?.length) q.kind = Object.keys(q.res).find((k) => q.res[k].length) || q.kind;
+      } catch (e) {
+        q.failed = e?.message || "Spotify svarede ikke";
+      }
+      this._schedule();
+    }
+    // En sang afspilles straks, og de næste sange på listen lægges i køen bagefter
+    async _playMusic(items, i) {
+      const it = items[i], id = this.player();
+      if (!it) return;
+      const run = (this._playRun = (this._playRun || 0) + 1);
+      const isTrack = (x) => /(track|episode)$/.test(x?.media_content_type || "");
+      const data = (x) => ({ entity_id: id, media_content_id: x.media_content_id, media_content_type: x.media_content_type });
+      const src = isTrack(it) ? (this.ui.musicSub?.items?.includes(it) ? this.ui.musicSub.uri : null) : this._spUri(it);
+      this._used(src);
+      await this.call("media_player", "play_media", data(it));
+      if (!isTrack(it) || !this._sonosList().some((x) => x.entity === id)) return;
+      for (const x of items.slice(i + 1, i + 50).filter(isTrack)) {
+        if (run !== this._playRun) return; // der er valgt noget andet imens
+        try {
+          await this._hass.callService("media_player", "play_media", { ...data(x), enqueue: "add" });
+        } catch (e) {
+          return;
+        }
+      }
+    }
+    // Alle Sonos-højttalere fast i bunden af Spotify-siden: vælg, spil med, lydløs og lydstyrke uden at skifte fane
+    _sonosBar(master, spk) {
+      const grp = this.a(master, "group_members") || [master];
+      const vols = spk.map((x) => this._vol(x.entity));
+      const on = this._sonosOn();
+      const same = on.every((e) => this._vol(e) === this._vol(on[0]));
+      const allIn = on.every((e) => grp.includes(e));
+      const rnd = "width:38px;height:38px;border-radius:19px;padding:0;flex:none;";
+      const tile = (x, i) => {
+        const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = vols[i];
+        const isM = e === master, inG = grp.includes(e), muted = at.is_volume_muted, off = !st || st.state === "unavailable";
+        const sub = off ? "Ikke på nettet" : isM ? (st.state === "playing" ? "♪ Spiller" : "Valgt") : inG ? "Spiller med" : st.state === "playing" ? `♪ ${esc(at.media_title || "Spiller")}` : "Ledig";
+        return `<div style="flex:1 0 190px;min-width:0;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;position:relative;overflow:hidden;background:${inG ? "#232b2a" : "#1c1c1e"};border:1.5px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.4)" : "#2a2a2e"};${off ? "opacity:.45;" : ""}">
+          <div class="between" style="gap:5px"><button data-a="speaker" data-v="${esc(e)}" style="flex:1;min-width:0;height:38px;text-align:left"><div class="ellipsis" style="font-weight:700;font-size:14px">${esc(x.name)}</div><div class="ellipsis" style="font-size:11.5px;color:${inG ? "#a9c7c2" : "#8e8e93"}">${sub}</div></button>
+            ${isM ? "" : `<button data-a="sgroup" data-v="${esc(e)}" class="btn" aria-label="${inG ? "Fjern fra gruppen" : "Spil med"}" style="height:34px;border-radius:17px;padding:0 8px;flex:none;font-size:12px;white-space:nowrap;${inG ? "background:#8b9f96;border-color:#8b9f96;color:#111" : ""}">${inG ? "✓ Med" : "Tilføj"}</button>`}</div>
+          <div class="between" style="margin-top:8px"><button data-a="smute" data-v="${esc(e)}" class="btn" aria-label="Lydløs" style="${rnd}${muted ? "background:#9a676c;border-color:#9a676c;color:#fff" : ""}">${muted ? "🔇" : I.vol(14)}</button>
+            <div class="row" style="gap:4px"><button data-a="svolstep" data-v="${esc(e)}|-5" class="btn" aria-label="Lavere" style="${rnd}font-size:20px">−</button><span style="width:44px;text-align:center;font-weight:700;font-size:14px;${muted ? "color:#8e8e93" : ""}">${vol}%</span><button data-a="svolstep" data-v="${esc(e)}|5" class="btn" aria-label="Højere" style="${rnd}font-size:20px">+</button></div></div>
+          <i style="position:absolute;left:0;bottom:0;height:3px;width:${vol}%;background:${muted ? "#5a5a60" : "#8fb3ad"}"></i></div>`;
+      };
+      return `<div style="position:absolute;left:0;top:540px;width:1248px;height:108px;display:flex;gap:9px;overflow-x:auto">
+        ${spk.map(tile).join("")}
+        ${spk.length > 1 ? `<div style="flex:0 0 204px;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;background:#25231b;border:1.5px solid rgba(201,184,102,.45)">
+          <button data-a="svolsame" class="btn" style="width:100%;height:38px;padding:0;border-radius:19px;font-size:13.5px;white-space:nowrap;${same ? "background:#3a3626;border-color:#6b6238;color:#dedcc3" : "background:#c9b866;border-color:#c9b866;color:#2a2410"}">${same ? "✓ Ens lydstyrke" : "Ens lydstyrke"} · ${this._volSame()}%</button>
+          <div class="row" style="gap:6px;margin-top:8px"><button data-a="${allIn ? "sgnone" : "sgall"}" class="btn" style="flex:1;height:38px;padding:0;border-radius:19px;font-size:13px;white-space:nowrap">${allIn ? "Opdel" : "Hele huset"}</button><button data-a="svolallstep" data-v="-5" class="btn" aria-label="Alle lavere" style="${rnd}font-size:20px">−</button><button data-a="svolallstep" data-v="5" class="btn" aria-label="Alle højere" style="${rnd}font-size:20px">+</button></div></div>` : ""}
       </div>`;
     }
 
-    _sonosPanel(master, spk) {
-      const grp = this.a(master, "group_members") || [master];
-      const mName = spk.find((x) => x.entity === master)?.name || this.a(master, "friendly_name") || "";
-      const row = (x) => {
-        const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = Math.round((at.volume_level || 0) * 100), isM = e === master, inG = grp.includes(e), muted = at.is_volume_muted;
-        const ownGrp = (at.group_members || []).length > 1 && !inG ? `<span class="muted" style="font-size:11.5px">i anden gruppe</span>` : "";
-        return `<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:${inG ? "rgba(143,179,173,.14)" : "#202024"};border:1px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.35)" : "#2a2a2e"}">
-          <button data-a="speaker" data-v="${esc(e)}" style="width:150px;text-align:left;min-width:0"><div class="ellipsis" style="font-weight:700;font-size:15px">${st?.state === "playing" ? "♪ " : ""}${esc(x.name)}</div><div class="muted ellipsis" style="font-size:11.5px">${isM ? "Styrer afspilningen" : inG ? "Spiller med" : st?.state === "playing" ? esc(at.media_title || "Spiller") : "Ledig"}</div></button>
-          <button data-a="sgroup" data-v="${esc(e)}" class="pill" style="padding:7px 12px;${inG ? "background:#8b9f96;color:#111" : ""}" ${isM ? "disabled" : ""}>${isM ? "Hoved" : inG ? "✓ Med" : "+ Tilføj"}</button>${ownGrp}
-          <button data-a="smute" data-v="${esc(e)}" class="btn" style="width:38px;height:38px;border-radius:19px;margin-left:auto;${muted ? "color:#9a676c" : ""}">${muted ? "🔇" : I.vol(14)}</button>
-          <div class="row" style="gap:3px;align-items:flex-end;width:230px">${Array.from({ length: 10 }, (_, i) => `<button data-a="svol" data-v="${esc(e)}|${(i + 1) / 10}" style="flex:1;height:${14 + i * 2}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? (muted ? "#5a5a60" : "#8fb3ad") : "#2e2e33"}"></button>`).join("")}</div>
-          <span class="muted" style="font-size:12px;width:36px;text-align:right">${vol}%</span></div>`;
-      };
-      return `<div class="between" style="margin-top:16px"><div class="muted" style="font-size:13px">Tryk på et navn for at styre den højttaler. <b style="color:#ddd">${esc(mName)}</b> spiller nu, og dem med ✓ spiller det samme.</div>
-          <div class="row" style="gap:8px"><button data-a="sgall" class="btn" style="height:36px;padding:0 14px;white-space:nowrap">Hele huset</button><button data-a="sgnone" class="btn" style="height:36px;padding:0 14px">Opdel</button></div></div>
-        ${spk.length > 1 ? (() => { const vs = spk.map((x) => Math.round((this.a(x.entity, "volume_level") || 0) * 100)), avg = Math.round(vs.reduce((a, b) => a + b, 0) / vs.length), same = vs.every((v) => v === vs[0]);
-          return `<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;margin-top:12px;border-radius:14px;background:rgba(166,152,79,.14);border:1px solid rgba(201,184,102,.45)">
-            <div style="width:230px"><div style="font-weight:700;font-size:15px">Alle højttalere</div><div class="muted" style="font-size:11.5px">${same ? `Ens lydstyrke på alle (${vs[0]}%)` : "Tryk for at gøre lydstyrken ens"}</div></div>
-            <div class="row" style="gap:3px;align-items:flex-end;flex:1">${Array.from({ length: 10 }, (_, i) => `<button data-a="svolall" data-v="${(i + 1) / 10}" style="flex:1;height:${16 + i * 2.2}px;border-radius:3px;background:${avg >= (i + 1) * 10 - 5 ? "#c9b866" : "#2e2e33"}"></button>`).join("")}</div>
-            <span class="muted" style="font-size:12px;width:36px;text-align:right">${avg}%</span></div>`; })() : ""}
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:460px;overflow:auto">${spk.length ? spk.map(row).join("") : `<div class="muted">Ingen Sonos-højttalere fundet.</div>`}</div>`;
+    _sonosOn() {
+      return this._sonosList().map((x) => x.entity).filter((e) => this.v(e) !== "unavailable");
+    }
+    // Niveauet "Ens lydstyrke" sætter alle til: den valgte højttalers (ellers den første)
+    _volSame() {
+      const on = this._sonosOn(), m = this.player();
+      return this._vol(on.includes(m) ? m : on[0]);
+    }
+    _setVol(e, pct) {
+      (this._volWant ||= {})[e] = { v: pct, t: Date.now() };
+      this.call("media_player", "volume_set", { entity_id: e, volume_level: pct / 100 });
+    }
+
+    // Lydstyrke i %. Efter et tryk bruges den ønskede værdi kort, så hurtige tryk lægges sammen
+    _vol(e) {
+      const w = this._volWant?.[e];
+      return w && Date.now() - w.t < 2000 ? w.v : Math.round((this.a(e, "volume_level") || 0) * 100);
     }
 
     _sportFavs() {
@@ -4469,8 +4786,13 @@
         case "src":
           this.call("media_player", "select_source", { entity_id: this.player(), source: v });
           break;
-        case "svol": { const [e, l] = v.split("|"); this.call("media_player", "volume_set", { entity_id: e, volume_level: +l }); break; }
-        case "svolall": this.call("media_player", "volume_set", { entity_id: this._sonosList().map((x) => x.entity), volume_level: +v }); break;
+        case "svolstep": {
+          const [e, d] = v.split("|");
+          this._setVol(e, Math.max(0, Math.min(100, this._vol(e) + +d)));
+          break;
+        }
+        case "svolsame": { const t = this._volSame(); this._sonosOn().forEach((e) => this._setVol(e, t)); break; }
+        case "svolallstep": this._sonosOn().forEach((e) => this._setVol(e, Math.max(0, Math.min(100, this._vol(e) + +v)))); break;
         case "smute": this.call("media_player", "volume_mute", { entity_id: v, is_volume_muted: !this.a(v, "is_volume_muted") }); break;
         case "sgroup": {
           const m = this.player(), g = this.a(m, "group_members") || [m];
@@ -4483,15 +4805,41 @@
         case "mtab":
           this.ui.musicTab = v;
           this.ui.musicPage = 0;
+          this.ui.musicSub = null;
+          break;
+        case "mkind":
+          this.ui.musicQ.kind = v;
+          this.ui.musicPage = 0;
+          break;
+        case "mall": {
+          const sub = this.ui.musicSub, items = this._musicItems();
+          if (+v) this._playMusic([...items].map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]), 0);
+          else if (sub?.src) this._playMusic([sub.src], 0);
+          else this._playMusic(items, 0);
+          break;
+        }
+        case "openitem": {
+          const it = this._musicItems()[+v];
+          if (it) this._openMusic(it);
+          break;
+        }
+        case "mback":
+          if (this.ui.musicSub) {
+            this.ui.musicPage = this.ui.musicSub.page || 0;
+            this.ui.musicSub = this.ui.musicSub.up || null;
+          } else {
+            this.ui.musicTab = "playlists";
+            this.ui.musicPage = 0;
+          }
           break;
         case "mpage": {
-          const n = Math.max(1, Math.ceil((this.data.browse[this.ui.musicTab] || []).length / 18));
+          const n = Math.max(1, Math.ceil(this._musicItems().length / 18));
           this.ui.musicPage = (this.ui.musicPage + +v + n) % n;
           break;
         }
         case "playitem": {
-          const it = (this.data.browse[this.ui.musicTab] || [])[+v];
-          if (it) this.call("media_player", "play_media", { entity_id: this.player(), media_content_id: it.media_content_id, media_content_type: it.media_content_type });
+          const items = this._musicItems(), it = items[+v];
+          if (it) this._playMusic(items, +v);
           break;
         }
         case "car_clim": {
@@ -4763,6 +5111,12 @@
     async _submit(form) {
       const f = form.dataset.f;
       const fd = new FormData(form);
+      if (f === "msearch") {
+        const text = (fd.get("q") || "").trim();
+        this.shadowRoot.activeElement?.blur();
+        if (text) this._searchMusic(text);
+        return;
+      }
       if (f === "event") {
         const title = fd.get("title");
         const date = fd.get("date");
