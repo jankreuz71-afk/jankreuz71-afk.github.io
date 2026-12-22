@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.70";
+  const VERSION = "0.71";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -304,14 +304,13 @@
     ["power", "Energi"],
     ["car", "Bil"],
     ["appl", "Apparater"],
-    ["music", "Underholdning"],
+    ["music", "Spotify"],
     ["photo", "Fotos"], // vises først, når SmugMug-integrationen svarer (se fotos.js)
   ];
   const SUBS = {
-    cal: [["cal", "Kalender"], ["map", "Vænget"]],
+    cal: [["cal", "Kalender"], ["map", "Vænget"], ["ball", "Sport"]],
     house: [["house", "Kameraer"], ["net", "Netværk"]],
     power: [["power", "Strøm"], ["heat", "Varme"]],
-    music: [["music", "Spotify"], ["ball", "Sport"]],
   };
   const ALLPAGES = PAGES.concat(...Object.values(SUBS)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0]) === i);
   const mainOf = (k) => Object.keys(SUBS).find((m) => SUBS[m].some((x) => x[0] === k)) || k;
