@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.86";
+  const VERSION = "0.88";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1147,45 +1147,30 @@
     return { d: +m[1], m: +m[2] - 1, y };
   };
   // Web Mercator (pixel ved zoom z)
-  // Fordeler billeder i rækker, så alle kan ses på én gang uden beskæring (W × H er pladsen).
-  // ratios = bredde/højde pr. billede. Hver række fylder bredden ud, medmindre højden sætter grænsen.
-  const fitRows = (ratios, W, H, gap) => {
-    const n = ratios.length;
-    let best = null;
-    const score = (rows) => {
-      const free = H - (rows.length - 1) * gap;
-      if (free <= 0) return;
-      const full = rows.map((r) => (W - (r.length - 1) * gap) / r.reduce((a, i) => a + ratios[i], 0));
-      // Fælles loft over rækkehøjden, så rækkerne tilsammen passer i højden
-      let cap = Infinity, left = free;
-      if (full.reduce((a, h) => a + h, 0) > free) {
-        const asc = [...full].sort((a, b) => a - b);
-        for (let i = 0; i < asc.length; i++) {
-          cap = left / (asc.length - i);
-          if (asc[i] >= cap) break;
-          left -= asc[i];
-        }
-      }
-      const out = rows.map((r, k) => {
-        const h = Math.min(full[k], cap);
-        return { h: Math.floor(h), items: r.map((i) => ({ i, w: Math.floor(h * ratios[i]) })) };
-      });
-      // Store og nogenlunde lige store billeder vinder, og rækker med tom plads i siden trækker ned
-      const size = out.reduce((a, r) => a + r.items.reduce((b, t) => b + Math.log(Math.max(1, t.w * r.h)), 0), 0);
-      const fill = out.reduce((a, r) => a + r.items.reduce((b, t) => b + t.w, (r.items.length - 1) * gap) / W, 0) / out.length;
-      const total = size + n * Math.log(fill);
-      if (!best || total > best.total) best = { total, rows: out };
+  // Lægger kameraerne i et fast gitter med lige brede kolonner, så alt står lige over hinanden (W × H er pladsen).
+  // To kvadratiske billeder deler én kolonne og kommer øverst. ratios = bredde/højde pr. billede.
+  const camGrid = (ratios, W, H, gap) => {
+    const all = ratios.map((_, i) => i);
+    const square = all.filter((i) => ratios[i] < 1.2);
+    if (square.length % 2) square.pop(); // et enkelt kvadratisk billede får sin egen kolonne
+    const slots = [];
+    for (let k = 0; k < square.length; k += 2) slots.push([square[k], square[k + 1]]);
+    const pairs = slots.length;
+    slots.push(...all.filter((i) => !square.includes(i)).map((i) => [i]));
+    let best = { c: 0 };
+    for (let cols = 1; cols <= slots.length; cols++) {
+      const rows = Math.ceil(slots.length / cols), low = Math.ceil(pairs / cols); // low = rækker med kvadratiske billeder
+      const c = Math.min((W - (cols - 1) * gap) / cols, (H - (rows - 1) * gap + (low * gap) / 2) / (low / 2 + ((rows - low) * 9) / 16));
+      if (c > best.c) best = { c, cols, rows, low };
+    }
+    const { c, cols, rows, low } = best;
+    return {
+      w: cols * c + (cols - 1) * gap,
+      rows: Array.from({ length: rows }, (_, k) => {
+        const h = k < low ? (c - gap) / 2 : (c * 9) / 16;
+        return { h, items: slots.slice(k * cols, k * cols + cols).flatMap((q) => q.map((i) => ({ i, w: q.length > 1 ? h : c }))) };
+      }),
     };
-    if (n <= 10) {
-      // Prøv alle måder at dele rækken af billeder op på
-      for (let m = 0; m < 1 << (n - 1); m++) {
-        const rows = [[0]];
-        for (let i = 1; i < n; i++) m & (1 << (i - 1)) ? rows.push([i]) : rows[rows.length - 1].push(i);
-        score(rows);
-      }
-    } else
-      for (let c = 1; c <= n; c++) score(Array.from({ length: Math.ceil(n / c) }, (_, k) => ratios.map((_, i) => i).slice(k * c, k * c + c)));
-    return best ? best.rows : [];
   };
   const merc = (lat, lon, z) => {
     const n = 256 * Math.pow(2, z);
@@ -4603,24 +4588,31 @@
           .filter((e) => e.startsWith("camera.") && !/_(medium|low)_resolution|_package|_insecure/.test(e) && !cams.some((c) => c.entity === e))
           .map((e) => ({ entity: e, name: (this.a(e, "friendly_name") || e).replace(/ (High|Medium) Resolution Channel$/i, ""), source: /arlo/.test(e + (this._hass.entities?.[e]?.platform || "")) ? "Arlo" : "Protect" }))
       );
+      cams.sort((a, b) => (b.source === "Arlo") - (a.source === "Arlo")); // Arlo øverst
       const big = this.ui.cam && cams.find((c) => c.entity === this.ui.cam);
       const ratio = (c) => this._camRatio?.[c.entity] || 16 / 9; // måles, når billedet er hentet
       const camImg = (c, w, h) => {
         const st = this.s(c.entity);
         const pic = st?.attributes?.entity_picture;
         const off = !pic || st.state === "unavailable";
+        const src = off ? "" : esc(pic.startsWith("data:") ? pic : pic + (pic.includes("?") ? "&" : "?") + "_=" + tick);
+        // Passer billedet ikke helt til feltet, fyldes kanten med det samme billede sløret. Selve billedet vises helt
+        const fill = Math.abs(w / h / ratio(c) - 1) > 0.02 ? `<img src="${src}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px) brightness(.55);transform:scale(1.15)">` : "";
         return `<button data-a="cam" data-v="${esc(c.entity)}" style="position:relative;display:block;flex:none;width:${w}px;height:${h}px;border-radius:12px;overflow:hidden;background:#111">
-          ${off ? `<div class="muted" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px">Kamera offline</div>` : `<img src="${esc(pic.startsWith("data:") ? pic : pic + (pic.includes("?") ? "&" : "?") + "_=" + tick)}" data-cam="${esc(c.entity)}" alt="" style="display:block;width:100%;height:100%;object-fit:contain">`}
+          ${off ? `<div class="muted" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px">Kamera offline</div>` : `${fill}<img src="${src}" data-cam="${esc(c.entity)}" alt="" style="position:relative;display:block;width:100%;height:100%;object-fit:contain">`}
           <span style="position:absolute;left:10px;bottom:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600">${esc(c.name)}</span>
           ${c.source ? `<span style="position:absolute;right:10px;top:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;font-size:11.5px;color:${c.source === "Arlo" ? "#9fd3c7" : "#8fb8f0"}">${esc(c.source)}</span>` : ""}</button>`;
       };
-      let camHtml;
+      let camHtml, camW = 789; // camW = billedblokkens bredde; kortet følger med, og højre side får resten
       if (!cams.length) camHtml = `<div class="muted" style="margin-top:14px;font-size:14px">Ingen kameraer endnu. Tilføj UniFi Protect og Arlo i Home Assistant – så dukker de op her af sig selv.</div>`;
       else {
+        const all = camGrid(cams.map(ratio), 789, 576, 10);
+        camW = Math.max(600, Math.ceil(all.w));
         const show = big ? [big] : cams;
-        const rows = fitRows(show.map(ratio), 789, 574, 10);
-        camHtml = `<div style="position:absolute;left:18px;top:52px;width:789px;height:576px;display:flex;flex-direction:column;justify-content:center;gap:10px">${rows
-          .map((r) => `<div style="display:flex;justify-content:center;gap:10px">${r.items.map((t) => camImg(show[t.i], t.w, r.h)).join("")}</div>`)
+        const bw = big && Math.min(camW, 576 * ratio(big));
+        const rows = big ? [{ h: bw / ratio(big), items: [{ i: 0, w: bw }] }] : all.rows;
+        camHtml = `<div style="position:absolute;left:18px;top:52px;width:${camW}px;height:576px;display:flex;flex-direction:column;justify-content:${big ? "center" : "flex-start"};gap:10px">${rows
+          .map((r) => `<div style="display:flex;justify-content:${big ? "center" : "flex-start"};gap:10px">${r.items.map((t) => camImg(show[t.i], t.w, r.h)).join("")}</div>`)
           .join("")}</div>`;
       }
       // personer
@@ -4657,11 +4649,16 @@
             .join("")
         : `<div class="muted" style="font-size:13.5px;margin-top:6px">Tilføj Home Connect for at se opvasker, vaskemaskine og ovn</div>`;
       // bevægelse
+      // "Gårdsplads Motion Gårdsplads" og "G4 Stue Bevægelse" → kun stedets navn
+      const motName = (t) => {
+        const q = t.split(/\s*(?:motion|bevægelse)\s*/i).filter(Boolean);
+        return [...new Set(q)].join(" ") || t;
+      };
       const motCfg = (H.motion || []).filter((m) => this.s(m.entity));
       motCfg.push(
         ...Object.keys(this._hass.states)
           .filter((e) => e.startsWith("binary_sensor.") && ["motion", "occupancy"].includes(this.a(e, "device_class")) && !motCfg.some((m) => m.entity === e))
-          .map((e) => ({ entity: e, name: this.a(e, "friendly_name") || e }))
+          .map((e) => ({ entity: e, name: motName(this.a(e, "friendly_name") || e) }))
       );
       const mot = motCfg.map((m) => ({ ...m, st: this.s(m.entity) })).filter((m) => m.st).sort((a, b) => new Date(b.st.last_changed) - new Date(a.st.last_changed));
       const motHtml = mot.length
@@ -4671,19 +4668,19 @@
             .join("")
         : `<div class="muted" style="font-size:13.5px;margin-top:6px">Kommer fra UniFi Protect og Arlo</div>`;
       return `
-      <div class="card" style="left:0;top:0;width:827px;height:648px">
+      <div class="card" style="left:0;top:0;width:${camW + 38}px;height:648px">
         <div class="between"><span class="lbl">Kameraer</span>${big ? `<button data-a="cam" data-v="" class="pill">← Alle kameraer</button>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
         ${camHtml}
       </div>
-      <div class="card" style="left:835px;top:0;width:413px;height:150px">
+      <div class="card" style="left:${camW + 46}px;top:0;width:${1202 - camW}px;height:150px">
         <div class="lbl">Hvem er hjemme</div>
         <div class="row" style="gap:10px;margin-top:12px;overflow:hidden">${pplHtml}</div>
       </div>
-      <div class="card" style="left:835px;top:158px;width:413px;height:236px">
+      <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:236px">
         <div class="between"><span class="lbl">Seneste bevægelse</span><span class="muted" style="font-size:12.5px">Protect · Arlo</span></div>
         <div style="margin-top:4px">${motHtml}</div>
       </div>
-      <div class="card" style="left:835px;top:402px;width:413px;height:246px">
+      <div class="card" style="left:${camW + 46}px;top:402px;width:${1202 - camW}px;height:246px">
         <div class="between"><span class="lbl">Hvidevarer</span><span class="muted" style="font-size:12.5px">Home Connect</span></div>
         <div style="margin-top:4px">${appHtml}</div>
       </div>`;
