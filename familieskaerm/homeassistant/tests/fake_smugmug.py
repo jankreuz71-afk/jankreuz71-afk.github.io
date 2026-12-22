@@ -4,13 +4,16 @@ import colorsys
 from datetime import date, datetime, timedelta
 import io
 import random
+import re
+import time
 
 from aiohttp import web
 from PIL import Image, ImageDraw, ImageFilter
 
 HEADER = (
     'OAuth oauth_consumer_key="ck",oauth_token="tk",oauth_signature_method="PLAINTEXT",'
-    'oauth_signature="HEMMELIG%26TOKEN",oauth_nonce="1",oauth_timestamp="1",oauth_version="1.0"'
+    'oauth_signature="HEMMELIG%26TOKEN",oauth_nonce="{{ (now().timestamp() * 1000000) | int }}",'
+    'oauth_timestamp="{{ now().timestamp() | int }}",oauth_version="1.0"'
 )
 WIDTHS = {"Medium": 600, "Large": 800, "X3Large": 1600, "X4Large": 2048, "X5Large": 2560}
 PLACES = ["Sommerferie", "Jul", "Fødselsdag", "Skagen", "Skiferie", "Efterår i haven", "Ærø rundt", "Påske"]
@@ -44,7 +47,7 @@ class Fake:
     def __init__(self, albums: int = 824, per_album: int = 6) -> None:
         self.origin = ""
         self.calls: list[str] = []
-        self.unauthorised = 0
+        self.nonces: set[str] = set()
         self.fail: list[int] = []  # statuskoder til de næste kald
         self.redirect: str | None = None
         self.stale: set[str] = set()  # nøgler hvis gamle billedadresse er udløbet
@@ -103,9 +106,13 @@ class Fake:
     @web.middleware
     async def guard(self, request, handler):
         self.calls.append(request.path_qs)
-        if request.headers.get("Authorization") != HEADER:
-            self.unauthorised += 1
+        header = request.headers.get("Authorization", "")
+        nonce = re.search(r'oauth_nonce="(\d+)"', header)
+        stamp = re.search(r'oauth_timestamp="(\d+)"', header)
+        fresh = nonce and stamp and nonce[1] not in self.nonces and abs(time.time() - int(stamp[1])) < 300
+        if "HEMMELIG%26TOKEN" not in header or not fresh:
             return web.Response(status=401)
+        self.nonces.add(nonce[1])
         if self.fail:
             status = self.fail.pop(0)
             return web.Response(status=status, headers={"Retry-After": "0"} if status == 429 else {})

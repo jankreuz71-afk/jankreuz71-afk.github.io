@@ -6,7 +6,7 @@ Integrationen `familie_smugmug` henter private SmugMug-billeder til fanen **Foto
 
 1. Kopiér mappen `custom_components/familie_smugmug` til `/config/custom_components/familie_smugmug`.
 2. Kopiér `packages/smugmug.yaml` til `/config/packages/smugmug.yaml`, og skriv dit SmugMug-navn ved `nickname`.
-3. `smugmug_oauth_header` i `secrets.yaml` bruges uændret. Den skal være af typen `oauth_signature_method="PLAINTEXT"`; andre signaturer gælder kun ét kald.
+3. `smugmug_oauth_header` i `secrets.yaml` bruges uændret. Den skal være af typen `oauth_signature_method="PLAINTEXT"`; andre signaturer gælder kun ét kald. `oauth_nonce` og `oauth_timestamp` skal være skabeloner som i eksemplet i `tests/fake_smugmug.py`, så de er nye ved hvert kald.
 4. Vælg Udviklerværktøjer > YAML > Kontrollér konfiguration, og genstart Home Assistant.
 
 Fanen Fotos dukker op af sig selv, når integrationen svarer. Første gang hentes listen over alle album, nyeste først. Skærmen kan bruges imens.

@@ -16,6 +16,7 @@ from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.template import Template
 from homeassistant.helpers.typing import ConfigType
 
 from .api import SmugMugClient, validate_oauth_header
@@ -69,7 +70,11 @@ class Runtime:
         folder = Path(hass.config.cache_path(DOMAIN))
         self.cache_bytes = conf[CONF_CACHE_MB] * 1024 * 1024
         self.library = Library(folder / "index.db")
-        client = SmugMugClient(async_get_clientsession(hass), conf[CONF_OAUTH_HEADER])
+        # Headeren i secrets.yaml er en skabelon med nonce og tidsstempel, præcis som i rest-sensorerne
+        header = Template(conf[CONF_OAUTH_HEADER], hass)
+        client = SmugMugClient(
+            async_get_clientsession(hass), lambda: str(header.async_render(parse_result=False))
+        )
         self.cache = ImageCache(
             hass, client, self.library, folder / "images", self.cache_bytes, conf[CONF_CACHE_DAYS]
         )

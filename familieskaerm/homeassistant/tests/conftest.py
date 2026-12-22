@@ -10,6 +10,7 @@ from aiohttp.test_utils import TestServer
 from homeassistant import loader
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import frame
+from homeassistant.helpers.template import Template
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parents[1])]
 
@@ -38,6 +39,6 @@ async def fake(monkeypatch):
 
 
 @pytest_asyncio.fixture
-async def client(fake):
+async def client(hass, fake):
     async with ClientSession() as session:
-        yield api.SmugMugClient(session, HEADER)
+        yield api.SmugMugClient(session, lambda: str(Template(HEADER, hass).async_render(parse_result=False)))
