@@ -3106,8 +3106,9 @@
     _sonosBar(master, spk) {
       const grp = this.a(master, "group_members") || [master];
       const vols = spk.map((x) => this._vol(x.entity));
-      const avg = Math.round(vols.reduce((p, c) => p + c, 0) / vols.length);
-      const allIn = spk.every((x) => grp.includes(x.entity));
+      const on = this._sonosOn();
+      const same = on.every((e) => this._vol(e) === this._vol(on[0]));
+      const allIn = on.every((e) => grp.includes(e));
       const rnd = "width:38px;height:38px;border-radius:19px;padding:0;flex:none;";
       const tile = (x, i) => {
         const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = vols[i];
@@ -3123,10 +3124,22 @@
       return `<div style="position:absolute;left:0;top:540px;width:1248px;height:108px;display:flex;gap:9px;overflow-x:auto">
         ${spk.map(tile).join("")}
         ${spk.length > 1 ? `<div style="flex:0 0 204px;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;background:#25231b;border:1.5px solid rgba(201,184,102,.45)">
-          <div class="row" style="gap:8px"><button data-a="sgall" class="btn" style="flex:1;height:38px;padding:0;border-radius:19px;font-size:13.5px;white-space:nowrap;${allIn ? "background:#8b9f96;border-color:#8b9f96;color:#111" : ""}">Hele huset</button><button data-a="sgnone" class="btn" style="flex:1;height:38px;padding:0;border-radius:19px;font-size:13.5px">Opdel</button></div>
-          <div class="between" style="margin-top:6px;font-size:11.5px"><span class="muted">Ens lydstyrke på alle</span><b>${avg}%</b></div>
-          <div class="row" style="gap:3px;height:26px;margin-top:2px;align-items:stretch">${Array.from({ length: 10 }, (_, i) => `<button data-a="svolall" data-v="${(i + 1) / 10}" aria-label="${(i + 1) * 10}%" style="flex:1;display:flex;align-items:flex-end"><i style="display:block;width:100%;height:${10 + i * 1.6}px;border-radius:3px;background:${avg >= (i + 1) * 10 - 5 ? "#c9b866" : "#3a382f"}"></i></button>`).join("")}</div></div>` : ""}
+          <button data-a="svolsame" class="btn" style="width:100%;height:38px;padding:0;border-radius:19px;font-size:13.5px;white-space:nowrap;${same ? "background:#3a3626;border-color:#6b6238;color:#dedcc3" : "background:#c9b866;border-color:#c9b866;color:#2a2410"}">${same ? "✓ Ens lydstyrke" : "Ens lydstyrke"} · ${this._volSame()}%</button>
+          <div class="row" style="gap:6px;margin-top:8px"><button data-a="${allIn ? "sgnone" : "sgall"}" class="btn" style="flex:1;height:38px;padding:0;border-radius:19px;font-size:13px;white-space:nowrap">${allIn ? "Opdel" : "Hele huset"}</button><button data-a="svolallstep" data-v="-5" class="btn" aria-label="Alle lavere" style="${rnd}font-size:20px">−</button><button data-a="svolallstep" data-v="5" class="btn" aria-label="Alle højere" style="${rnd}font-size:20px">+</button></div></div>` : ""}
       </div>`;
+    }
+
+    _sonosOn() {
+      return this._sonosList().map((x) => x.entity).filter((e) => this.v(e) !== "unavailable");
+    }
+    // Niveauet "Ens lydstyrke" sætter alle til: den valgte højttalers (ellers den første)
+    _volSame() {
+      const on = this._sonosOn(), m = this.player();
+      return this._vol(on.includes(m) ? m : on[0]);
+    }
+    _setVol(e, pct) {
+      (this._volWant ||= {})[e] = { v: pct, t: Date.now() };
+      this.call("media_player", "volume_set", { entity_id: e, volume_level: pct / 100 });
     }
 
     // Lydstyrke i %. Efter et tryk bruges den ønskede værdi kort, så hurtige tryk lægges sammen
@@ -4645,12 +4658,12 @@
           this.call("media_player", "select_source", { entity_id: this.player(), source: v });
           break;
         case "svolstep": {
-          const [e, d] = v.split("|"), nv = Math.max(0, Math.min(100, this._vol(e) + +d));
-          (this._volWant ||= {})[e] = { v: nv, t: Date.now() };
-          this.call("media_player", "volume_set", { entity_id: e, volume_level: nv / 100 });
+          const [e, d] = v.split("|");
+          this._setVol(e, Math.max(0, Math.min(100, this._vol(e) + +d)));
           break;
         }
-        case "svolall": this._volWant = {}; this.call("media_player", "volume_set", { entity_id: this._sonosList().map((x) => x.entity), volume_level: +v }); break;
+        case "svolsame": { const t = this._volSame(); this._sonosOn().forEach((e) => this._setVol(e, t)); break; }
+        case "svolallstep": this._sonosOn().forEach((e) => this._setVol(e, Math.max(0, Math.min(100, this._vol(e) + +v)))); break;
         case "smute": this.call("media_player", "volume_mute", { entity_id: v, is_volume_muted: !this.a(v, "is_volume_muted") }); break;
         case "sgroup": {
           const m = this.player(), g = this.a(m, "group_members") || [m];
