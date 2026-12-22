@@ -19,6 +19,7 @@ cats:
   on_saver: true     # en kat sover på pauseskærmen
   kitten_out: true   # må killingen komme ud i haven? false = den bliver inde
   bow: 0.35          # hvor stor en del af tiden killingen har sløjfe i håret. 0 = aldrig
+  scarf: true        # halstørklæder i december, januar og februar. false = aldrig
   kitten_born: "2026-09-01"  # killingen vokser lidt hver måned
   presence: [binary_sensor.kat_1, null, null]  # hvor de rigtige katte er (ude/inde)
   signals:           # ellers findes enhederne selv
