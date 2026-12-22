@@ -28,11 +28,11 @@ export default (K) => {
     (K.SKÅLE || []).forEach((q, i) => ny("skål" + i, "skål", q.x, q.y, { fyld: 0.8, skala: 0.85 })); if (K.VAND) ny("vand", "skål", K.VAND.x, K.VAND.y, { vand: true, skala: 0.85 });
     if (s.has("juletræ")) { ny("juletræ", "juletræ", 25.75, 7.25, { h: 1.55 }); ny("gave1", "gave", 25.15, 7.3, { f: "#885359", g: "#e2c25a", h: 0.2, b: 0.3 }); ny("gave2", "gave", 25.45, 6.75, { f: "#6d8883", g: "#f4f1ea", b: 0.36, h: 0.16, v: 0.4 }); }
     if (s.has("juletid")) { const p = []; for (let i = 0; i <= 24; i++) p.push([11.2 + i * 0.35, 9.98, 1.2 - Math.abs(Math.sin(i * 0.8)) * 0.14]); ny("lys1", "lyskæde", 15, 9.98, { punkter: p, frit: true }); const q = []; for (let i = 0; i <= 17; i++) q.push([20.4 + i * 0.35, 12.45, 1.22 - Math.abs(Math.sin(i * 0.8)) * 0.12]); ny("lys2", "lyskæde", 23, 12.45, { punkter: q, frit: true }); }
-    if (s.has("advent")) ny("krans", "lys", 17.42, 7.65, { z: 0.74, antal: 4, slukket: K.adventslys(g.nu), f: "#885359", møbel: true });
+    if (s.has("advent")) ny("krans", "lys", K.BORD.x, K.BORD.y, { z: K.BORD.z, antal: 4, slukket: K.adventslys(g.nu), f: "#885359", møbel: true });
     if (s.has("halloween")) { ny("græskar1", "græskar", 8.3, 8.75); ny("græskar2", "græskar", 14.2, 10.6); ny("græskar3", "græskar", 7.6, 9.1, { lille: true }); }
     if (s.has("påske")) { for (let i = 0; i < 4; i++) ny("æg" + i, "æg", 14 + i * 1.1, 10.7 + (i % 2) * 0.4, { f: ["#e9c46a", "#abd6df", "#d98a9a", "#8fb3ad"][i], f2: "#fff" }); }
     if (s.has("flagdag") && !g.night) ny("flagstang", "flagstang", 28.6, 1.2);
-    if (s.has("fødselsdag")) { ny("kage", "kage", 17.42, 7.65, { z: 0.74, flag: true, møbel: true }); for (let i = 0; i < 3; i++) ny("ballon" + i, "ballon", 16.65 + i * 0.28, 9.35, { f: ["#885359", "#abd6df", "#a6984f"][i], n: i * 2 }); }
+    if (s.has("fødselsdag")) { ny("kage", "kage", K.BORD.x, K.BORD.y, { z: K.BORD.z, flag: true, møbel: true }); for (let i = 0; i < 3; i++) ny("ballon" + i, "ballon", 16.65 + i * 0.28, 9.35, { f: ["#885359", "#abd6df", "#a6984f"][i], n: i * 2 }); }
     if (s.has("lysfest")) for (const [i, o] of (g.hs?.openings || []).filter((o) => o.k === "win" && o.h != null).slice(0, 7).entries()) ny("fred" + i, "lys", (o.a + o.b) / 2, o.h + (o.h < 1 ? 0.3 : -0.3), { antal: 2 });
     if (s.has("sankthans") && !hus.regn) ny("bål", "bål", 30.2, 4.6, { k: 2 });
     if (hus.regn && !hus.frost) { ny("pyt1", "pyt", 13.9, 11.6); ny("pyt2", "pyt", 4.4, 10.8); ny("pyt3", "pyt", 29.3, 9.2); }

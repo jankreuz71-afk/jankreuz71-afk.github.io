@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.66";
+  const VERSION = "0.67";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -470,8 +470,8 @@
       { x: 15.28, y: 4.89, w: 1.0, d: 3.24, h: 0.04, z: 0.86, c: "#222527" },  // sort bordplade
       { x: 15.5, y: 6.9, w: 0.55, d: 0.45, h: 0.01, z: 0.9, c: "#0d0f10" },    // vask
       { x: 12.1, y: 5.1, w: 0.9, d: 0.65, h: 0.02, c: "#4a5458" }, { x: 12.1, y: 5.73, w: 0.9, d: 0.04, h: 1.1, c: "rgba(171,214,223,.35)" }, // bruser
-      { x: 16.95, y: 6.4, w: 0.95, d: 2.2, h: 0.74, c: "#c9a77a" },          // spisebord, lyst træ, på langs væk fra vinduerne
-      ...[6.55, 7.25, 7.95].flatMap((y) => [{ x: 16.5, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }, { x: 17.93, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }]), // Wishbone-stole
+      { x: 17.45, y: 5.6, w: 0.95, d: 2.2, h: 0.74, c: "#c9a77a" },          // spisebord, lyst træ, på langs ude på gulvet (brugeren), fri af køkkenø og vinduer
+      ...[5.75, 6.45, 7.15].flatMap((y) => [{ x: 17.0, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }, { x: 18.43, y, w: 0.42, d: 0.45, h: 0.45, c: "#b8925e" }]), // Wishbone-stole
       // stue (brugeren: for meget rod): kun den beige hjørnesofa m. chaiselong
       { x: 22.8, y: 3.75, w: 2.5, d: 0.95, h: 0.42, c: "#b9ad99" }, { x: 22.8, y: 4.7, w: 0.95, d: 1.6, h: 0.42, c: "#b9ad99" },   // hjørnesofa (fri af døren til soveværelset)
       { x: 22.8, y: 3.75, w: 2.5, d: 0.22, h: 0.8, c: "#a99d89" }, { x: 22.8, y: 3.75, w: 0.22, d: 2.55, h: 0.8, c: "#a99d89" },
@@ -5211,7 +5211,9 @@
       }
       // rumnavne
       const RN = L.room_names || {};
-      const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); const nm = String(RN[r.name] || r.name).toUpperCase(); const fs = Math.max(6, Math.min((r.w * s < 70 ? 8 : 10) * Math.min(1.5, Math.sqrt(Z)), (r.w * s * 0.92) / (nm.length * 0.78))); return `<text x="${c[0].toFixed(1)}" y="${(c[1] + 4).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(240,244,243,.86)"}" stroke="#10191b" stroke-opacity=".5" stroke-width="2.2" paint-order="stroke" stroke-linejoin="round" font-size="${fs.toFixed(1)}" font-weight="600" letter-spacing="${fs < 8 ? 0.6 : 1.3}" pointer-events="none">${esc(nm)}</text>`; }).join("");
+      // Egne navne på flere ord deles over to linjer ved det mellemrum, der giver de mest lige lange linjer
+      const lines2 = (t) => { const w = t.trim().split(/\s+/); if (w.length < 2) return [t]; const cut = w.map((_, i) => [w.slice(0, i).join(" "), w.slice(i).join(" ")]).slice(1); return cut.sort((a, b) => Math.max(a[0].length, a[1].length) - Math.max(b[0].length, b[1].length))[0]; };
+      const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); const nm = String(RN[r.name] || r.name).toUpperCase(), nl = RN[r.name] ? lines2(nm) : [nm], len = Math.max(...nl.map((t) => t.length)); const fs = Math.max(6, Math.min((r.w * s < 70 ? 8 : 10) * Math.min(1.5, Math.sqrt(Z)), (r.w * s * 0.92) / (len * 0.78))), x = c[0].toFixed(1); return `<text x="${x}" y="${(c[1] + 4 - (nl.length - 1) * fs * 0.58).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(240,244,243,.86)"}" stroke="#10191b" stroke-opacity=".5" stroke-width="2.2" paint-order="stroke" stroke-linejoin="round" font-size="${fs.toFixed(1)}" font-weight="600" letter-spacing="${fs < 8 ? 0.6 : 1.3}" pointer-events="none">${nl.length > 1 ? nl.map((t, i) => `<tspan x="${x}" dy="${i ? (fs * 1.16).toFixed(1) : 0}">${esc(t)}</tspan>`).join("") : esc(nm)}</text>`; }).join("");
       this._catEls = null; this._catGeo = { pr, night, cond, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
       const on = ids.filter((id) => this.v(id) === "on").length;
       const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">${this._isApLed(id) ? `<svg width="16" height="16" viewBox="-12 -12 24 24" style="vertical-align:-3px">${DIODE}</svg>` : "💡"} ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";

@@ -17,6 +17,7 @@ cats:
   fun: 1             # hvor tit der sker noget sjældent
   off: []            # slags, der er slået fra, fx [absurd]
   on_saver: true     # en kat sover på pauseskærmen
+  kitten_out: true   # må killingen komme ud i haven? false = den bliver inde
   bow: 0.35          # hvor stor en del af tiden killingen har sløjfe i håret. 0 = aldrig
   kitten_born: "2026-09-01"  # killingen vokser lidt hver måned
   presence: [binary_sensor.kat_1, null, null]  # hvor de rigtige katte er (ude/inde)
@@ -24,7 +25,7 @@ cats:
     vacuum: vacuum.robot
     tv: [media_player.tv]
 ```
-Uden `presence` må de voksne gå ud, og killingen bliver inde. Med `presence` følger kattene virkeligheden.
+Uden `presence` må alle tre gå ud (killingen kun, når `kitten_out` ikke er `false`). Med `presence` følger kattene virkeligheden.
 
 ## Værkstedet (testpanelet)
 Hold fingeren på ordene "Lys i huset" i godt et sekund. Her kan man se humør, sætte alle optrin i gang,
