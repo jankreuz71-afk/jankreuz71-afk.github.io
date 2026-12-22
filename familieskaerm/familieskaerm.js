@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.59";
+  const VERSION = "0.60";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -138,7 +138,7 @@
 
     // Lys (WiZ m.fl.). Tryk på Lys-kortet på Overblik åbner styringen.
     // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
-    lights: { label: "Lys", entities: [] },
+    lights: { label: "Lys", entities: [], pos_by_name: { "ap gang": [11.05, 4.2] } }, // pos_by_name: navn (del af) → [x, y] i meter; AP Gang sidder i åbningen bryggers/gang
 
     // Siden "Hjem": kameraer (UniFi Protect / Arlo), hvem er hjemme (UniFi Network + person),
     // hvidevarer (Siemens Home Connect) og seneste bevægelse. Alt gratis, lokale integrationer.
@@ -4390,16 +4390,32 @@
       const hs = this._house(), rooms = hs.rooms;
       const W = 884, H = 586;
       const pr = this._proj3d(W, H), P = pr.p, s = pr.s;
-      const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
+      const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", entre: "Bryggers", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
       const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || ""; };
       const roomOf = (id) => { const a = areaOf(id); const n = AMAP[a.toLowerCase()] || a; return rooms.find((r) => !r.part && r.name.toLowerCase() === n.toLowerCase()); };
       const inRoom = (p) => rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h);
       const saved = this._lampPos(), cfgPos = L.pos || {};
+      // faste pladser efter navn (lights.pos_by_name) – vinder over HA-området
+      const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9æøå]+/g, " ");
+      const namePos = {};
+      ids.forEach((id) => {
+        const k = Object.keys(L.pos_by_name || {}).find((n) => norm(this.s(id)?.attributes?.friendly_name).includes(norm(n)) || norm(id).includes(norm(n)));
+        if (!k) return;
+        namePos[id] = L.pos_by_name[k];
+        // en ældre, gemt placering på skærmen ryddes én gang; flyttes lampen siden, gælder den nye
+        try {
+          const flag = "fs_light_named_" + id, val = namePos[id].join(",");
+          if (localStorage.getItem(flag) !== val) {
+            if (saved[id]) { delete saved[id]; localStorage.setItem("fs_light_pos", JSON.stringify(saved)); }
+            localStorage.setItem(flag, val);
+          }
+        } catch (e) {}
+      });
       const byRoom = {};
-      ids.forEach((id) => { const r = roomOf(id); if (r) (byRoom[r.name] = byRoom[r.name] || []).push(id); });
+      ids.forEach((id) => { if (namePos[id]) return; const r = roomOf(id); if (r) (byRoom[r.name] = byRoom[r.name] || []).push(id); });
       const pos = {}, unplaced = [];
       ids.forEach((id) => {
-        const p = saved[id] || cfgPos[id];
+        const p = saved[id] || cfgPos[id] || namePos[id];
         if (p) return void (pos[id] = p);
         const r = roomOf(id);
         if (!r) return void unplaced.push(id);
