@@ -46,6 +46,10 @@ Integrationen `familie_robotter` leverer live-kortene over robotstøvsugeren og 
 
 Fjern igen: slet `packages/familie_robotter.yaml` og genstart. Så vises Home Assistants eget kortbillede af støvsugeren.
 
+## Vælg rum
+
+Tryk på "Vælg rum" i støvsugerboksen, tryk på rummene på kortet, og tryk "Gør … rent". Rummene og deres navne kommer fra Roborock-appen, som skal have et gemt kort, der er delt i rum. Skærmen sender kommandoen `app_segment_clean` via Home Assistants egen Roborock-integration.
+
 ## Sådan virker det
 
 | Robot | Hvordan |
