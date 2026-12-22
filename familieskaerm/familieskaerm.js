@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.83";
+  const VERSION = "0.84";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -102,8 +102,9 @@
     },
 
     heating: {
-      // Fjernvarmens langtidsstatistik (integrationen "Dansk Fjernvarme"). null = findes automatisk
+      // Fjernvarmens langtidsstatistik ("Dansk Fjernvarme" og/eller asfyn.dk). null = findes automatisk
       use_statistic: null,
+      water_statistic: null, // vandets statistik (asfyn.dk)
       // Plantegning i meter (fra stueplanen, Eurodan V160). Rum med "climate" kan styres.
       // Ret entity-id'erne til jeres gulvvarme-termostater.
       // Rækkefølgen på Overblik. Alle rum med "climate" vises; rum, der ikke står her, kommer sidst.
@@ -317,7 +318,7 @@
   const SUBS = {
     cal: [["cal", "Kalender"], ["map", "Vænget"], ["ball", "Sport"]],
     house: [["house", "Kameraer"], ["net", "Netværk"]],
-    power: [["power", "Strøm"], ["heat", "Varme"], ["heatuse", "Fjernvarme"]],
+    power: [["power", "Strøm"], ["heat", "Varme"], ["heatuse", "Fjernvarme"], ["water", "Vand"]],
   };
   const ALLPAGES = PAGES.concat(...Object.values(SUBS)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0]) === i);
   const mainOf = (k) => Object.keys(SUBS).find((m) => SUBS[m].some((x) => x[0] === k)) || k;
@@ -1759,7 +1760,7 @@
 
     async _loadSlow() {
       this._loadPhotos();
-      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadUse().then(() => this._loadElHist()), this._loadUse("heat"), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
+      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadUse().then(() => this._loadElHist()), this._loadUse("heat"), this._loadUse("water"), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
       this._schedule();
     }
 
@@ -1863,17 +1864,21 @@
       } catch (err) {}
     }
 
-    // Forbrugsfilteret bruges til både strøm (Eloverblik) og varme (fjernvarme)
+    // Forbrugsfilteret bruges til strøm (Eloverblik), varme (Watts On og/eller asfyn.dk) og vand (asfyn.dk)
     _useKey(kind) {
-      return kind === "heat" ? "useHeat" : "use";
+      return { heat: "useHeat", water: "useWater" }[kind] || "use";
+    }
+    _useKind() {
+      return { heatuse: "heat", water: "water" }[this.page] || "el";
     }
 
     async _useIds(kind) {
-      if (kind !== "heat") return [this.cfg.power.eloverblik_statistic].filter(Boolean);
-      const fixed = this.cfg.heating.use_statistic;
+      if (kind === "el") return [this.cfg.power.eloverblik_statistic].filter(Boolean);
+      const fixed = kind === "heat" ? this.cfg.heating.use_statistic : this.cfg.heating.water_statistic;
       if (fixed) return [fixed];
       const all = await this._hass.callWS({ type: "recorder/list_statistic_ids", statistic_type: "sum" });
-      return (Array.isArray(all) ? all : []).map((x) => x.statistic_id).filter((id) => id.startsWith("kmd_easy_energy:energy_"));
+      const re = kind === "heat" ? /^(kmd_easy_energy:energy_|asfyn:heat_.*_gj$)/ : /^asfyn:water_.*_m3$/;
+      return (Array.isArray(all) ? all : []).map((x) => x.statistic_id).filter((id) => re.test(id));
     }
 
     // Alle døgn hentes på én gang, timerne først når et døgn vises
@@ -1882,26 +1887,37 @@
       try {
         const ids = await this._useIds(kind);
         if (!ids.length) return;
-        const costOf = (id) => (kind === "heat" && id.includes(":energy_") ? id.replace(":energy_", ":cost_") : null);
-        const r = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(2015, 0, 1).toISOString(), statistic_ids: ids.concat(ids.map(costOf).filter(Boolean)), period: "day", types: ["change"], ...(kind === "heat" ? { units: { energy: "kWh" } } : {}) });
-        // Er integrationen sat op på ny, kan der ligge flere serier: brug den, der har de nyeste data
-        const end = (id) => (r[id]?.length ? +new Date(r[id][r[id].length - 1].start) : 0);
-        const id = ids.slice().sort((a, b) => end(b) - end(a))[0], cost = costOf(id);
-        const kr = new Map((r[cost] || []).map((x) => [+new Date(x.start), x.change]));
-        const days = (r[id] || []).filter((x) => x.change != null).map((x) => ({ t: startOfDay(new Date(x.start)), v: x.change, kr: kr.get(+new Date(x.start)) ?? null }));
-        if (!days.length) return;
+        const costOf = (id) => (kind !== "heat" ? null : id.includes(":energy_") ? id.replace(":energy_", ":cost_") : /^asfyn:.*_gj$/.test(id) ? id.replace(/_gj$/, "_cost") : null);
+        const r = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(2015, 0, 1).toISOString(), statistic_ids: ids.concat(ids.map(costOf).filter(Boolean)), period: "day", types: ["change"], ...(kind === "el" ? {} : { units: { energy: "kWh", volume: "m³" } }) });
+        // Flere serier (to kilder, ny måler eller ny opsætning): den nyeste vises, og de andre fylder kun tiden før den.
+        // Watts On har timer og foretrækkes derfor, så længe den højst er tre dage bagud
+        const rank = (id) => (r[id]?.length ? +new Date(r[id][r[id].length - 1].start) + (id.startsWith("kmd_") ? 3 * 86400000 : 0) : 0);
+        const order = ids.filter((id) => r[id]?.length).sort((x, y) => rank(y) - rank(x));
+        if (!order.length) return;
+        const id = order[0], cost = costOf(id);
+        let days = [], from = null;
+        for (const q of order) {
+          const kr = new Map((r[costOf(q)] || []).map((x) => [+new Date(x.start), x.change]));
+          const own = r[q].filter((x) => x.change != null).map((x) => ({ t: startOfDay(new Date(x.start)), v: x.change, kr: kr.get(+new Date(x.start)) ?? null }));
+          if (q === id) from = own[0]?.t;
+          days = own.filter((x) => !days.length || x.t < days[0].t).concat(days);
+        }
+        if (!days.length || !from) return;
+        const last = days[days.length - 1].t;
+        const daily = id.startsWith("asfyn:"); // asfyn.dk har kun hele døgn
         const old = this.data[key]?.id === id ? this.data[key] : null;
         const hours = { ...old?.hours };
         for (const k in hours) if (!hours[k].length) delete hours[k]; // prøv igen, hvis hentningen fejlede
-        const last = days[days.length - 1].t;
-        // Varmen kommer løbende, så de to seneste døgn kan have fået flere timer siden sidst
-        if (kind === "heat") for (const d of [last, addDays(last, -1)]) delete hours[d.toDateString()];
-        const U = { id, cost, days, first: days[0].t, last, hours, open: false };
-        await this._loadUseHours(last, kind, U);
-        if (kind === "heat") {
-          await this._loadUseHours(addDays(last, -1), kind, U);
-          const n = (d) => U.hours[d.toDateString()]?.length || 0;
-          U.open = n(last) < 23 && n(last) < n(addDays(last, -1)); // det seneste døgn er ikke slut endnu
+        const U = { id, cost, days, first: days[0].t, last, hours, daily, hourFrom: from, open: false };
+        if (!daily) {
+          // Varmen kommer løbende, så de to seneste døgn kan have fået flere timer siden sidst
+          if (kind === "heat") for (const d of [last, addDays(last, -1)]) delete hours[d.toDateString()];
+          await this._loadUseHours(last, kind, U);
+          if (kind === "heat") {
+            await this._loadUseHours(addDays(last, -1), kind, U);
+            const n = (d) => U.hours[d.toDateString()]?.length || 0;
+            U.open = n(last) < 23 && n(last) < n(addDays(last, -1)); // det seneste døgn er ikke slut endnu
+          }
         }
         this.data[key] = U; // først nu, så skærmen ikke viser en halvt hentet serie
       } catch (err) {
@@ -2400,13 +2416,13 @@
       const now = new Date();
       const title = (SUBS[mainOf(this.page)] || []).find((p) => p[0] === this.page)?.[1] || ALLPAGES.find((p) => p[0] === this.page)[1];
       const main = mainOf(this.page);
-      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => k !== "heatuse" || this.data.useHeat).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
+      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
         <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: this.pHeatUse, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -3049,15 +3065,17 @@
     }
 
     // Søjlerne til den valgte opløsning. part = perioden er ikke fuldt dækket af data
-    _useRows(kind = "el") {
-      const U = this.data[this._useKey(kind)], per = this.ui.usePer || "hour";
-      const at = new Date(Math.min(U.last, Math.max(U.first, this.ui.useAt || U.last)));
+    // back = samme periode sidste år. Er året ikke slut, tælles der kun til og med samme dag som i år
+    _useRows(kind = "el", back = null) {
+      const U = this.data[this._useKey(kind)], want = this.ui.usePer || "hour", per = U.daily && want === "hour" ? "day" : want;
+      const at = back?.at || new Date(Math.min(U.last, Math.max(per === "hour" ? U.hourFrom : U.first, this.ui.useAt || U.last)));
       const y = at.getFullYear();
       if (per === "hour") {
         const day = startOfDay(at), k = day.toDateString();
+        if (back && (day < U.hourFrom || day > U.last)) return { per, at, rows: [] };
         if (!U.hours[k]) this._loadUseHours(day, kind);
         const rows = U.hours[k].map((x) => ({ v: x.v, kr: x.kr, lab: pad(x.t.getHours()), tick: x.t.getHours() % 3 === 0 }));
-        return { per, at, rows, busy: U.busy === k, title: `${cap(DAYS[day.getDay()])} ${day.getDate()}. ${MON3[day.getMonth()]} ${y}`, unit: "time", prev: day > U.first, next: day < U.last };
+        return { per, at, rows, busy: U.busy === k, title: `${cap(DAYS[day.getDay()])} ${day.getDate()}. ${MON3[day.getMonth()]} ${y}`, unit: "time", prev: day > U.hourFrom, next: day < U.last };
       }
       const monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
       const isoYear = (d) => addDays(monday(d), 3).getFullYear();
@@ -3069,7 +3087,7 @@
       }[per];
       const by = new Map();
       for (const d of U.days) {
-        if (!P.in(d.t)) continue;
+        if (!P.in(d.t) || (back?.until && d.t > back.until)) continue;
         const k = +P.from(d.t);
         const o = by.get(k) || { v: 0, kr: 0 };
         by.set(k, { v: o.v + d.v, kr: o.kr == null || d.kr == null ? null : o.kr + d.kr });
@@ -3077,16 +3095,43 @@
       const end = U.open ? U.last : addDays(U.last, 1);
       const rows = [...by].map(([k, { v, kr }]) => {
         const d = new Date(k);
-        return { v, kr, t: d, lab: P.lab(d), tick: per !== "week" || isoWeek(d) % 4 === 1, part: d < U.first || P.to(d) > end, go: { day: "hour", month: "day", year: "month" }[per] };
+        return { v, kr, t: d, lab: P.lab(d), tick: per !== "week" || isoWeek(d) % 4 === 1, part: d < U.first || P.to(d) > end, go: { day: U.daily || d < U.hourFrom ? null : "hour", month: "day", year: "month" }[per] };
       });
       return { per, at, rows, title: P.title, unit: P.unit, prev: P.span(at) > P.span(U.first), next: P.span(at) < P.span(U.last) };
     }
 
+    // Samme periode sidste år, lagt ind på rækkerne som "was" (timer, datoer, ugenumre og måneder parres)
+    _useLastYear(kind, R) {
+      const U = this.data[this._useKey(kind)], { per, at, rows } = R, L = U.last;
+      const monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
+      const wkYear = (d) => addDays(monday(d), 3).getFullYear();
+      const back = { at: per === "hour" ? new Date(at.getFullYear() - 1, at.getMonth(), at.getDate()) : per === "week" ? new Date(wkYear(at) - 1, 0, 4) : new Date(at.getFullYear() - 1, at.getMonth(), 1) };
+      const now = per === "hour" ? false : !R.next; // den viste periode er den nyeste og måske ikke slut
+      if (now) {
+        const end = U.open ? addDays(L, -1) : L;
+        back.until = per === "week" ? addDays(monday(back.at), (isoWeek(end) - 1) * 7 + ((end.getDay() + 6) % 7)) : new Date(end.getFullYear() - 1, end.getMonth(), end.getDate());
+      }
+      const old = new Map(this._useRows(kind, back).rows.map((x) => [x.lab, x]));
+      let a = 0, b = 0;
+      for (const x of rows) {
+        const o = old.get(x.lab);
+        if (!o) continue;
+        x.was = o.v;
+        if ((o.t && o.t < U.first) || (x.t && x.t < U.first)) continue; // kun hele perioder i procenten
+        a += x.v;
+        b += o.v;
+      }
+      if (now && U.open && per !== "day" && b) a -= U.days[U.days.length - 1].v; // dagen i dag har ingen modpart endnu
+      return b > 0 ? { sum: b, pct: Math.round((a / b - 1) * 100) } : null;
+    }
+
     vUse(kind = "el", H = 126) {
       const U = this.data[this._useKey(kind)];
-      if (!U) return `<div class="between"><span class="lbl">Forbrug</span></div><div class="muted" style="font-size:13px;margin-top:14px">Venter på forbrugsdata fra ${kind === "heat" ? "fjernvarmen" : `Eloverblik (${esc(this.cfg.power.eloverblik_statistic || "")})`}</div>`;
+      if (!U) return `<div class="between"><span class="lbl">Forbrug</span></div><div class="muted" style="font-size:13px;margin-top:14px">Venter på forbrugsdata fra ${kind === "heat" ? "fjernvarmen" : kind === "water" ? "vandmåleren" : `Eloverblik (${esc(this.cfg.power.eloverblik_statistic || "")})`}</div>`;
       const R = this._useRows(kind), rows = R.rows;
-      const seg = [["hour", "Time"], ["day", "Dag"], ["week", "Uge"], ["month", "Måned"], ["year", "År"]].map(([k, t]) => `<button data-a="useper" data-v="${k}" class="btn ${R.per === k ? "on" : ""}" style="height:36px;padding:0 13px;font-size:13.5px">${t}</button>`).join("");
+      const cmp = !!this.ui.useCmp && R.per !== "year", was = cmp ? this._useLastYear(kind, R) : null;
+      const seg = [["hour", "Time"], ["day", "Dag"], ["week", "Uge"], ["month", "Måned"], ["year", "År"]].filter(([k]) => k !== "hour" || !U.daily).map(([k, t]) => `<button data-a="useper" data-v="${k}" class="btn ${R.per === k ? "on" : ""}" style="height:36px;padding:0 13px;font-size:13.5px">${t}</button>`).join("");
+      const cmpBtn = R.per === "year" ? "" : `<button data-a="usecmp" class="btn ${cmp ? "on" : ""}" style="height:36px;padding:0 12px;font-size:13.5px;margin-right:8px" aria-pressed="${cmp}"><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#abd6df;opacity:${cmp ? 0.9 : 0.4};margin-right:7px"></i>Sidste år</button>`;
       const nav = (v, on, t, l) => `<button data-a="usenav" data-v="${v}" aria-label="${l}" class="btn" ${on ? "" : "disabled"} style="width:38px;height:36px;padding:0;font-size:18px;${on ? "" : "opacity:.3"}">${t}</button>`;
       const sum = rows.reduce((a, b) => a + b.v, 0);
       const full = rows.filter((x) => !x.part);
@@ -3096,29 +3141,35 @@
       const grad = this._scaleStops().map(([at, c]) => `rgb(${c.join(",")}) ${at * 100}%`).join(",");
       // En halv måned skal ikke ligne en sparemåned: ufærdige perioder tæller ikke med i farveskalaen
       const color = this._priceColor((full.length ? full : rows).map((x) => x.v).concat(rows.length ? [] : [0]));
-      const max = Math.max(0.1, ...rows.map((x) => x.v)), w = 100 / (rows.length || 1);
-      const dec = R.per === "hour" || R.per === "day" ? 1 : 0;
+      const max = Math.max(kind === "water" ? 0.001 : 0.1, ...rows.map((x) => Math.max(x.v, x.was || 0))), w = 100 / (rows.length || 1);
+      // Vand vises i liter pr. dag og ellers i m³
+      const litre = kind === "water" && R.per === "day";
+      const dec = kind === "water" ? (litre ? 0 : 1) : R.per === "hour" || R.per === "day" ? 1 : 0;
+      const val = (v) => nf(litre ? v * 1000 : v, dec);
       const bars = rows.map((x, i) => {
-        const h = Math.max(6, (x.v / max) * (H - 38)), col = color(x.v);
+        const px = (v) => Math.max(6, (v / max) * (H - 38)), h = px(x.v), col = color(x.v);
+        // Med sammenligning står sidste år som en smal, lys søjle til venstre for årets
+        const pos = cmp ? "left:35%;width:58%;max-width:none" : "left:50%;transform:translateX(-50%);width:86%;max-width:96px";
+        const ghost = cmp && x.was != null ? `<div style="position:absolute;left:7%;width:25%;bottom:18px;height:${px(x.was)}px;border-radius:4px;background:#abd6df;opacity:.6"></div>${rows.length <= 12 ? `<div style="position:absolute;left:-12%;width:63%;bottom:${px(x.was) + 20}px;text-align:center;font-size:11px;color:#abd6df;opacity:.85">${val(x.was)}</div>` : ""}` : "";
         return `<div ${x.go ? `data-a="usego" data-v="${x.go}" data-e="${+x.t}"` : ""} style="position:absolute;left:${i * w}%;width:${w}%;top:0;bottom:0;${x.go ? "cursor:pointer" : ""}">
-          <div style="position:absolute;left:50%;transform:translateX(-50%);width:86%;max-width:96px;bottom:18px;height:${h}px;box-sizing:border-box;border-radius:4px;background:${col};${x.part ? "opacity:.55;border:1.5px dashed #e8eeec" : ""}"></div>
-          <div style="position:absolute;left:-10px;right:-10px;bottom:${h + 20}px;text-align:center;font-size:${rows.length > 40 ? 10.5 : 12}px;font-weight:600;color:${color(x.v, 0.35)}">${nf(x.v, dec)}</div>
+          ${ghost}<div style="position:absolute;${pos};bottom:18px;height:${h}px;box-sizing:border-box;border-radius:4px;background:${col};${x.part ? "opacity:.55;border:1.5px dashed #e8eeec" : ""}"></div>
+          <div style="position:absolute;${cmp ? "left:20%;width:88%" : "left:-10px;right:-10px"};bottom:${h + 20}px;text-align:center;font-size:${rows.length > 40 ? 10.5 : 12}px;font-weight:600;color:${color(x.v, 0.35)}">${val(x.v)}</div>
           ${x.tick ? `<div style="position:absolute;left:-10px;right:-10px;bottom:0;text-align:center;font-size:11.5px;color:#8e8e93">${x.lab}</div>` : ""}</div>`;
       }).join("");
       return `<div class="between" style="gap:14px;white-space:nowrap">
           <div class="row" style="gap:8px"><span class="lbl" style="margin-right:4px">Forbrug</span>${nav(-1, R.prev, "‹", "Tidligere")}<b style="min-width:172px;text-align:center;font-size:14.5px">${R.title}</b>${nav(1, R.next, "›", "Senere")}
             ${R.next ? `<button data-a="usenav" data-v="0" class="btn" style="height:36px;padding:0 12px;font-size:13px">Seneste</button>` : ""}
-            <span style="font-size:14px;margin-left:8px"><b>${rows.length ? nf(sum, sum < 1000 ? 1 : 0) : "–"} kWh</b>${kr != null ? ` · <b style="color:#c9b866">${nf(kr, 0)} kr</b>` : ""}${avg != null ? `<span class="muted"> · gns. ${nf(avg, dec)} pr. ${R.unit}</span>` : ""}</span></div>
-          <div class="row" style="gap:6px">${seg}</div></div>
+            <span style="font-size:14px;margin-left:8px"><b>${rows.length ? nf(sum, sum < 1000 ? 1 : 0) : "–"} ${kind === "water" ? "m³" : "kWh"}</b>${kr != null ? ` · <b style="color:#c9b866">${nf(kr, 0)} kr</b>` : ""}${cmp ? `<span class="muted"> · </span>${!was ? `<span class="muted">ingen tal fra sidste år</span>` : `<b style="color:${was.pct > 0 ? "#d79a9f" : "#9ccdb0"}">${was.pct === 0 ? "det samme som" : `${Math.abs(was.pct)} % ${was.pct > 0 ? "mere" : "mindre"} end`} sidste år</b>`}` : avg != null ? `<span class="muted"> · gns. ${val(avg)}${kind === "water" ? (litre ? " liter" : " m³") : ""} pr. ${R.unit}</span>` : ""}</span></div>
+          <div class="row" style="gap:6px">${cmpBtn}${seg}</div></div>
         <div style="position:relative;height:${H}px;margin-top:6px">${bars || `<div class="muted" style="font-size:13px;padding-top:40px;text-align:center">${R.busy ? "Henter forbrug …" : "Ingen data for denne dag"}</div>`}</div>
-        <div class="between muted" style="font-size:11.5px;position:absolute;left:18px;right:18px;bottom:8px"><span>${kind === "heat" ? "Fjernvarme" : "Eloverblik"} · data til og med ${DAYS[L.getDay()]} ${L.getDate()}. ${MON3[L.getMonth()]}${rows.some((x) => x.part) ? " · stiplet = ikke hele perioden" : ""}</span>
+        <div class="between muted" style="font-size:11.5px;position:absolute;left:18px;right:18px;bottom:8px"><span>${{ heat: "Fjernvarme", water: "Vand" }[kind] || "Eloverblik"} · data til og med ${DAYS[L.getDay()]} ${L.getDate()}. ${MON3[L.getMonth()]}${rows.some((x) => x.part) ? " · stiplet = ikke hele perioden" : ""}</span>
           <span class="row" style="gap:7px">lavt<i style="width:110px;height:7px;border-radius:4px;background:linear-gradient(90deg,${grad})"></i>højt forbrug</span></div>`;
     }
 
-    // Fjernvarmens forbrug: nøgletal øverst og samme filter som strømmen nedenunder
-    pHeatUse() {
-      const U = this.data.useHeat;
-      if (!U) return `<div class="card" style="left:0;top:0;width:1248px;height:648px">${this.vUse("heat")}</div>`;
+    // Fjernvarme og vand: nøgletal øverst og samme filter som strømmen nedenunder
+    pMeter(kind) {
+      const U = this.data[this._useKey(kind)], water = kind === "water";
+      if (!U) return `<div class="card" style="left:0;top:0;width:1248px;height:648px">${this.vUse(kind)}</div>`;
       const days = U.open && U.days.length > 1 ? U.days.slice(0, -1) : U.days;
       const D = days[days.length - 1];
       const sum = (l) => ({ n: l.length, v: l.reduce((a, b) => a + b.v, 0), kr: l.length && l.every((x) => x.kr != null) ? l.reduce((a, b) => a + b.kr, 0) : null });
@@ -3135,12 +3186,18 @@
       const ents = this._hass.entities || {};
       const temp = (k) => { const id = Object.keys(ents).find((e) => ents[e].platform === "kmd_easy_energy" && ents[e].translation_key === k); return id ? this.n(id) : null; };
       const ret = temp("return_temperature"), fwd = temp("forward_temperature");
+      // Måneden indtil nu mod de samme dage sidste år
+      const y0 = D.t.getFullYear() - 1, m0 = D.t.getMonth();
+      const ly = U.first <= new Date(y0, m0, 1) ? sum(days.filter((x) => x.t.getFullYear() === y0 && x.t.getMonth() === m0 && x.t.getDate() <= D.t.getDate())) : null;
+      const yd = ly?.v > 0 ? Math.round((mo.v / ly.v - 1) * 100) : null;
+      const unit = water ? "m³" : "kWh", big = (v) => nf(v, water ? 1 : 0);
+      const perDay = (x) => (water ? `${nf((x.v / x.n) * 1000, 0)} liter pr. døgn` : `${nf(x.v / x.n, 1)} pr. døgn`);
       return `
-      ${card(0, "Seneste hele døgn", `${cap(DAYS[D.t.getDay()])} ${D.t.getDate()}. ${MON3[D.t.getMonth()]}`, nf(D.v, 1), "kWh", `${diff == null ? "" : diff === 0 ? "Som ugen før" : `${Math.abs(diff)} % ${diff > 0 ? "over" : "under"} ugen før`}${krTxt(D.kr)}`)}
-      ${card(1, cap(MONTHS[D.t.getMonth()]), upto, nf(mo.v, 0), "kWh", `${nf(mo.v / mo.n, 1)} pr. døgn${krTxt(mo.kr)}`)}
-      ${card(2, `${D.t.getFullYear()} indtil nu`, upto, nf(yr.v, 0), "kWh", `${nf(yr.v / yr.n, 1)} pr. døgn${krTxt(yr.kr)}`)}
-      ${card(3, "Returtemperatur", fwd != null ? `Fremløb ${nf(fwd, 0)}°` : "", nf(ret, 0), "°C", "Jo lavere, jo bedre udnyttes varmen")}
-      <div class="card" style="left:0;top:159px;width:1248px;height:489px">${this.vUse("heat", 396)}</div>
+      ${card(0, "Seneste hele døgn", `${cap(DAYS[D.t.getDay()])} ${D.t.getDate()}. ${MON3[D.t.getMonth()]}`, water ? nf(D.v * 1000, 0) : nf(D.v, 1), water ? "liter" : unit, `${diff == null ? "" : diff === 0 ? "Som ugen før" : `${Math.abs(diff)} % ${diff > 0 ? "over" : "under"} ugen før`}${krTxt(D.kr)}`)}
+      ${card(1, cap(MONTHS[m0]), upto, big(mo.v), unit, `${perDay(mo)}${krTxt(mo.kr)}`)}
+      ${card(2, `${D.t.getFullYear()} indtil nu`, upto, big(yr.v), unit, `${perDay(yr)}${krTxt(yr.kr)}`)}
+      ${!water && ret != null ? card(3, "Returtemperatur", fwd != null ? `Fremløb ${nf(fwd, 0)}°` : "", nf(ret, 0), "°C", "Jo lavere, jo bedre udnyttes varmen") : card(3, `${cap(MONTHS[m0])} ${y0}`, upto, ly?.n ? big(ly.v) : "–", ly?.n ? unit : "", yd == null ? "Ingen tal fra sidste år" : yd === 0 ? "Det samme i år" : `${Math.abs(yd)} % ${yd > 0 ? "mere" : "mindre"} i år`)}
+      <div class="card" style="left:0;top:159px;width:1248px;height:489px">${this.vUse(kind, 396)}</div>
       `;
     }
 
@@ -6077,8 +6134,11 @@
         case "useper":
           this.ui.usePer = v;
           break;
+        case "usecmp":
+          this.ui.useCmp = !this.ui.useCmp;
+          break;
         case "usenav": {
-          const K = this.page === "heatuse" ? "heat" : "el", at = this._useRows(K).at, per = this.ui.usePer || "hour", n = +v;
+          const K = this._useKind(), { at, per } = this._useRows(K), n = +v;
           // Måneds- og årsskift går via den 1., så fx 31. marts ikke springer februar over
           const to = !n ? null : per === "hour" ? addDays(at, n) : per === "day" ? new Date(at.getFullYear(), at.getMonth() + n, 1) : new Date(addDays(at, per === "week" ? 3 - ((at.getDay() + 6) % 7) : 0).getFullYear() + n, 0, per === "week" ? 4 : 1);
           this.ui.useAt = to && to < this.data[this._useKey(K)].last ? to : null;
@@ -6086,7 +6146,7 @@
         }
         case "usego": // tryk på en søjle: år → måneder → dage → timer
           this.ui.usePer = v;
-          this.ui.useAt = new Date(Math.max(+ent, this.data[this._useKey(this.page === "heatuse" ? "heat" : "el")].first));
+          this.ui.useAt = new Date(Math.max(+ent, this.data[this._useKey(this._useKind())].first));
           break;
         case "vacnav":
           this.ui.vacYear += +v;
