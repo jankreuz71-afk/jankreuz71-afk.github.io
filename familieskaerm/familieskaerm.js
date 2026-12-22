@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.76";
+  const VERSION = "0.77";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -48,6 +48,9 @@
         places: { "Aarhus": ["aarhus", "århus"], "Ballerup": ["ballerup"], "København": ["københavn", "kobenhavn"] },
         off: ["fri", "ferie", "syg", "afspadsering", "helligdag"],
       },
+      // Ferieoversigten. people: hvem der tælles (tom = kolonnerne uden timer, fødselsdage og default_create).
+      // year_start: måned, ferieåret begynder. days: dage pr. år, fx { Far: { ferie: 25, feriefri: 5 } } – kan også sættes på skærmen.
+      vacation: { people: [], year_start: 9, days: {} },
       // Fødselsdage med flag og alder i højre margen. TJEK: udfyld familie og venner
       birthdays: [], // fx { name: "Mormor", date: "1952-03-14" }
       day_start: 7, // første time i uge-/dagsvisning
@@ -355,7 +358,24 @@
   };
   const CAR_W = `<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path fill="#f4f4f6" d="M4.6 10.4 6.2 6A2.2 2.2 0 0 1 8.3 4.6h7.4A2.2 2.2 0 0 1 17.8 6l1.6 4.4A2 2 0 0 1 21 12.4V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1V18h-7v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-4.6a2 2 0 0 1 1.6-2zM6.8 10.2h10.4l-1.2-3.4a.8.8 0 0 0-.8-.5H8.8a.8.8 0 0 0-.8.5zM6.5 15.3a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm11 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/></svg>`;
   const WASTE_PICTO = [["mad", /mad(?!karton)/i], ["rest", /rest/i], ["glas", /glas/i], ["metal", /metal/i], ["papir", /papir/i], ["pap", /pap(?!ir)/i], ["plast", /plast/i], ["karton", /karton/i]];
+  // Ferie og feriefridage: heldagsaftaler med "Type: Ferie" i beskrivelsen (eller blot titlen "Ferie"/"Feriefridag")
+  const VAC = { ferie: { n: "Ferie", pl: "Ferie", ic: "🏖️", cls: "vac", col: "#c9b866" }, feriefri: { n: "Feriefridag", pl: "Feriefridage", ic: "🌴", cls: "vacf", col: "#8fb3ad" } };
+  const TYPE_RE = /^Type: (Ferie|Feriefridag|Aftale)[ \t]*$/im;
+  const vacType = (e) => {
+    if (!e || !e.allDay || e.waste || e.work) return "";
+    const m = TYPE_RE.exec(e.desc || "")?.[1].toLowerCase();
+    if (m) return m === "ferie" ? "ferie" : m === "feriefridag" ? "feriefri" : "";
+    const t = String(e.title || "").trim();
+    return /^ferie$/i.test(t) ? "ferie" : /^feriefri(dag|dage)?$/i.test(t) ? "feriefri" : "";
+  };
+  const vacDesc = (desc, type, title) => {
+    const rest = String(desc || "").replace(TYPE_RE, "").trim();
+    const mark = type ? `Type: ${VAC[type].n}` : vacType({ allDay: true, title }) ? "Type: Aftale" : "";
+    return [mark, rest].filter(Boolean).join("\n");
+  };
   const evT = (e) => {
+    const vt = vacType(e);
+    if (vt) return `<span style="margin-right:4px">${VAC[vt].ic}</span>${esc(e.title)}`;
     if (e.waste) { const ks = WASTE_PICTO.filter(([, re]) => re.test(e.title)).map(([k]) => k); return `<span style="margin-right:5px;display:inline-flex;gap:1px;vertical-align:-3px">${ks.map((k) => picto(k, 16)).join("")}</span>${esc(e.title)}`; }
     const bm = /^(.*?)\s*\((f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.title || "");
     if (bm) { const n = e.start.getFullYear() - +bm[3]; const love = /gift/i.test(bm[2]); return `<span style="margin-right:4px">${love ? "💍" : "🎂"}</span>${esc(bm[1])} <span style="opacity:.75">${n} år${love ? " gift" : ""}</span>`; }
@@ -1491,6 +1511,9 @@
   .holi { font-size:11.5px; color:#e9c3ce; white-space:nowrap; overflow:hidden; min-width:0; }
   .evchip.two.three { -webkit-line-clamp:3; font-size:11px; line-height:11px !important; padding-top:0; padding-bottom:0; }
   .holi.two { font-size:9.5px; letter-spacing:-.35px; line-height:10.5px; white-space:normal; }
+  .evchip.vac { background:rgba(84,75,38,.95); color:#f3ebc4; }
+  .evchip.vacf { background:rgba(45,70,65,.95); color:#d9ebe6; }
+  form.dialog:not(.isvac) .vaconly, form.dialog.isvac .aptonly { display:none !important; }
   .evchip.meet { background:rgba(46,74,84,.94); color:#d9eef4; }
   .evchip.imp { background:rgba(108,58,66,.92); }
   .lbl { font-size:11.5px; font-weight:600; letter-spacing:2.2px; color:#a7a7ad; text-transform:uppercase; }
@@ -1641,7 +1664,8 @@
       });
       this.shadowRoot.addEventListener("change", (e) => {
         const t = e.target;
-        if (t?.dataset?.prev && t.form?.dataset.f === "evedit") this._editFollow(t);
+        if (t?.dataset?.prev && ["event", "evedit"].includes(t.form?.dataset.f)) this._editFollow(t);
+        if (t?.name === "type" && t.form) this._vacPick(t.form);
         if (t?.name === "scope" || t?.name === "cal") { const b = t.form?.querySelector('[data-a="evdel"]'); if (b) { delete b.dataset.ask; b.textContent = "🗑 Slet"; } }
         if (t?.dataset?.ch === "lbri") this.call("light", "turn_on", { entity_id: t.dataset.e, brightness_pct: +t.value });
       });
@@ -2328,11 +2352,14 @@
       else if (this.ui.dialog === "event") html = this.vEventDialog();
       else if (this.ui.dialog === "evedit") html = this.vEditDialog();
       else if (this.ui.dialog === "shift") html = this.vShiftDialog();
+      else if (this.ui.dialog === "vacation") html = this.vVacation();
       else if (this.ui.dialog === "timesheet") html = this.vTimesheet();
       else if (this.ui.dialog === "shopping") html = this.vShopping();
       else if (this.ui.dialog === "netto") html = this.vNetto();
       else if (this.ui.dialog === "sportfav") html = this.vSportFav();
       ov.innerHTML = html;
+      const vf = ov.querySelector("form.isvac");
+      if (vf) this._vacPick(vf);
       toasts.forEach((t) => ov.appendChild(t));
     }
 
@@ -2988,7 +3015,7 @@
       const head = `<div class="between" style="height:36px"><div class="row" style="gap:12px;align-items:baseline;min-width:0;padding-left:${inset}px"><span class="caltitle" style="font-size:${view === "plan" ? 28 : 23}px;line-height:36px">${title}</span><span class="ellipsis" style="font-size:15px;color:#e9e3cf;text-shadow:0 1px 6px rgba(0,0,0,.5)">${moodTxt || (view === "week" ? [] : ["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"])[(sd || now).getMonth()] || ""}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px"><span class="muted" style="margin-right:auto;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for at skrive en aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:${view === "plan" ? 128 : 0}px"><span class="muted ellipsis" style="margin-right:auto;min-width:0;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for en ny aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}${this._vacPeople().length ? `<button data-a="vacation" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #8fb3ad;background:rgba(109,136,131,.22);color:#d3e3dc">🏖️ Ferie</button>` : ""}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -3380,7 +3407,7 @@
       const chipP = (col, html, cls = "", attr = "") => `<span class="evchip${cls}" ${attr} style="border-color:${esc(col)};line-height:${RH - 4}px">${html}</span>`;
       const pill = (e, d, col) => {
         const imp = /!/.test(e.title);
-        return chipP(col, txt(e, d), imp ? " imp" : "", this._evTap(e));
+        return chipP(VAC[vacType(e)]?.col || col, txt(e, d), vacType(e) ? " " + VAC[vacType(e)].cls : imp ? " imp" : "", this._evTap(e));
       };
       let body = "";
       let weekJob = [], weekDiff = [];
@@ -3405,11 +3432,12 @@
             // flerdagsaftaler: tekst første dag, derefter kun en klamme (farvet streg) som på papir
             const bars = ce.filter((e) => e.allDay && (e.end - e.start) > 86400000 * 1.5 && e.start < d && !(d.getDate() === from));
             const shown = ce.filter((e) => !bars.includes(e));
-            const barHtml = bars.length ? `<span style="position:absolute;left:3px;top:0;bottom:0;width:4px;background:${esc(c.color)};opacity:.75;border-radius:2px"></span>` : "";
+            const vb = bars.find(vacType); // ferie fylder hele feltet alle dage, så perioden er tydelig
+            const barHtml = vb ? `<span style="position:absolute;inset:0;background:${VAC[vacType(vb)].col}2e;border-left:4px solid ${VAC[vacType(vb)].col}"></span>` : bars.length ? `<span style="position:absolute;left:3px;top:0;bottom:0;width:4px;background:${esc(c.color)};opacity:.75;border-radius:2px"></span>` : "";
             const label = (e) => {
               if (e.allDay && (e.end - e.start) > 86400000 * 1.5) {
                 const last = addDays(e.end, -1);
-                return chipP(c.color, `${evT(e)} <span style="opacity:.8;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span>`, "", this._evTap(e));
+                return chipP(VAC[vacType(e)]?.col || c.color, `${evT(e)} <span style="opacity:.8;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span>`, vacType(e) ? " " + VAC[vacType(e)].cls : "", this._evTap(e));
               }
               if (c.hours && !e.allDay) {
                 const cont = e.start < d;
@@ -3434,7 +3462,7 @@
             }
             const padR = badge ? (/diff|[+−]\d/.test(badge) ? 130 : items.length ? 52 : 80) : 0;
             const ncal = !items.length && !badge && !c.birthdays ? mem.find((x) => c.from.includes(x.name))?.calendar : null;
-            return `<div ${ncal ? `data-a="calnew" data-v="${d.getTime()}|${esc(ncal)}" class="pcell plc"` : `class="plc"`} style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid rgba(255,255,255,.1)">${barHtml}<div class="plw" style="display:flex;align-items:center;gap:4px;height:100%;margin:0 ${4 + padR}px 0 ${bars.length ? 11 : 5}px">${items.join("")}</div>${badge}</div>`;
+            return `<div ${vb && !items.length ? `${this._evTap(vb)} class="plc"` : ncal ? `data-a="calnew" data-v="${d.getTime()}|${esc(ncal)}" class="pcell plc"` : `class="plc"`} style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid rgba(255,255,255,.1)">${barHtml}<div class="plw" style="display:flex;align-items:center;gap:4px;height:100%;margin:0 ${4 + padR}px 0 ${bars.length ? 11 : 5}px">${items.join("")}</div>${badge}</div>`;
           })
           .join("");
         body += `<button data-a="calplan" data-v="${d.getTime()}" class="plr" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid rgba(255,255,255,${dow === 1 ? 0.38 : 0.1});background:${isT ? "rgba(216,195,110,.15)" : h?.red ? "rgba(223,141,164,.1)" : weekend ? "rgba(0,0,0,.12)" : "transparent"}">
@@ -4512,6 +4540,93 @@
         ${devs.length ? devs.map((e) => { const p = shiftPlan(e); return `<div class="row sep" style="padding:7px 4px;font-size:13.5px"><span style="flex:1.3">${cap(DAYS[e.start.getDay()]).slice(0, 3)} ${e.start.getDate()}/${e.start.getMonth() + 1}</span><span style="flex:2" class="muted">planlagt ${tShort(p.ps)}–${tShort(p.pe)} · mødt ${tShort(e.start)}–${tShort(e.end)}</span><span style="flex:1.2;text-align:right">${diffPill(shiftDiff(e))}</span></div>`; }).join("") : `<div class="muted" style="font-size:13.5px;margin-top:6px">Ingen rettelser i ${MONTHS[mo.getMonth()]} endnu. Tryk på en vagt i kalenderen for at rette mødt/gået.</div>`}`}
       </div></div>`;
     }
+    // ---- Ferie og feriefridage
+    _vacPeople() {
+      const C = this.cfg.calendar, V = C.vacation || {}, mem = this._members();
+      if (V.people?.length) return mem.filter((m) => V.people.includes(m.name));
+      const skip = (C.plan_columns || []).filter((c) => c && (c.hours || c.birthdays)).flatMap((c) => c.from || [c.name]);
+      return mem.filter((m) => m.calendar !== C.default_create && !skip.includes(m.name));
+    }
+    _vacTypePick(type) {
+      return `<div class="row" style="gap:8px;margin-bottom:12px">${[["", "Aftale", "#8e8e93"], ["ferie", "🏖️ Ferie", VAC.ferie.col], ["feriefri", "🌴 Feriefridag", VAC.feriefri.col]].map(([v, t, c]) => `<label style="cursor:pointer"><input type="radio" name="type" value="${v}" ${v === type ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;height:34px;padding:0 13px;border-radius:10px;border:1.5px solid ${c};font-size:14px;font-weight:600;--c:${c}">${t}</span></label>`).join("")}</div>`;
+    }
+    // Typen er valgt i en formular: ferie er altid hele dage og hører til en person
+    _vacPick(form) {
+      const type = form.type.value, vac = !!type;
+      form.classList.toggle("isvac", vac);
+      const t = form.title, names = Object.values(VAC).map((x) => x.n);
+      if (vac && (!t.value.trim() || names.includes(t.value.trim()))) t.value = VAC[type].n;
+      else if (!vac && names.includes(t.value.trim())) t.value = "";
+      const ok = this._vacPeople().map((p) => p.calendar);
+      form.querySelectorAll('input[name="cal"]').forEach((i) => {
+        const hide = vac && !ok.includes(i.value);
+        i.parentElement.style.display = hide ? "none" : "";
+        if (hide) i.checked = false;
+      });
+    }
+    _vacYear(d) {
+      const m0 = (+this.cfg.calendar.vacation?.year_start || 9) - 1;
+      return d.getMonth() >= m0 ? d.getFullYear() : d.getFullYear() - 1;
+    }
+    async _loadVacation() {
+      const y = this.ui.vacYear, m0 = (+this.cfg.calendar.vacation?.year_start || 9) - 1;
+      const from = new Date(y, m0, 1), to = new Date(y + 1, m0, 1), rows = [];
+      let failed = false;
+      try {
+        const u = await this._hass.callWS({ type: "frontend/get_user_data", key: "familieskaerm_ferie" });
+        this.data.vacDays = u?.value || {};
+      } catch (e) {}
+      for (const p of this._vacPeople()) {
+        const set = { ferie: new Set(), feriefri: new Set() }, list = [];
+        try {
+          const evs = await this._hass.callApi("GET", `calendars/${p.calendar}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+          for (const e of evs || []) {
+            if (!e.start?.date) continue;
+            const ev = { title: e.summary || "", desc: e.description || "", allDay: true, start: new Date(e.start.date + "T00:00:00"), end: new Date(e.end.date + "T00:00:00") };
+            const t = vacType(ev);
+            if (!t) continue;
+            let n = 0;
+            for (let d = ev.start < from ? from : ev.start; d < ev.end && d < to; d = addDays(d, 1)) {
+              if (d.getDay() % 6 === 0 || dkHolidays(d.getFullYear())[`${d.getMonth()}-${d.getDate()}`]?.red) continue; // weekend og helligdage koster ikke
+              n++;
+              set[t].add(ymd(d));
+            }
+            list.push({ ...ev, t, n });
+          }
+        } catch (e) {
+          failed = true;
+        }
+        list.sort((a, b) => a.start - b.start);
+        rows.push({ p, set, list });
+      }
+      if (this.ui.vacYear !== y) return; // der er bladret videre imens
+      this.data.vac = { y, rows, failed };
+      this._render();
+    }
+    _vacAllow(name, t) {
+      return this.data.vacDays?.[`${name}|${t}`] ?? this.cfg.calendar.vacation?.days?.[name]?.[t] ?? null;
+    }
+    vVacation() {
+      const y = this.ui.vacYear, V = this.data.vac, today = ymd(new Date());
+      const ready = V && V.y === y, m0 = (+this.cfg.calendar.vacation?.year_start || 9) - 1;
+      const per = `1. ${MON3[m0]} ${y} – ${new Date(y + 1, m0, 0).getDate()}. ${MON3[(m0 + 11) % 12]} ${m0 ? y + 1 : y}`;
+      const cell = (x, col = "#eee", w = 1) => `<span style="flex:${w};text-align:right;font-weight:700;color:${col}">${x}</span>`;
+      const sm = "width:34px;height:32px;padding:0;font-size:17px;flex:none";
+      const person = ({ p, set, list }) => `<div class="tile" style="padding:14px 16px;border-top:3px solid ${esc(p.color)}">
+        <div style="font-size:17px;font-weight:700;color:${esc(p.color)}">${esc(p.name)}</div>
+        <div class="row" style="gap:6px;font-size:11px;letter-spacing:.4px;color:#a7a7ad;margin-top:8px"><span style="flex:1.9"></span><span style="flex:1;text-align:right">HOLDT</span><span style="flex:1;text-align:right">PLANLAGT</span><span style="flex:1;text-align:right">TILBAGE</span></div>
+        ${Object.entries(VAC).map(([t, x]) => {
+          const all = [...set[t]], used = all.filter((d) => d <= today).length, al = this._vacAllow(p.name, t), rest = al == null ? null : al - all.length;
+          return `<div class="sep" style="padding:8px 0"><div class="row" style="gap:6px;font-size:15px"><span style="flex:1.9;font-weight:600;white-space:nowrap">${x.ic} ${x.pl}</span>${cell(used)}${cell(all.length - used)}${cell(rest == null ? "–" : rest, rest == null ? "#8e8e93" : rest < 0 ? "#e59ab0" : "#b9d0c6")}</div>
+            <div class="row muted" style="gap:8px;font-size:12.5px;margin-top:4px"><span style="flex:1">${al == null ? "Dage om året er ikke sat" : `Dage om året: <b style="color:#eee">${al}</b>`}</span><button type="button" data-a="vacdays" data-v="${esc(`${p.name}|${t}|-1`)}" class="btn" style="${sm}">−</button><button type="button" data-a="vacdays" data-v="${esc(`${p.name}|${t}|1`)}" class="btn" style="${sm}">+</button></div></div>`;
+        }).join("")}
+        <div class="sep" style="padding-top:8px;max-height:150px;overflow:auto">${list.length ? list.map((e) => { const l = addDays(e.end, -1); return `<div class="row" style="gap:8px;font-size:13px;padding:3px 0"><span class="ellipsis" style="flex:1">${evT(e)}</span><span class="muted" style="white-space:nowrap">${e.start.getDate()}. ${MON3[e.start.getMonth()]}${sameDay(e.start, l) ? "" : ` – ${l.getDate()}. ${MON3[l.getMonth()]}`}</span><b style="width:52px;text-align:right">${e.n} ${e.n === 1 ? "dag" : "dage"}</b></div>`; }).join("") : `<div class="muted" style="font-size:13px">Ingen ferie i perioden endnu.</div>`}</div></div>`;
+      return `<div class="overlay"><div class="dialog" style="width:860px;max-height:660px;overflow:auto">
+        <div class="between"><h3 style="margin:0">🏖️ Ferie og feriefridage</h3><div class="row" style="gap:6px"><button data-a="vacnav" data-v="-1" class="btn" style="width:40px;height:34px">‹</button><b style="min-width:210px;text-align:center;font-size:14.5px">${per}</b><button data-a="vacnav" data-v="1" class="btn" style="width:40px;height:34px">›</button><button data-a="close" class="muted" style="font-size:22px;margin-left:8px;width:36px;height:36px">×</button></div></div>
+        <div class="muted" style="font-size:12.5px;margin:8px 0 12px">Kun hverdage tæller. Weekender og helligdage trækkes ikke fra.</div>
+        ${!ready ? `<div class="muted">Henter ferie …</div>` : `${V.failed ? `<div style="color:#e6bcc0;font-size:13px;margin-bottom:8px">En kalender kunne ikke hentes, så tallene kan mangle dage.</div>` : ""}<div style="display:grid;grid-template-columns:repeat(${Math.min(2, V.rows.length)},1fr);gap:12px">${V.rows.map(person).join("")}</div>`}
+      </div></div>`;
+    }
     vEventDialog() {
       const d = this.ui.calDay;
       const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -4519,6 +4634,7 @@
       const def = this.cfg.calendar.default_create;
       return `<div class="overlay"><form class="dialog" data-f="event" style="width:560px">
         <div class="between"><h3>Ny aftale</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        ${this._vacPeople().length ? this._vacTypePick("") : ""}
         <input name="title" placeholder="Hvad skal der ske?" required>
         <div class="muted" style="font-size:12.5px;margin:2px 0 6px">Hvem</div>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">${mem
@@ -4526,13 +4642,14 @@
             (p, i) => `<label style="cursor:pointer"><input type="radio" name="cal" value="${esc(p.calendar)}" ${p.calendar === (this.ui.newCal || def) || (!def && !this.ui.newCal && i === 0) ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:17px;border:1.5px solid ${esc(p.color)};font-size:14px;font-weight:600;--c:${esc(p.color)}"><i style="width:10px;height:10px;border-radius:50%;background:${esc(p.color)}"></i>${esc(p.name)}</span></label>`
           )
           .join("")}</div>
-        <div class="row"><input name="date" type="date" value="${iso}" required><input name="time" type="time" placeholder="Fra"><input name="tend" type="time" placeholder="Til"></div>
-        <div class="muted" style="font-size:12px;margin:-4px 0 8px">Uden klokkeslæt bliver det en heldagsaftale. Uden sluttid varer den en time.</div>
+        <div class="row"><input name="date" type="date" value="${iso}" data-prev="${iso}" required><span class="vaconly muted" style="margin-bottom:10px;white-space:nowrap">til og med</span><input class="vaconly" name="dend" type="date" value="${iso}"><input class="aptonly" name="time" type="time" placeholder="Fra"><input class="aptonly" name="tend" type="time" placeholder="Til"></div>
+        <div class="vaconly muted" style="font-size:12px;margin:-4px 0 8px">Kun hverdage tæller. Weekender og helligdage trækkes ikke fra.</div>
+        <div class="aptonly"><div class="muted" style="font-size:12px;margin:-4px 0 8px">Uden klokkeslæt bliver det en heldagsaftale. Uden sluttid varer den en time.</div>
         <div class="row" style="gap:8px;align-items:center"><span class="muted" style="font-size:12.5px;width:64px">Gentag</span>
           <select name="rep" style="flex:1.4;margin:0">${[["", "Ingen gentagelse"], ["FREQ=DAILY", "Hver dag"], ["FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "Hverdage (man–fre)"], ["FREQ=WEEKLY", "Hver uge"], ["FREQ=WEEKLY;INTERVAL=2", "Hver 2. uge"], ["FREQ=MONTHLY", "Hver måned (samme dato)"], ["MONTHLY_POS", "Hver måned (fx 2. tirsdag)"], ["FREQ=YEARLY", "Hvert år"]].map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
           <select name="repend" style="flex:1;margin:0"><option value="">Uden slut</option><option value="count">Antal gange …</option><option value="until">Indtil dato …</option></select></div>
         <div class="row" style="gap:8px;margin-top:6px"><span style="width:64px"></span><input name="repn" type="number" min="1" max="500" placeholder="Antal gange" style="flex:1;margin:0"><input name="repuntil" type="date" style="flex:1;margin:0"></div>
-        <div class="muted" style="font-size:12px;margin:2px 0 8px 72px">Udfyld antal eller slutdato kun hvis gentagelsen skal stoppe.</div>
+        <div class="muted" style="font-size:12px;margin:2px 0 8px 72px">Udfyld antal eller slutdato kun hvis gentagelsen skal stoppe.</div></div>
         <input name="where" placeholder="Sted (valgfrit)">
         <div class="row" style="margin-top:6px"><button type="button" data-a="close" class="btn" style="flex:1">Annuller</button><button type="submit" class="btn primary" style="flex:1">Opret</button></div>
       </form></div>`;
@@ -4559,16 +4676,18 @@
       const mem = this._members().filter((p) => p.calendar === ev.cal || (this._calCan(p.calendar, 1) && this._calCan(ev.cal, 2)));
       const pick = (name, val, on, html, col) => `<label style="cursor:pointer"><input type="radio" name="${name}" value="${esc(val)}" ${on ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px;border-radius:18px;border:1.5px solid ${esc(col)};font-size:14px;font-weight:600;--c:${esc(col)}">${html}</span></label>`;
       const lbl = (t) => `<div class="muted" style="font-size:12.5px;margin-bottom:4px">${t}</div>`;
+      const isP = this._vacPeople().some((p) => p.calendar === ev.cal), vt = isP ? vacType(ev) : "";
       const birth = /\((?:f\.|født|gift)\s*\d{4}\)\s*$/i.test(ev.title);
-      return `<div class="overlay"><form class="dialog" data-f="evedit" style="width:560px">
+      return `<div class="overlay"><form class="dialog${vt ? " isvac" : ""}" data-f="evedit" style="width:560px">
         <div class="between"><h3>Ret aftale</h3>${x}</div>
+        ${isP ? this._vacTypePick(vt) : ""}
         <input name="title" value="${esc(ev.title)}" placeholder="Hvad skal der ske?" required autocomplete="off">
         ${birth ? `<div class="muted" style="font-size:12px;margin:-4px 0 10px">Behold årstallet i parentes, så regnes alderen ud.</div>` : ""}
         ${lbl("Hvem")}<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">${mem.map((p) => pick("cal", p.calendar, p.calendar === ev.cal, `<i style="width:10px;height:10px;border-radius:50%;background:${esc(p.color)}"></i>${esc(p.name)}`, p.color)).join("")}</div>
         <div class="row" style="align-items:flex-end"><label style="flex:1">${lbl("Fra dag")}<input name="date" type="date" value="${ymd(ev.start)}" data-prev="${ymd(ev.start)}" required></label>
           <label style="flex:1">${lbl("Til dag")}<input name="dend" type="date" value="${ymd(last)}" required></label>
-          <label style="cursor:pointer;margin-bottom:10px"><input type="checkbox" name="allday" ${ev.allDay ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;height:44px;padding:0 14px;border-radius:10px;border:1.5px solid #6d8883;font-size:14px;font-weight:600;--c:#6d8883">Hele dagen</span></label></div>
-        <div class="row times"><label style="flex:1">${lbl("Fra kl.")}<input name="time" type="time" value="${ev.allDay ? "09:00" : hm(ev.start)}" data-prev="${ev.allDay ? "09:00" : hm(ev.start)}"></label>
+          <label class="aptonly" style="cursor:pointer;margin-bottom:10px"><input type="checkbox" name="allday" ${ev.allDay ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;height:44px;padding:0 14px;border-radius:10px;border:1.5px solid #6d8883;font-size:14px;font-weight:600;--c:#6d8883">Hele dagen</span></label></div>
+        <div class="row times aptonly"><label style="flex:1">${lbl("Fra kl.")}<input name="time" type="time" value="${ev.allDay ? "09:00" : hm(ev.start)}" data-prev="${ev.allDay ? "09:00" : hm(ev.start)}"></label>
           <label style="flex:1">${lbl("Til kl.")}<input name="tend" type="time" value="${ev.allDay ? "10:00" : hm(ev.end)}"></label></div>
         <input name="where" value="${esc(ev.where || "")}" placeholder="Sted (valgfrit)" autocomplete="off">
         ${ev.rrule ? `${lbl(`Aftalen gentages ${rruleText(ev.rrule)}. Hvad skal rettes eller slettes?`)}<div class="row" style="gap:8px;margin-bottom:12px">${pick("scope", "one", !birth, "Kun denne dag", "#c9b866")}${pick("scope", "all", birth, "Denne og alle kommende", "#c9b866")}</div>` : ""}
@@ -4607,7 +4726,7 @@
     async _evSave(ev, n) {
       const ws = (m) => this._hass.callWS(m);
       const event = { summary: n.title, location: n.where, dtstart: n.allDay ? ymd(n.start) : isoTz(n.start), dtend: n.allDay ? ymd(n.end) : isoTz(n.end) };
-      if (ev.desc) event.description = ev.desc;
+      if (n.desc || ev.desc) event.description = n.desc || "";
       if (!n.all || !ev.rrule) {
         if (n.cal === ev.cal) return ws({ type: "calendar/event/update", entity_id: ev.cal, uid: ev.uid, ...(ev.rid ? { recurrence_id: ev.rid } : {}), event });
         // Ny person = anden kalender. Opret først, slet bagefter, så intet kan gå tabt.
@@ -5560,6 +5679,23 @@
           if (ev) { const pl = shiftPlan(ev); this.ui.dialog = null; this._saveShift(ev, pl.ps, pl.pe); }
           break;
         }
+        case "vacation":
+          this.ui.vacYear = this._vacYear(this.ui.calDay || new Date());
+          this.data.vac = null;
+          this.ui.dialog = "vacation";
+          this._loadVacation();
+          break;
+        case "vacnav":
+          this.ui.vacYear += +v;
+          this._loadVacation();
+          break;
+        case "vacdays": { // dage om året gemmes i Home Assistant på brugeren, så de også gælder på andre skærme
+          const [name, t, step] = v.split("|"), cur = this._vacAllow(name, t);
+          const n = cur == null ? (t === "ferie" ? 25 : 5) : Math.max(0, cur + +step);
+          this.data.vacDays = { ...(this.data.vacDays || {}), [`${name}|${t}`]: n };
+          this._hass.callWS({ type: "frontend/set_user_data", key: "familieskaerm_ferie", value: this.data.vacDays }).catch((e) => this._toast("Kunne ikke gemme: " + (e.message || e.code || "fejl")));
+          break;
+        }
         case "timesheet":
           this.ui.tsName = v;
           this.ui.tsMonth = this.ui.tsMonth || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -5787,7 +5923,25 @@
         if (text) this._searchMusic(text);
         return;
       }
-      if (f === "event") {
+      const vac = (f === "event" || f === "evedit") && fd.get("type") ? String(fd.get("type")) : "";
+      if (vac && !fd.get("cal")) return void this._toast("Vælg først, hvem ferien gælder for");
+      if (f === "event" && vac) {
+        const date = fd.get("date"), last = fd.get("dend") > date ? fd.get("dend") : date;
+        const ev = { summary: fd.get("title").trim() || VAC[vac].n, description: vacDesc("", vac), dtstart: date, dtend: ymd(addDays(new Date(last + "T00:00:00"), 1)) };
+        if ((fd.get("where") || "").trim()) ev.location = fd.get("where").trim();
+        const btn = form.querySelector('[type="submit"]');
+        btn.disabled = true;
+        this.shadowRoot.activeElement?.blur?.();
+        try {
+          await this._hass.callWS({ type: "calendar/event/create", entity_id: fd.get("cal"), event: ev });
+        } catch (e) {
+          btn.disabled = false;
+          return void this._toast("Kunne ikke oprette: " + (e.message || e.code || "fejl"));
+        }
+        this.ui.dialog = null;
+        this._toast(`${VAC[vac].n} oprettet`);
+        await this._loadEvents();
+      } else if (f === "event") {
         const title = fd.get("title");
         const date = fd.get("date");
         const time = fd.get("time");
@@ -5832,7 +5986,7 @@
         } else await this.call("calendar", "create_event", data);
         await this._loadEvents();
       } else if (f === "evedit") {
-        const ev = this.ui.editEv, allDay = !!fd.get("allday");
+        const ev = this.ui.editEv, allDay = !!vac || !!fd.get("allday");
         const at = (d, t) => new Date(`${d}T${allDay ? "00:00" : t || "09:00"}`);
         const start = at(fd.get("date"), fd.get("time"));
         let end = at(fd.get("dend"), fd.get("tend") || fd.get("time"));
@@ -5844,7 +5998,7 @@
         btns.forEach((b) => (b.disabled = true));
         this.shadowRoot.activeElement?.blur?.();
         try {
-          await this._evSave(ev, { title: fd.get("title").trim() || ev.title, where: (fd.get("where") || "").trim(), cal: fd.get("cal") || ev.cal, all: fd.get("scope") === "all", allDay, start, end });
+          await this._evSave(ev, { title: fd.get("title").trim() || ev.title, where: (fd.get("where") || "").trim(), cal: fd.get("cal") || ev.cal, all: fd.get("scope") === "all", allDay, start, end, desc: fd.has("type") ? vacDesc(ev.desc, vac, fd.get("title")) : ev.desc });
         } catch (err) {
           btns.forEach((b) => (b.disabled = false));
           this._toast("Kunne ikke gemme: " + (err.message || err.code || "fejl"));
