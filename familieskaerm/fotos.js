@@ -250,6 +250,7 @@
       item.fav = !item.fav;
       try {
         await this.hass.callApi("POST", `${API}/favourite`, { kind, id: item.key, on: item.fav });
+        if (this.mem) this.mem.id = "";
       } catch (e) {
         item.fav = !item.fav;
         this.host._toast("Favoritten kunne ikke gemmes");
@@ -502,9 +503,9 @@
         el.className = "fsm";
         el.addEventListener("click", (e) => {
           const b = e.target.closest("[data-at]");
-          if (b) this.play({ source: "day", spread: this.mem.spread, at: +b.dataset.at });
+          if (b) this.play({ ...this.mem.scope, at: +b.dataset.at });
         });
-        this.mem = { el, id: "", slot: -1, picks: [], spread: 0, retry: 0, busy: false };
+        this.mem = { el, id: "", slot: -1, picks: [], scope: null, retry: 0, busy: false };
       }
       this._style(this.host.shadowRoot);
       this._updateMemories();
@@ -513,7 +514,7 @@
 
     async _updateMemories() {
       const m = this.mem, now = Date.now();
-      const id = `${new Date(now).toDateString()}/${this.status?.revision}`;
+      const id = `${new Date(now).toDateString()}/${new Date(now).getHours()}/${this.status?.revision}`; // nye favoritter ses senest efter en time
       const slot = Math.floor(now / MEMORY_TIME);
       if (m.busy || now < m.retry || (m.id === id && m.slot === slot)) return;
       m.busy = true;
@@ -531,37 +532,39 @@
       }
     }
 
-    // Først ét billede fra hvert år, så endnu et fra hvert år osv. Favoritter og liggende billeder går forrest.
+    // Kun billeder med hjerte vises, for telefonernes album rummer også kvitteringer, skærmbilleder og lignende.
+    // Først fra selve datoen, så fra dagene omkring og til sidst blandt alle favoritter.
     async _pickMemories(now) {
-      let spread = 0, years;
-      for (const days of [0, 3]) {
-        spread = days;
-        years = new Map();
-        for (let offset = 0, total = 1; offset < Math.min(total, 1000); offset += 200) {
-          const res = await this.query("photos", { source: "day", spread, offset, limit: 200 });
+      let scope, found = [];
+      for (scope of [{ source: "day", spread: 0 }, { source: "day", spread: 3 }, { source: "day", spread: 7 }, { source: "favourites" }]) {
+        const list = [];
+        for (let offset = 0, total = 1; offset < Math.min(total, 6000); offset += 200) {
+          const res = await this.query("photos", { ...scope, offset, limit: 200 });
           total = res.total;
           res.items.forEach((p, i) => {
-            const n = age(p, now);
-            if (!n) return;
-            if (!years.has(n)) years.set(n, []);
-            years.get(n).push({ ...p, at: offset + i, age: n, luck: hash(p.key + now.toDateString()) });
+            const years = age(p, now);
+            if (p.fav && years) list.push({ ...p, at: offset + i, age: years, luck: hash(p.key + now.toDateString()) });
           });
         }
-        if (years.size) break;
+        if (list.length > found.length) {
+          found = list;
+          this.mem.scope = scope;
+        }
+        if (found.length > 1) break;
       }
-      const best = (a, b) => b.fav - a.fav || (b.w > b.h) - (a.w > a.h) || a.luck - b.luck;
-      for (const list of years.values()) list.sort(best);
-      const picks = [];
-      for (let round = 0; round < 6; round++) {
-        picks.push(...[...years.values()].map((list) => list[round]).filter(Boolean).sort((a, b) => a.luck - b.luck));
+      // Ét billede fra hvert år, så endnu et fra hvert år osv., så de to viste er fra hver sin tid
+      const years = new Map();
+      for (const p of found.sort((a, b) => a.luck - b.luck)) years.set(p.age, [...(years.get(p.age) || []), p]);
+      this.mem.picks = [];
+      for (let round = 0; this.mem.picks.length < Math.min(found.length, 100); round++) {
+        for (const list of years.values()) if (list[round]) this.mem.picks.push(list[round]);
       }
-      Object.assign(this.mem, { picks, spread });
     }
 
     async _showMemories(slot) {
       const { el, picks } = this.mem;
       if (!picks.length) {
-        el.innerHTML = `<div class="none">Ingen billeder fra dagene omkring i dag</div>`;
+        el.innerHTML = `<div class="none">Sæt hjerte på billeder i Fotos, så vises de her</div>`;
         return;
       }
       const count = Math.min(2, picks.length);
@@ -589,7 +592,7 @@
       cell.dataset.at = p.at;
       if (cell.dataset.key === p.key) return;
       cell.dataset.key = p.key;
-      const ago = `${this.mem.spread ? "" : "I dag for "}${p.age} år siden`;
+      const ago = yearsAgo(p) || `${p.age} år siden`;
       cell.setAttribute("aria-label", `Vis minde fra ${dateText(p)}`);
       const pic = document.createElement("div");
       pic.className = "pic";
