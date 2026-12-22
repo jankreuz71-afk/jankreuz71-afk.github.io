@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.57";
+  const VERSION = "0.58";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1490,6 +1490,23 @@
     }
 
     async _loadBrowse() {
+      try {
+        const all = await this._sp("library", { kind: "playlists" });
+        if (!Array.isArray(all)) throw new Error("Uventet svar");
+        this.data.browse.playlists = all;
+        this._fsSpotify = true;
+        this._schedule();
+        for (const k of ["liked", "albums", "artists", "shows", "recent", "top"]) {
+          try {
+            this.data.browse[k] = await this._sp("library", { kind: k });
+          } catch (e) {
+            this.data.browse[k] = this.data.browse[k] || [];
+          }
+        }
+        return;
+      } catch (e) {
+        if (this._fsSpotify) return; // midlertidig fejl: behold det, der allerede er hentet
+      }
       // Gennemse via en afspiller der understøtter det (Spotify-kontoen kun når en enhed er aktiv; Sonos altid)
       const sp = this.cfg.spotify || {};
       const cands = [sp.entity, ...(sp.speakers || []).map((x) => x.entity)].filter((x) => this.s(x));
@@ -3048,13 +3065,6 @@
       const vol = Math.round((a.volume_level || 0) * 100);
       const spk = this._sonosList();
       const sources = spk.length ? [] : (this.cfg.spotify.sources?.length ? this.cfg.spotify.sources : a.source_list) || [];
-      const tab = this.ui.musicTab;
-      const sub = this.ui.musicSub;
-      const items = this._musicItems();
-      const per = 18;
-      const pages = Math.max(1, Math.ceil(items.length / per));
-      const pg = Math.min(this.ui.musicPage, pages - 1);
-      const tabBtn = (k, l) => `<button data-a="mtab" data-v="${k}" class="btn" style="height:38px;padding:0 9px;border-radius:19px;font-size:13px;white-space:nowrap;${tab === k ? "background:var(--accent);border-color:var(--accent)" : ""}">${l}</button>`;
       const H = spk.length ? 531 : 648; // højttalerne ligger fast i bunden
       return `
       <div class="card" style="left:0;top:0;width:486px;height:${H}px">
@@ -3082,60 +3092,115 @@
           .map((s) => `<button data-a="src" data-v="${esc(s)}" class="pill" style="padding:8px 13px;${s === a.source ? "background:var(--accent);color:#fff" : ""}">${esc(s)}</button>`)
           .join("")}</div>` : ""}
       </div>
-      <div class="card" style="left:495px;top:0;width:753px;height:${H}px">
-        <div class="between"><div class="row" style="gap:4px;min-width:0">${
-          sub
-            ? `<button data-a="mback" class="btn" style="height:38px;padding:0 14px;border-radius:19px;flex:none">‹ Tilbage</button><b class="ellipsis" style="font-size:16px;margin-left:8px">${esc(sub.title)}</b>`
-            : tabBtn("playlists", "Playlister") + tabBtn("liked", "Likede sange") + tabBtn("albums", "Album") + tabBtn("artists", "Kunstnere") + tabBtn("shows", "Podcasts") + tabBtn("recent", "Senest") + tabBtn("top", "Mest hørte")
-        }</div>
-          <div class="row" style="gap:6px;flex:none"><span class="muted" style="font-size:13px;white-space:nowrap">${pg + 1} / ${pages}</span><button data-a="mpage" data-v="-1" class="btn" style="width:38px;height:38px;border-radius:19px">‹</button><button data-a="mpage" data-v="1" class="btn" style="width:38px;height:38px;border-radius:19px">›</button></div></div>
-        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 12px;margin-top:14px">
-          ${
-            items.length
-              ? items
-                  .slice(pg * per, pg * per + per)
-                  .map(
-                    (it, i) => `<button data-a="playitem" data-v="${pg * per + i}" style="text-align:left;min-width:0">
-            <div style="position:relative;width:100%;aspect-ratio:1;border-radius:10px;background:#2a2a2e;overflow:hidden">${
-              safeUrl(it.thumbnail) ? `<img src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : ""
-            }<span style="position:absolute;right:6px;bottom:6px;width:30px;height:30px;border-radius:15px;background:#8fb3ad;display:flex;align-items:center;justify-content:center">${this._opens(it) ? `<b style="font-size:18px;line-height:1">›</b>` : I.play(13)}</span></div>
-            <div class="ellipsis" style="font-weight:600;font-size:13.5px;margin-top:6px">${esc(it.title)}</div></button>`
-                  )
-                  .join("")
-              : `<div class="muted" style="grid-column:1/-1;font-size:14px">${sub?.failed ? "Kunne ikke hentes fra Spotify" : sub ? (sub.items ? "Ingen fundet" : "Henter fra Spotify …") : this.data.browse[tab] ? "Ingen fundet på jeres Spotify" : this._browseVia ? "Henter fra Spotify …" : "Kan ikke gennemse Spotify – tilføj Sonos-højttalere under spotify.speakers"}</div>`
-          }
-        </div>
-      </div>
+      <div class="card" style="left:495px;top:0;width:753px;height:${H}px">${this._musicPanel()}</div>
       ${spk.length ? this._sonosBar(id, spk) : ""}`;
     }
 
-    _musicItems() {
-      return (this.ui.musicSub ? this.ui.musicSub.items : this.data.browse[this.ui.musicTab]) || [];
+    // Biblioteket: Spotifys egne lister, søgning og åbning af playlister, album, kunstnere og podcasts
+    _musicPanel() {
+      const tab = this.ui.musicTab, sub = this.ui.musicSub, q = this.ui.musicQ;
+      const items = this._musicItems();
+      const per = 18;
+      const pages = Math.max(1, Math.ceil(items.length / per));
+      const pg = Math.min(this.ui.musicPage, pages - 1);
+      const chip = (act, k, l, on) => `<button data-a="${act}" data-v="${k}" class="btn" style="height:38px;padding:0 ${act === "mtab" ? 10 : 13}px;border-radius:19px;font-size:13px;white-space:nowrap;flex:none;${on ? "background:var(--accent);border-color:var(--accent)" : ""}">${l}</button>`;
+      const tabs = [["playlists", "Playlister"], ["liked", "Likede sange"], ["albums", "Album"], ["artists", "Kunstnere"], ["shows", "Podcast"], ["recent", "Senest"], ["top", "Top"]];
+      const back = `<button data-a="mback" class="btn" style="height:38px;padding:0 14px;border-radius:19px;flex:none">‹ Tilbage</button>`;
+      const head = sub
+        ? `${back}<b class="ellipsis" style="font-size:16px;margin:0 6px;flex:1">${esc(sub.title)}</b>`
+        : tab === "search"
+          ? `${back}<form data-f="msearch" style="display:flex;gap:6px;flex:1"><input name="q" value="${esc(q?.text || "")}" placeholder="Søg på Spotify" enterkeyhint="search" autocomplete="off" autocorrect="off" style="flex:1;min-width:0;height:38px;border-radius:19px;border:1px solid #3a3a3f;background:#26262a;color:#fff;padding:0 16px;font:inherit;font-size:16px;outline:none"><button class="btn primary" style="height:38px;padding:0 16px;border-radius:19px">Søg</button></form>`
+          : `${this._fsSpotify ? `<button data-a="mtab" data-v="search" aria-label="Søg" class="btn" style="width:38px;height:38px;border-radius:19px;padding:0;flex:none"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>` : ""}${tabs.map(([k, l]) => chip("mtab", k, l, tab === k)).join("")}`;
+      const pager = pages > 1 ? `<div class="row" style="gap:4px;flex:none"><span class="muted" style="font-size:12px;white-space:nowrap">${pg + 1}/${pages}</span><button data-a="mpage" data-v="-1" class="btn" aria-label="Forrige" style="width:34px;height:38px;padding:0;border-radius:17px">‹</button><button data-a="mpage" data-v="1" class="btn" aria-label="Næste" style="width:34px;height:38px;padding:0;border-radius:17px">›</button></div>` : "";
+      const isTrack = (it) => /(track|episode)$/.test(it?.media_content_type || "");
+      const rows = items.length > 0 && items.every(isTrack);
+      const kinds = !sub && tab === "search" && q?.res ? `<div class="row" style="gap:4px;margin-top:10px">${[["track", "Sange"], ["artist", "Kunstnere"], ["album", "Album"], ["playlist", "Playlister"], ["show", "Podcast"]].map(([k, l]) => chip("mkind", k, l, q.kind === k)).join("")}</div>` : "";
+      // Afspil-linje over sanglister
+      const canAll = (sub && (sub.src || rows)) || (rows && (tab === "liked" || tab === "top"));
+      const bar = canAll ? `<div class="row" style="gap:6px;margin-top:10px"><button data-a="mall" data-v="0" class="btn primary" style="height:34px;padding:0 16px;border-radius:17px;font-size:13px">${I.play(12)} Afspil</button>${rows ? `<button data-a="mall" data-v="1" class="btn" style="height:34px;padding:0 14px;border-radius:17px;font-size:13px">${I.shuffle(14)} Bland</button>` : ""}${items.length ? `<span class="muted" style="font-size:12px;margin-left:6px">${items.length} ${rows ? "numre" : ""}</span>` : ""}</div>` : "";
+      const thumb = (it, sz) => `<span style="width:${sz};height:${sz};flex:none;border-radius:7px;background:#2a2a2e;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#55555a">${safeUrl(it.thumbnail) ? `<img loading="lazy" src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : I.note(16)}</span>`;
+      const now = this.a(this.player(), "media_title");
+      const shown = items.slice(pg * per, pg * per + per);
+      const row = (it, i) => `<button data-a="playitem" data-v="${pg * per + i}" style="display:flex;align-items:center;gap:10px;height:${kinds || bar ? 42 : 46}px;min-width:0;text-align:left;border-radius:9px;padding:0 6px">${thumb(it, "36px")}<span style="min-width:0;flex:1"><span class="ellipsis" style="display:block;font-weight:600;font-size:13.5px;${now && it.title === now ? "color:#8fb3ad" : ""}">${esc(it.title)}</span>${it.subtitle ? `<span class="muted ellipsis" style="display:block;font-size:11.5px">${esc(it.subtitle)}</span>` : ""}</span></button>`;
+      const round = (it) => (/artist$/.test(it.media_content_type || "") ? "50%" : "10px");
+      const w = kinds || bar ? 100 : 109; // mindre billeder, når der er en ekstra linje over
+      const tile = (it, i) => `<div style="position:relative;min-width:0;width:${w}px"><button data-a="openitem" data-v="${pg * per + i}" style="display:block;width:100%;text-align:left">
+            <span style="display:block;width:100%;aspect-ratio:1;border-radius:${round(it)};background:#2a2a2e;overflow:hidden">${safeUrl(it.thumbnail) ? `<img loading="lazy" src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : ""}</span>
+            <span class="ellipsis" style="display:block;font-weight:600;font-size:13px;margin-top:5px">${esc(it.title)}</span></button>${
+              /artist$/.test(it.media_content_type || "") ? "" : `<button data-a="playitem" data-v="${pg * per + i}" aria-label="Afspil ${esc(it.title)}" style="position:absolute;right:5px;top:${w - 41}px;width:36px;height:36px;border-radius:18px;background:#8fb3ad;display:flex;align-items:center;justify-content:center">${I.play(14)}</button>`
+            }</div>`;
+      const empty = sub
+        ? sub.failed || (sub.items ? "Ingen fundet" : "Henter fra Spotify …")
+        : tab === "search"
+          ? !q ? "Søg efter sange, kunstnere, album, playlister og podcasts." : q.failed || (q.res ? "Ingen fundet" : "Søger …")
+          : this.data.browse[tab] ? "Ingen fundet på jeres Spotify" : this._browseVia || this._fsSpotify ? "Henter fra Spotify …" : "Kan ikke gennemse Spotify – tilføj Sonos-højttalere under spotify.speakers";
+      return `<div class="between" style="gap:6px"><div class="row" style="gap:4px;min-width:0;flex:1">${head}</div>${pager}</div>${kinds}${bar}
+        ${
+          !items.length
+            ? `<div class="muted" style="font-size:14px;margin-top:16px">${esc(empty)}</div>`
+            : rows
+              ? `<div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(9,auto);grid-auto-flow:column;gap:0 14px;margin-top:10px">${shown.map(row).join("")}</div>`
+              : `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:${kinds || bar ? 7 : 12}px 12px;margin-top:${kinds || bar ? 10 : 14}px">${shown.map(tile).join("")}</div>`
+        }`;
     }
-    // Kunstnere og podcasts kan ikke afspilles direkte via Sonos: åbn albums/episoder i stedet
-    _opens(it) {
-      return /(artist|show)$/.test(it?.media_content_type || "");
+    _musicItems() {
+      if (this.ui.musicSub) return this.ui.musicSub.items || [];
+      if (this.ui.musicTab === "search") return this.ui.musicQ?.res?.[this.ui.musicQ.kind] || [];
+      return this.data.browse[this.ui.musicTab] || [];
+    }
+    // spotify:playlist:… ud fra begge former for id
+    _spUri(it) {
+      return it?.uri || /spotify:\w+:\w+$/.exec(decodeURIComponent(it?.media_content_id || ""))?.[0] || null;
+    }
+    // Egen integration (familie_spotify): alle elementer, søgning og "senest brugt". Findes den ikke, bruges HA's egen liste (48 stk.)
+    async _sp(cmd, data) {
+      return this._hass.callWS({ type: `familie_spotify/${cmd}`, ...data });
+    }
+    _used(uri) {
+      if (this._fsSpotify && uri) this._sp("used", { uri }).then(() => ["playlists", "albums", "artists", "shows"].forEach((k) => {
+        // flyt straks det brugte forrest, så rækkefølgen passer næste gang listen vises
+        const l = this.data.browse[k], n = (l || []).findIndex((x) => this._spUri(x) === uri);
+        if (n > 0) this.data.browse[k] = [l[n], ...l.slice(0, n), ...l.slice(n + 1)];
+      })).catch(() => {});
     }
     async _openMusic(it) {
-      const sub = (this.ui.musicSub = { title: it.title, items: null });
+      const uri = this._spUri(it), artist = /artist$/.test(it.media_content_type || "");
+      const sub = { title: it.title, items: null, src: artist ? null : it, uri, up: this.ui.musicSub, page: this.ui.musicPage };
+      this.ui.musicSub = sub;
       this.ui.musicPage = 0;
       try {
-        const r = await this._hass.callWS({ type: "media_player/browse_media", entity_id: this._browseVia, media_content_id: it.media_content_id, media_content_type: it.media_content_type });
-        sub.items = r.children || [];
+        sub.items = this._fsSpotify && uri
+          ? await this._sp("open", { uri })
+          : (await this._hass.callWS({ type: "media_player/browse_media", entity_id: this._browseVia, media_content_id: it.media_content_id, media_content_type: it.media_content_type })).children || [];
       } catch (e) {
-        sub.failed = true;
+        sub.failed = e?.code === "spotify" && e.message ? e.message : "Kunne ikke hentes fra Spotify";
+      }
+      this._schedule();
+    }
+    async _searchMusic(text) {
+      const q = (this.ui.musicQ = { text, res: null, kind: this.ui.musicQ?.kind || "track" });
+      this.ui.musicPage = 0;
+      this._schedule();
+      try {
+        q.res = await this._sp("search", { q: text });
+        if (!q.res[q.kind]?.length) q.kind = Object.keys(q.res).find((k) => q.res[k].length) || q.kind;
+      } catch (e) {
+        q.failed = e?.message || "Spotify svarede ikke";
       }
       this._schedule();
     }
     // En sang afspilles straks, og de næste sange på listen lægges i køen bagefter
     async _playMusic(items, i) {
       const it = items[i], id = this.player();
+      if (!it) return;
       const run = (this._playRun = (this._playRun || 0) + 1);
-      const isTrack = (x) => /track$/.test(x?.media_content_type || "");
+      const isTrack = (x) => /(track|episode)$/.test(x?.media_content_type || "");
       const data = (x) => ({ entity_id: id, media_content_id: x.media_content_id, media_content_type: x.media_content_type });
+      const src = isTrack(it) ? (this.ui.musicSub?.items?.includes(it) ? this.ui.musicSub.uri : null) : this._spUri(it);
+      this._used(src);
       await this.call("media_player", "play_media", data(it));
       if (!isTrack(it) || !this._sonosList().some((x) => x.entity === id)) return;
-      for (const x of items.slice(i + 1, i + 25).filter(isTrack)) {
+      for (const x of items.slice(i + 1, i + 50).filter(isTrack)) {
         if (run !== this._playRun) return; // der er valgt noget andet imens
         try {
           await this._hass.callService("media_player", "play_media", { ...data(x), enqueue: "add" });
@@ -3144,7 +3209,6 @@
         }
       }
     }
-
     // Alle Sonos-højttalere fast i bunden af Spotify-siden: vælg, spil med, lydløs og lydstyrke uden at skifte fane
     _sonosBar(master, spk) {
       const grp = this.a(master, "group_members") || [master];
@@ -4721,9 +4785,30 @@
           this.ui.musicPage = 0;
           this.ui.musicSub = null;
           break;
-        case "mback":
-          this.ui.musicSub = null;
+        case "mkind":
+          this.ui.musicQ.kind = v;
           this.ui.musicPage = 0;
+          break;
+        case "mall": {
+          const sub = this.ui.musicSub, items = this._musicItems();
+          if (+v) this._playMusic([...items].map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]), 0);
+          else if (sub?.src) this._playMusic([sub.src], 0);
+          else this._playMusic(items, 0);
+          break;
+        }
+        case "openitem": {
+          const it = this._musicItems()[+v];
+          if (it) this._openMusic(it);
+          break;
+        }
+        case "mback":
+          if (this.ui.musicSub) {
+            this.ui.musicPage = this.ui.musicSub.page || 0;
+            this.ui.musicSub = this.ui.musicSub.up || null;
+          } else {
+            this.ui.musicTab = "playlists";
+            this.ui.musicPage = 0;
+          }
           break;
         case "mpage": {
           const n = Math.max(1, Math.ceil(this._musicItems().length / 18));
@@ -4732,8 +4817,7 @@
         }
         case "playitem": {
           const items = this._musicItems(), it = items[+v];
-          if (this._opens(it)) this._openMusic(it);
-          else if (it) this._playMusic(items, +v);
+          if (it) this._playMusic(items, +v);
           break;
         }
         case "car_clim": {
@@ -5005,6 +5089,12 @@
     async _submit(form) {
       const f = form.dataset.f;
       const fd = new FormData(form);
+      if (f === "msearch") {
+        const text = (fd.get("q") || "").trim();
+        this.shadowRoot.activeElement?.blur();
+        if (text) this._searchMusic(text);
+        return;
+      }
       if (f === "event") {
         const title = fd.get("title");
         const date = fd.get("date");
