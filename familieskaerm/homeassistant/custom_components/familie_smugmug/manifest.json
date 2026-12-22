@@ -1,0 +1,11 @@
+{
+  "domain": "familie_smugmug",
+  "name": "Familieskærm SmugMug",
+  "codeowners": [],
+  "dependencies": ["http"],
+  "documentation": "https://github.com/jankreuz71-afk/jankreuz71-afk.github.io/tree/main/familieskaerm/homeassistant",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "1.0.0"
+}

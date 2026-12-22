@@ -1,0 +1,8 @@
+# SmugMug til familieskærmen. Læg filen i /config/packages/.
+# smugmug_oauth_header findes allerede i secrets.yaml og bruges uændret.
+familie_smugmug:
+  oauth_header: !secret smugmug_oauth_header
+  nickname: DIT-SMUGMUG-NAVN     # navnet foran .smugmug.com
+  cache_mb: 4096                 # plads til billeder på disken
+  cache_days: 60                 # slet billeder, der ikke er vist så længe
+  scan_minutes: 15               # hvor tit der ses efter nye billeder
