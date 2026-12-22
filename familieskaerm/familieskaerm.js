@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.54.2";
+  const VERSION = "0.55";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2865,10 +2865,11 @@
       const pages = Math.max(1, Math.ceil(items.length / per));
       const pg = Math.min(this.ui.musicPage, pages - 1);
       const tabBtn = (k, l) => `<button data-a="mtab" data-v="${k}" class="btn" style="height:38px;padding:0 16px;border-radius:19px;${tab === k ? "background:var(--accent);border-color:var(--accent)" : ""}">${l}</button>`;
+      const H = spk.length ? 531 : 648; // højttalerne ligger fast i bunden
       return `
-      <div class="card" style="left:0;top:0;width:486px;height:648px">
+      <div class="card" style="left:0;top:0;width:486px;height:${H}px">
         <div class="between"><span class="lbl">${playing ? "Spiller" : mp?.state === "paused" ? "Pause" : "Pause"}</span>${a.source ? `<span class="pill">${esc(a.source)}</span>` : ""}</div>
-        <div style="width:236px;height:236px;margin:14px auto 0;border-radius:16px;background:#2a2a2e;display:flex;align-items:center;justify-content:center;color:#55555a;overflow:hidden">${
+        <div style="width:220px;height:220px;margin:12px auto 0;border-radius:16px;background:#2a2a2e;display:flex;align-items:center;justify-content:center;color:#55555a;overflow:hidden">${
           safeUrl(a.entity_picture) ? `<img src="${esc(a.entity_picture)}" style="width:100%;height:100%;object-fit:cover">` : I.note(64)
         }</div>
         <div class="ellipsis" style="font-size:21px;font-weight:700;margin-top:18px">${esc(a.media_title || "Intet afspilles")}</div>
@@ -2885,18 +2886,16 @@
         <div class="row" style="gap:5px;margin-top:20px;align-items:flex-end"><span class="muted" style="margin-right:6px">${I.vol(14)}</span>
           ${Array.from({ length: 10 }, (_, i) => `<button data-a="vol" data-v="${(i + 1) / 10}" style="flex:1;height:${12 + i * 1.8}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? "#8fb3ad" : "#2e2e33"}"></button>`).join("")}
           <span class="muted" style="font-size:12px;width:40px;text-align:right">${vol}%</span></div>
-        <div class="lbl" style="margin-top:22px;font-size:11px">Afspil på</div>
-        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${spk
-          .map((x) => `<button data-a="speaker" data-v="${esc(x.entity)}" class="pill" style="padding:8px 13px;${x.entity === id ? "background:var(--accent);color:#fff" : ""}">${this.v(x.entity) === "playing" ? "♪ " : ""}${esc(x.name)}</button>`)
-          .join("")}${sources
+        ${sources.length ? `<div class="lbl" style="margin-top:22px;font-size:11px">Afspil på</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${sources
           .slice(0, 8)
           .map((s) => `<button data-a="src" data-v="${esc(s)}" class="pill" style="padding:8px 13px;${s === a.source ? "background:var(--accent);color:#fff" : ""}">${esc(s)}</button>`)
-          .join("")}</div>
+          .join("")}</div>` : ""}
       </div>
-      <div class="card" style="left:495px;top:0;width:753px;height:648px">
-        <div class="between"><div class="row" style="gap:8px">${tabBtn("playlists", "Playlister")}${tabBtn("albums", "Album")}${tabBtn("recent", "Senest afspillet")}${tabBtn("speakers", "🔊 Højttalere")}</div>
+      <div class="card" style="left:495px;top:0;width:753px;height:${H}px">
+        <div class="between"><div class="row" style="gap:8px">${tabBtn("playlists", "Playlister")}${tabBtn("albums", "Album")}${tabBtn("recent", "Senest afspillet")}</div>
           <div class="row" style="gap:8px"><span class="muted" style="font-size:13px">${pg + 1} / ${pages}</span><button data-a="mpage" data-v="-1" class="btn" style="width:38px;height:38px;border-radius:19px">‹</button><button data-a="mpage" data-v="1" class="btn" style="width:38px;height:38px;border-radius:19px">›</button></div></div>
-        ${tab === "speakers" ? this._sonosPanel(id, spk) : `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 12px;margin-top:14px">
+        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 12px;margin-top:14px">
           ${
             items.length
               ? items
@@ -2911,31 +2910,42 @@
                   .join("")
               : `<div class="muted" style="grid-column:1/-1;font-size:14px">${this._browseVia ? "Henter fra Spotify …" : "Kan ikke gennemse Spotify – tilføj Sonos-højttalere under spotify.speakers"}</div>`
           }
-        </div>`}
+        </div>
+      </div>
+      ${spk.length ? this._sonosBar(id, spk) : ""}`;
+    }
+
+    // Alle Sonos-højttalere fast i bunden af Spotify-siden: vælg, spil med, lydløs og lydstyrke uden at skifte fane
+    _sonosBar(master, spk) {
+      const grp = this.a(master, "group_members") || [master];
+      const vols = spk.map((x) => this._vol(x.entity));
+      const avg = Math.round(vols.reduce((p, c) => p + c, 0) / vols.length);
+      const allIn = spk.every((x) => grp.includes(x.entity));
+      const rnd = "width:38px;height:38px;border-radius:19px;padding:0;flex:none;";
+      const tile = (x, i) => {
+        const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = vols[i];
+        const isM = e === master, inG = grp.includes(e), muted = at.is_volume_muted, off = !st || st.state === "unavailable";
+        const sub = off ? "Ikke på nettet" : isM ? (st.state === "playing" ? "♪ Spiller" : "Valgt") : inG ? "Spiller med" : st.state === "playing" ? `♪ ${esc(at.media_title || "Spiller")}` : "Ledig";
+        return `<div style="flex:1 0 190px;min-width:0;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;position:relative;overflow:hidden;background:${inG ? "#232b2a" : "#1c1c1e"};border:1.5px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.4)" : "#2a2a2e"};${off ? "opacity:.45;" : ""}">
+          <div class="between" style="gap:5px"><button data-a="speaker" data-v="${esc(e)}" style="flex:1;min-width:0;height:38px;text-align:left"><div class="ellipsis" style="font-weight:700;font-size:14px">${esc(x.name)}</div><div class="ellipsis" style="font-size:11.5px;color:${inG ? "#a9c7c2" : "#8e8e93"}">${sub}</div></button>
+            ${isM ? "" : `<button data-a="sgroup" data-v="${esc(e)}" class="btn" aria-label="${inG ? "Fjern fra gruppen" : "Spil med"}" style="height:34px;border-radius:17px;padding:0 8px;flex:none;font-size:12px;white-space:nowrap;${inG ? "background:#8b9f96;border-color:#8b9f96;color:#111" : ""}">${inG ? "✓ Med" : "Tilføj"}</button>`}</div>
+          <div class="between" style="margin-top:8px"><button data-a="smute" data-v="${esc(e)}" class="btn" aria-label="Lydløs" style="${rnd}${muted ? "background:#9a676c;border-color:#9a676c;color:#fff" : ""}">${muted ? "🔇" : I.vol(14)}</button>
+            <div class="row" style="gap:4px"><button data-a="svolstep" data-v="${esc(e)}|-5" class="btn" aria-label="Lavere" style="${rnd}font-size:20px">−</button><span style="width:44px;text-align:center;font-weight:700;font-size:14px;${muted ? "color:#8e8e93" : ""}">${vol}%</span><button data-a="svolstep" data-v="${esc(e)}|5" class="btn" aria-label="Højere" style="${rnd}font-size:20px">+</button></div></div>
+          <i style="position:absolute;left:0;bottom:0;height:3px;width:${vol}%;background:${muted ? "#5a5a60" : "#8fb3ad"}"></i></div>`;
+      };
+      return `<div style="position:absolute;left:0;top:540px;width:1248px;height:108px;display:flex;gap:9px;overflow-x:auto">
+        ${spk.map(tile).join("")}
+        ${spk.length > 1 ? `<div style="flex:0 0 204px;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;background:#25231b;border:1.5px solid rgba(201,184,102,.45)">
+          <div class="row" style="gap:8px"><button data-a="sgall" class="btn" style="flex:1;height:38px;padding:0;border-radius:19px;font-size:13.5px;white-space:nowrap;${allIn ? "background:#8b9f96;border-color:#8b9f96;color:#111" : ""}">Hele huset</button><button data-a="sgnone" class="btn" style="flex:1;height:38px;padding:0;border-radius:19px;font-size:13.5px">Opdel</button></div>
+          <div class="between" style="margin-top:6px;font-size:11.5px"><span class="muted">Ens lydstyrke på alle</span><b>${avg}%</b></div>
+          <div class="row" style="gap:3px;height:26px;margin-top:2px;align-items:stretch">${Array.from({ length: 10 }, (_, i) => `<button data-a="svolall" data-v="${(i + 1) / 10}" aria-label="${(i + 1) * 10}%" style="flex:1;display:flex;align-items:flex-end"><i style="display:block;width:100%;height:${10 + i * 1.6}px;border-radius:3px;background:${avg >= (i + 1) * 10 - 5 ? "#c9b866" : "#3a382f"}"></i></button>`).join("")}</div></div>` : ""}
       </div>`;
     }
 
-    _sonosPanel(master, spk) {
-      const grp = this.a(master, "group_members") || [master];
-      const mName = spk.find((x) => x.entity === master)?.name || this.a(master, "friendly_name") || "";
-      const row = (x) => {
-        const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = Math.round((at.volume_level || 0) * 100), isM = e === master, inG = grp.includes(e), muted = at.is_volume_muted;
-        const ownGrp = (at.group_members || []).length > 1 && !inG ? `<span class="muted" style="font-size:11.5px">i anden gruppe</span>` : "";
-        return `<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:${inG ? "rgba(143,179,173,.14)" : "#202024"};border:1px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.35)" : "#2a2a2e"}">
-          <button data-a="speaker" data-v="${esc(e)}" style="width:150px;text-align:left;min-width:0"><div class="ellipsis" style="font-weight:700;font-size:15px">${st?.state === "playing" ? "♪ " : ""}${esc(x.name)}</div><div class="muted ellipsis" style="font-size:11.5px">${isM ? "Styrer afspilningen" : inG ? "Spiller med" : st?.state === "playing" ? esc(at.media_title || "Spiller") : "Ledig"}</div></button>
-          <button data-a="sgroup" data-v="${esc(e)}" class="pill" style="padding:7px 12px;${inG ? "background:#8b9f96;color:#111" : ""}" ${isM ? "disabled" : ""}>${isM ? "Hoved" : inG ? "✓ Med" : "+ Tilføj"}</button>${ownGrp}
-          <button data-a="smute" data-v="${esc(e)}" class="btn" style="width:38px;height:38px;border-radius:19px;margin-left:auto;${muted ? "color:#9a676c" : ""}">${muted ? "🔇" : I.vol(14)}</button>
-          <div class="row" style="gap:3px;align-items:flex-end;width:230px">${Array.from({ length: 10 }, (_, i) => `<button data-a="svol" data-v="${esc(e)}|${(i + 1) / 10}" style="flex:1;height:${14 + i * 2}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? (muted ? "#5a5a60" : "#8fb3ad") : "#2e2e33"}"></button>`).join("")}</div>
-          <span class="muted" style="font-size:12px;width:36px;text-align:right">${vol}%</span></div>`;
-      };
-      return `<div class="between" style="margin-top:16px"><div class="muted" style="font-size:13px">Tryk på et navn for at styre den højttaler. <b style="color:#ddd">${esc(mName)}</b> spiller nu, og dem med ✓ spiller det samme.</div>
-          <div class="row" style="gap:8px"><button data-a="sgall" class="btn" style="height:36px;padding:0 14px;white-space:nowrap">Hele huset</button><button data-a="sgnone" class="btn" style="height:36px;padding:0 14px">Opdel</button></div></div>
-        ${spk.length > 1 ? (() => { const vs = spk.map((x) => Math.round((this.a(x.entity, "volume_level") || 0) * 100)), avg = Math.round(vs.reduce((a, b) => a + b, 0) / vs.length), same = vs.every((v) => v === vs[0]);
-          return `<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;margin-top:12px;border-radius:14px;background:rgba(166,152,79,.14);border:1px solid rgba(201,184,102,.45)">
-            <div style="width:230px"><div style="font-weight:700;font-size:15px">Alle højttalere</div><div class="muted" style="font-size:11.5px">${same ? `Ens lydstyrke på alle (${vs[0]}%)` : "Tryk for at gøre lydstyrken ens"}</div></div>
-            <div class="row" style="gap:3px;align-items:flex-end;flex:1">${Array.from({ length: 10 }, (_, i) => `<button data-a="svolall" data-v="${(i + 1) / 10}" style="flex:1;height:${16 + i * 2.2}px;border-radius:3px;background:${avg >= (i + 1) * 10 - 5 ? "#c9b866" : "#2e2e33"}"></button>`).join("")}</div>
-            <span class="muted" style="font-size:12px;width:36px;text-align:right">${avg}%</span></div>`; })() : ""}
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:460px;overflow:auto">${spk.length ? spk.map(row).join("") : `<div class="muted">Ingen Sonos-højttalere fundet.</div>`}</div>`;
+    // Lydstyrke i %. Efter et tryk bruges den ønskede værdi kort, så hurtige tryk lægges sammen
+    _vol(e) {
+      const w = this._volWant?.[e];
+      return w && Date.now() - w.t < 2000 ? w.v : Math.round((this.a(e, "volume_level") || 0) * 100);
     }
 
     _sportFavs() {
@@ -4447,8 +4457,13 @@
         case "src":
           this.call("media_player", "select_source", { entity_id: this.player(), source: v });
           break;
-        case "svol": { const [e, l] = v.split("|"); this.call("media_player", "volume_set", { entity_id: e, volume_level: +l }); break; }
-        case "svolall": this.call("media_player", "volume_set", { entity_id: this._sonosList().map((x) => x.entity), volume_level: +v }); break;
+        case "svolstep": {
+          const [e, d] = v.split("|"), nv = Math.max(0, Math.min(100, this._vol(e) + +d));
+          (this._volWant ||= {})[e] = { v: nv, t: Date.now() };
+          this.call("media_player", "volume_set", { entity_id: e, volume_level: nv / 100 });
+          break;
+        }
+        case "svolall": this._volWant = {}; this.call("media_player", "volume_set", { entity_id: this._sonosList().map((x) => x.entity), volume_level: +v }); break;
         case "smute": this.call("media_player", "volume_mute", { entity_id: v, is_volume_muted: !this.a(v, "is_volume_muted") }); break;
         case "sgroup": {
           const m = this.player(), g = this.a(m, "group_members") || [m];
