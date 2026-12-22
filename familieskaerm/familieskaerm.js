@@ -358,7 +358,7 @@
   const evT = (e) => {
     if (e.waste) { const ks = WASTE_PICTO.filter(([, re]) => re.test(e.title)).map(([k]) => k); return `<span style="margin-right:5px;display:inline-flex;gap:1px;vertical-align:-3px">${ks.map((k) => picto(k, 16)).join("")}</span>${esc(e.title)}`; }
     const bm = /^(.*?)\s*\((f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.title || "");
-    if (bm) { const n = e.start.getFullYear() - +bm[3]; const love = /gift/i.test(bm[2]); return `<span style="margin-right:4px">${love ? "💍" : "🎂"}</span>${esc(bm[1])} <span style="opacity:.75">· ${n} år${love ? " gift" : ""}</span>`; }
+    if (bm) { const n = e.start.getFullYear() - +bm[3]; const love = /gift/i.test(bm[2]); return `<span style="margin-right:4px">${love ? "💍" : "🎂"}</span>${esc(bm[1])} <span style="opacity:.75">${n} år${love ? " gift" : ""}</span>`; }
     const ic = evIcons(e).replace("🚗", CAR_W); return (ic ? `<span style="margin-right:4px">${ic}</span>` : "") + esc(e.title); };
   // Temperaturfarver: koldt = dæmpet blå, varmt = dæmpet rød; t 0..1 graduerer hen over knapperne
   const tempCol = (t) => {
@@ -3413,9 +3413,9 @@
               const m = c.birthdays && /^(.*?)\s*\((?:f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.title);
               if (!m) return label(e);
               const love = /♥|bryllup/i.test(m[1]);
-              return chipP(c.color, `${love ? "" : flag}${esc(m[1])} ${d.getFullYear() - +m[2]}${love ? " år" : ""}`, "", this._evTap(e));
+              return chipP(c.color, `${love ? "" : flag}${esc(m[1])} ${d.getFullYear() - +m[2]} år`, "", this._evTap(e));
             });
-            if (c.birthdays) items = bd.map((b) => chipP(c.color, `${flag}${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}`)).concat(items);
+            if (c.birthdays) items = bd.map((b) => chipP(c.color, `${flag}${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()} år`)).concat(items);
             let badge = "";
             if (c.hours && endOfWeek && weekJob[ci] > 0) {
               badge = `<span style="position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;align-items:center;background:rgba(20,22,22,.85);border-radius:12px"><span style="border:1.5px solid ${esc(c.color)};border-radius:12px;padding:0 7px;line-height:18px;font-size:13px;font-weight:700;color:#f6f4ec">${halfH(weekJob[ci])} ${items.length ? "t" : "t/uge"}</span>${diffPill(weekDiff[ci] || 0, true)}</span>`;
@@ -4370,7 +4370,7 @@
           .map(
             (x) => `<button data-a="house" data-v="${esc(x.q.no)}" class="row sep" style="gap:14px;padding:8px 0;width:100%;text-align:left">
           <div style="width:40px;text-align:center;line-height:1.05;flex:none"><div style="font-weight:700;font-size:17px">${x.next.getDate()}</div><div class="muted" style="font-size:11px">${MON3[x.next.getMonth()]}</div></div>
-          <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(x.q.first)} ${esc(x.q.last)}</div><div class="muted" style="font-size:12.5px">Nr. ${esc(x.q.no)}${x.turns < 120 ? ` · fylder ${x.turns}` : ""}</div></div>
+          <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${esc(x.q.first)} ${esc(x.q.last)}</div><div class="muted" style="font-size:12.5px">Nr. ${esc(x.q.no)}${x.turns < 120 ? ` · fylder ${x.turns} år` : ""}</div></div>
           <span class="pill ${x.days === 0 ? "yellow" : x.days <= 7 ? "accent" : ""}">${x.days === 0 ? "I dag 🎉" : x.days === 1 ? "I morgen" : `om ${x.days} d`}</span></button>`
           )
           .join("")}</div>
@@ -4407,7 +4407,7 @@
           <div style="font-size:24px;color:#a7a7ad;margin-top:30px">${cap(DAYS[now.getDay()])} ${now.getDate()}. ${MONTHS[now.getMonth()]}</div></div>
         <div style="position:absolute;left:48px;right:48px;top:617px;display:flex;gap:12px">
           ${st ? card(wIcon(st.state, 44), `${nf(st.attributes.temperature, 0)}° ${esc(COND[st.state] || st.state)}`, `${esc(this.cfg.weather.location)} lige nu`) : ""}
-          ${ev ? card(`<div style="width:40px;height:40px;border-radius:10px;background:#24302d;color:#8fb3ad;font-size:19px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none">${evDate.getDate()}</div>`, esc(ev.title), evTxt) : card(`<div style="width:40px;height:40px;border-radius:10px;background:#24302d;flex:none"></div>`, "Ingen aftaler", "Kalenderen er tom")}
+          ${ev ? card(`<div style="width:40px;height:40px;border-radius:10px;background:#24302d;color:#8fb3ad;font-size:19px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none">${evDate.getDate()}</div>`, evT(ev), evTxt) : card(`<div style="width:40px;height:40px;border-radius:10px;background:#24302d;flex:none"></div>`, "Ingen aftaler", "Kalenderen er tom")}
           ${bat != null ? card(`<div style="width:40px;height:40px;border-radius:10px;background:#3a2f12;color:#c9b866;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none">${nf(bat, 0)}%</div>`, `Bilen ${nf(bat, 0)} %`, esc(this.cfg.car.name)) : ""}
         </div>
         <div style="position:absolute;left:0;right:0;top:718px;text-align:center;font-size:13px;letter-spacing:1px;color:#6b6b70">Tryk for at åbne</div>
