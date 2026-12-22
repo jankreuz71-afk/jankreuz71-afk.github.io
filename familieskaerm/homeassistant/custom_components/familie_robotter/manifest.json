@@ -1,0 +1,11 @@
+{
+  "domain": "familie_robotter",
+  "name": "Robotkort til familieskærmen",
+  "after_dependencies": ["roborock", "navimow"],
+  "codeowners": [],
+  "dependencies": ["http"],
+  "documentation": "https://github.com/jankreuz71-afk/jankreuz71-afk.github.io",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "version": "0.1.0"
+}
