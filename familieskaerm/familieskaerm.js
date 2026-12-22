@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.54";
+  const VERSION = "0.54.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -3257,7 +3257,7 @@
         }
         if (tracker) {
           const A = this.s(tracker).attributes;
-          clients.push({ e: tracker, name: A.friendly_name || name, on: val(tracker) === "home", ip: A.ip, wired: A.is_wired === true, guest: A.is_guest === true, ssid: A.essid, net: A.network, last: A.last_seen || this.s(tracker).last_changed });
+          clients.push({ e: tracker, name: ents[tracker]?.name || A.friendly_name || name, mac: String(A.mac || "").toLowerCase(), on: val(tracker) === "home", ip: A.ip, wired: A.is_wired === true, guest: A.is_guest === true, ssid: A.essid, net: A.network, last: A.last_seen || this.s(tracker).last_changed });
         }
       });
       const ORDER = { gw: 0, sw: 1, ap: 2, other: 3 };
@@ -3303,24 +3303,53 @@
             ${d.upd ? `<span style="color:#d8cb8a">⬆ ny firmware</span>` : ""}</div></div>`;
       const nOk = infra.filter((d) => d.on !== false).length;
       const devHtml = infra.length ? `<div style="max-height:548px;overflow:auto;margin-top:6px">${infra.map(devRow).join("")}</div>` : `<div class="muted" style="margin-top:14px">Intet UniFi-udstyr fundet.</div>`;
-      // ---------------- Enheder (højre)
+      // ---------------- Enheder (højre) – alias fra UniFi, grupperet efter UniFi-grupperne (sensor.unifi_grupper)
+      const G = this.a(N.groups_entity || "sensor.unifi_grupper", "groups") || {};
+      const gNames = Object.keys(G);
+      const gOf = {};
+      gNames.forEach((g) => (G[g] || []).forEach((m) => { (gOf[String(m).toLowerCase()] ||= []).push(g); }));
+      const OTHER = "Øvrige";
+      clients.forEach((c) => { c.groups = gOf[c.mac] || []; c.group = c.groups[0] || OTHER; });
       const view = this.ui.netView || "online";
       const online = clients.filter((c) => c.on);
-      const shown = (view === "all" ? clients : view === "wired" ? online.filter((c) => c.wired) : view.startsWith("ssid:") ? online.filter((c) => c.ssid === view.slice(5)) : online).sort((a, b) => b.on - a.on || a.name.localeCompare(b.name, "da"));
-      const per = 10;
-      const pages = Math.max(1, Math.ceil(shown.length / per));
+      const base = view === "all" ? clients : online;
+      const gSel = this.ui.netGroup || "";
+      const list = (gSel ? base.filter((c) => (gSel === OTHER ? !c.groups.length : c.groups.includes(gSel))) : base).slice();
+      const order = [...gNames, OTHER];
+      const rows = [];
+      if (gNames.length && !gSel) {
+        order.forEach((g) => {
+          const m = list.filter((c) => c.group === g).sort((a, b) => b.on - a.on || a.name.localeCompare(b.name, "da"));
+          if (!m.length) return;
+          rows.push({ hdr: g, n: m.length });
+          m.forEach((c) => rows.push(c));
+        });
+      } else list.sort((a, b) => b.on - a.on || a.name.localeCompare(b.name, "da")).forEach((c) => rows.push(c));
+      const per = 11;
+      const pages = Math.max(1, Math.ceil(rows.length / per));
       const pg = Math.min(this.ui.netPage || 0, pages - 1);
-      const ssids = {};
-      online.forEach((c) => { if (!c.wired && c.ssid) ssids[c.ssid] = (ssids[c.ssid] || 0) + 1; });
-      const wired = online.filter((c) => c.wired).length;
-      const chip = (k, l) => `<button data-a="netv" data-v="${esc(k)}" class="btn" style="height:30px;padding:0 11px;font-size:12px;${view === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`;
-      const clRow = (c) => `<div class="tile" style="padding:7px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:${c.on ? 1 : 0.55}">
+      const slice = rows.slice(pg * per, pg * per + per);
+      // fortsæt gruppens overskrift øverst på en ny side
+      if (slice.length && !slice[0].hdr && gNames.length && !gSel) slice.unshift({ hdr: slice[0].group, cont: true });
+      const chip = (a, k, l, on) => `<button data-a="${a}" data-v="${esc(k)}" class="btn" style="height:28px;padding:0 10px;font-size:11.5px;flex:none;${on ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`;
+      const cnt = (g) => base.filter((c) => (g === OTHER ? !c.groups.length : c.groups.includes(g))).length;
+      const gChips = gNames.length
+        ? `<div style="display:flex;gap:5px;overflow-x:auto;margin-top:8px;padding-bottom:2px;scrollbar-width:none">${chip("netg", "", "Alle grupper", !gSel)}${order
+            .map((g) => [g, cnt(g)])
+            .filter(([, n]) => n)
+            .map(([g, n]) => chip("netg", g, `${esc(g)} <span style="opacity:.7;margin-left:3px">${n}</span>`, gSel === g))
+            .join("")}</div>`
+        : "";
+      const clRow = (c) =>
+        c.hdr
+          ? `<div class="lbl" style="margin:6px 2px 0;font-size:11px;display:flex;justify-content:space-between"><span>${esc(c.hdr)}${c.cont ? " (fortsat)" : ""}</span>${c.n ? `<span class="muted" style="letter-spacing:0">${c.n}</span>` : ""}</div>`
+          : `<div class="tile" style="padding:6px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:${c.on ? 1 : 0.55}">
           <div class="ellipsis" style="display:flex;align-items:center;font-size:13.5px;font-weight:600">${dot(c.on)}<span style="margin-right:6px;font-size:12px">${c.wired ? "🔌" : "📶"}</span><span class="ellipsis">${esc(c.name)}</span>${c.guest ? ` <span class="muted" style="font-size:11px;margin-left:5px">gæst</span>` : ""}</div>
           <span class="muted" style="font-size:11.5px;flex:none">${c.on ? esc(c.ip || "") : `sidst ${since(c.last)}`}</span></div>`;
-      const clHtml = `<div class="between" style="margin-top:10px"><div><span style="font-size:30px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
-          <div class="row" style="gap:6px">${chip("online", "Online")}${chip("all", "Alle")}</div></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${Object.entries(ssids).map(([s, n]) => chip("ssid:" + s, `📶 ${esc(s)} <span style="opacity:.7;margin-left:4px">${n}</span>`)).join("")}${wired ? chip("wired", `🔌 Kabel <span style="opacity:.7;margin-left:4px">${wired}</span>`) : ""}</div>
-        <div style="display:grid;gap:5px;margin-top:10px">${shown.slice(pg * per, pg * per + per).map(clRow).join("") || `<div class="muted">Ingen enheder</div>`}</div>
+      const clHtml = `<div class="between" style="margin-top:8px"><div><span style="font-size:28px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
+          <div class="row" style="gap:6px">${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}</div></div>
+        ${gChips}
+        <div style="display:grid;gap:4px;margin-top:6px">${slice.map(clRow).join("") || `<div class="muted">Ingen enheder</div>`}</div>
         ${pages > 1 ? `<div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:14px;align-items:center">
           <button data-a="netpg" data-v="${pg - 1}" class="btn" style="flex:1;height:36px;${pg === 0 ? "opacity:.35;pointer-events:none" : ""}">‹</button>
           <span class="muted" style="font-size:12.5px;min-width:60px;text-align:center">${pg + 1} / ${pages}</span>
@@ -4592,6 +4621,10 @@
           break;
         case "netv":
           this.ui.netView = v;
+          this.ui.netPage = 0;
+          break;
+        case "netg":
+          this.ui.netGroup = v || "";
           this.ui.netPage = 0;
           break;
         case "netpg":
