@@ -5,4 +5,6 @@ const fresh = (file) => import(new URL(`./${file}?t=${Date.now()}`, import.meta.
 await fresh("fotos.js").catch((e) => console.warn("Familieskærm: fotos.js", e));
 // Kattenes liv på fanen Lys er også et tillæg. Uden det vises de enkle katte.
 await fresh("katteliv/index.js").catch((e) => console.warn("Familieskærm: katteliv", e));
+// Live-kort over støvsuger og plæneklipper. Uden det ser fanen Apparater ud som før.
+await fresh("robotter.js").catch((e) => console.warn("Familieskærm: robotter.js", e));
 await fresh("familieskaerm.js");

@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.80";
+  const VERSION = "0.81";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1647,6 +1647,7 @@
       clearInterval(this._tick);
       clearInterval(this._slow);
       this._photos?.stop();
+      this._robots?.stop();
       (this._unsubs || []).forEach((u) => typeof u === "function" && u());
       this._unsubs = [];
       this._inited = false;
@@ -2353,6 +2354,7 @@
         mainEl.innerHTML = html;
         if (top) { const l = this.shadowRoot.getElementById("lside"); if (l) l.scrollTop = top; }
       }
+      this._robotFill(mainEl);
       if (this.page === "home" && this._photos?.available) mainEl.querySelector("[data-memories]")?.replaceWith(this._photos.memories());
       // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
       const oldBg = this.stage.querySelector(".seasonbg");
@@ -2387,7 +2389,9 @@
       else if (this.ui.dialog === "shopping") html = this.vShopping();
       else if (this.ui.dialog === "netto") html = this.vNetto();
       else if (this.ui.dialog === "sportfav") html = this.vSportFav();
+      else if (this.ui.dialog === "robotmap") html = this.vRobotMap();
       ov.innerHTML = html;
+      this._robotFill(ov);
       const vf = ov.querySelector("form.isvac");
       if (vf) this._vacPick(vf);
       toasts.forEach((t) => ov.appendChild(t));
@@ -4041,18 +4045,21 @@
       const MODE = { vacuum: "Støvsug", mop: "Mop", vac_and_mop: "Støvsug + mop", vac_followed_by_mop: "Støvsug, så mop" };
       const fans = { quiet: "Stille", balanced: "Normal", turbo: "Turbo", max: "Max" };
       const fan = this.a(V, "fan_speed");
+      // Kortet vises i boksen, mens den er ude at køre. Ellers ligger det bag knappen
+      const vMap = !!this._robotsReady() && this._robotRuns("vacuum");
+      const mapBtn = (k) => (this._robotsReady() ? `<button data-a="robotmap" data-v="${k}" class="btn" style="height:44px;padding:0 16px;font-size:13.5px">Vis kort</button>` : "");
       const vacHtml = !st(V)
         ? `<div class="muted" style="margin-top:14px">Robotstøvsugeren blev ikke fundet.</div>`
         : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(VST[vState] || vState)}</div>
-             <div class="muted" style="font-size:13px">${esc(SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div><div style="font-size:44px">🧹</div></div>
+             <div class="muted" style="font-size:13px">${esc(SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div>${vMap ? `<div style="font-size:44px">🧹</div>` : mapBtn("vacuum")}</div>
            ${!isNaN(batt) ? bar(batt, batt < 20 ? "#b9737b" : "#8db596") : ""}
            ${warn.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(185,115,123,.16);color:#e0a3aa;font-size:13px;font-weight:600">⚠ ${warn.map(esc).join(" · ")}</div>` : ""}
-           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt")))))}${kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>
+           ${vMap ? this._robotSlot("vacuum", warn.length ? 180 : 226) : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt")))))}${kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>`}
            <div class="lbl" style="margin:14px 0 8px">Tilstand</div>
            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${(this.a(modeE, "options") || []).filter((o) => MODE[o]).map((o) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "select", s: "select_option", x: { entity_id: modeE, option: o } }))}' class="btn" style="height:36px;font-size:12.5px;${val(modeE) === o ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${MODE[o]}</button>`).join("")}</div>
            <div class="row" style="gap:6px;margin-top:6px">${Object.entries(fans).map(([k, l]) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "vacuum", s: "set_fan_speed", x: { entity_id: V, fan_speed: k } }))}' class="btn" style="flex:1;height:34px;font-size:12px;${fan === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`).join("")}</div>
-           <div class="lbl" style="margin:14px 0 4px">Vedligehold</div>
-           ${cons
+           ${vMap ? "" : `<div class="lbl" style="margin:14px 0 4px">Vedligehold</div>`}
+           ${(vMap ? [] : cons)
              .map(([n, e, max]) => {
                const h = parseFloat(val(e));
                if (isNaN(h)) return "";
@@ -4064,7 +4071,7 @@
              ${vState === "cleaning" ? btn("❚❚ Pause", { d: "vacuum", s: "pause", x: { entity_id: V } }, true) : btn("▶ Gør rent", { d: "vacuum", s: "start", x: { entity_id: V } }, true)}
              ${btn("⌂ Hjem", { d: "vacuum", s: "return_to_base", x: { entity_id: V } })}${btn("🔊 Find", { d: "vacuum", s: "locate", x: { entity_id: V } })}</div>`;
       // ---------------- plæneklipper
-      const M = A.mower || Object.keys(this._hass.states).find((e) => e.startsWith("lawn_mower."));
+      const M = this._mowerId();
       const mState = val(M);
       const MST = { mowing: "Klipper", docked: "I dock", paused: "Pause", returning: "Kører hjem", error: "Fejl", idle: "Venter" };
       const mBattE = M && Object.keys(this._hass.states).find((e) => e.startsWith("sensor.") && e.includes(M.replace("lawn_mower.", "")) && /batter/.test(e));
@@ -4080,11 +4087,67 @@
         : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(MST[mState] || mState)}</div>
              <div class="muted" style="font-size:13px">${!isNaN(mBatt) ? `Batteri ${Math.round(mBatt)} %` : ""}${!season ? " · vintersæson" : ""}</div></div><div style="font-size:44px">🌱</div></div>
            ${!isNaN(mBatt) ? bar(mBatt, mBatt < 20 ? "#b9737b" : "#8db596") : ""}
+           ${this._robotsReady() ? this._robotSlot("mower", 390) : ""}
            <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
              ${mState === "mowing" ? btn("❚❚ Pause", { d: "lawn_mower", s: "pause", x: { entity_id: M } }, true) : btn("▶ Klip", { d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }, true)}
              ${btn("⌂ Dock", { d: "lawn_mower", s: "dock", x: { entity_id: M } })}</div>`;
       const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
       return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
+    }
+
+    // ---------------- robotter på kort (robotter.js tegner, familie_robotter i Home Assistant leverer)
+    _mowerId() {
+      return this.cfg.appliances?.mower || Object.keys(this._hass.states).find((e) => e.startsWith("lawn_mower."));
+    }
+    _robotId(kind) {
+      return kind === "mower" ? this._mowerId() : this.cfg.appliances?.vacuum;
+    }
+    _robotRuns(kind) {
+      return ["cleaning", "mowing", "returning", "paused"].includes(this.v(this._robotId(kind)));
+    }
+    _robotsReady() {
+      if (!this._robots && globalThis.FSRobotter) {
+        const self = this;
+        this._robots = new globalThis.FSRobotter({
+          get hass() { return self._hass; },
+          kører: (k) => ["cleaning", "mowing", "returning"].includes(this.v(this._robotId(k))),
+          // Home Assistants eget kortbillede, hvis live-kortet ikke er sat op
+          billede: (k) => {
+            const own = (this._robotId(k) || "").split(".")[1], id = own && Object.keys(this._hass.states).find((e) => e.startsWith(`image.${own}`)), url = id && this.a(id, "entity_picture");
+            return safeUrl(url) ? url : null;
+          },
+        });
+      }
+      return this._robots;
+    }
+    _robotSlot(kind, h) {
+      return `<button data-a="robotmap" data-v="${kind}" aria-label="Vis stort kort" style="display:block;width:100%;height:${h}px;margin-top:12px;border-radius:12px"><div data-robot="${kind}" style="height:100%"></div></button>`;
+    }
+    _robotFill(root) {
+      root.querySelectorAll("[data-robot]").forEach((box) => {
+        const el = this._robotsReady()?.element(box.dataset.robot, box.dataset.big === "1");
+        if (el) box.replaceChildren(el);
+      });
+    }
+    vRobotMap() {
+      const kind = this.ui.robot === "mower" ? "mower" : "vacuum", id = this._robotId(kind), st = this.v(id), own = (id || "").split(".")[1];
+      const NAMES = { docked: "I dock", cleaning: "Gør rent", mowing: "Klipper", returning: "Kører hjem", idle: "Venter", paused: "Pause", error: "Fejl" };
+      const num = (x, unit, dec = 0) => { const n = this.n(x); return n == null ? "–" : `${n.toLocaleString("da-DK", { maximumFractionDigits: dec })} ${unit}`; };
+      const live = this._robots?.data(kind);
+      const bat = Object.keys(this._hass.states).find((e) => e.startsWith(`sensor.${own}`) && /batter/.test(e));
+      const facts = [["Status", esc(NAMES[st] || st || "–")], ["Batteri", num(bat, "%")]];
+      if (kind === "vacuum") facts.push(["Areal", num(`sensor.${own}_rengoringsareal`, "m²", 1)], ["Tid", num(`sensor.${own}_rengoringstid`, "min")], ["Forløb", num(`sensor.${own}_rengoringsforlob`, "%")]);
+      else facts.push(["Forløb", live?.forloeb != null && st === "mowing" ? `${Math.round(live.forloeb)} %` : "–"], ["Sidst set", live?.set ? `${new Date(live.set * 1000).getDate()}. ${MON3[new Date(live.set * 1000).getMonth()]} kl. ${hhmm(new Date(live.set * 1000))}` : "–"]);
+      const d = kind === "vacuum" ? "vacuum" : "lawn_mower", busy = st === "cleaning" || st === "mowing";
+      const act = (label, s, cls) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d, s, x: { entity_id: id } }))}' class="btn ${cls}" style="height:46px">${label}</button>`;
+      return `<div class="overlay"><div class="dialog" style="width:1180px;padding:20px">
+        <div class="between" style="margin-bottom:14px"><h3 style="margin:0">${kind === "vacuum" ? "Robotstøvsuger" : "Plæneklipper"} på kort</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
+        <div style="display:grid;grid-template-columns:1fr 210px;gap:16px"><div data-robot="${kind}" data-big="1" style="height:560px"></div>
+        <div style="display:flex;flex-direction:column;gap:8px">${facts.map(([k, t]) => `<div class="tile" style="padding:10px 12px"><div class="k">${k}</div><div class="v" style="font-size:17px">${t}</div></div>`).join("")}
+          <div style="flex:1"></div>
+          <button data-a="robotturn" data-v="${kind}" class="btn" style="height:46px">Drej kortet</button>
+          ${busy ? act("❚❚ Pause", "pause", "c-down") : act(kind === "vacuum" ? "▶ Gør rent" : "▶ Klip", kind === "vacuum" ? "start" : "start_mowing", "c-up")}
+          ${act("⌂ Hjem", kind === "vacuum" ? "return_to_base" : "dock", "")}</div></div></div></div>`;
     }
 
     // UniFi: finder selv alt udstyr via entitetsregistret (UniFi Network Plus eller den indbyggede UniFi Network)
@@ -5950,6 +6013,13 @@
         case "close":
           this.shadowRoot.activeElement?.blur?.();
           this.ui.dialog = null;
+          break;
+        case "robotmap":
+          this.ui.robot = v;
+          this.ui.dialog = "robotmap";
+          break;
+        case "robotturn":
+          this._robots?.drej(v);
           break;
         case "sfav":
           this._sportFavToggle(v);

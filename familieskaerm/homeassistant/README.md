@@ -33,3 +33,24 @@ Fjern igen: slet `packages/smugmug.yaml` og genstart. Så forsvinder fanen, og r
 ## Test
 
 `pip install homeassistant==2026.12.3 pytest pytest-asyncio pillow` og derefter `pytest tests`. Testene bruger en efterligning af SmugMug, ikke den rigtige konto.
+
+# Robotter på kort
+
+Integrationen `familie_robotter` leverer live-kortene over robotstøvsugeren og plæneklipperen på fanen **Apparater**. Den læser kun og kan ikke styre robotterne.
+
+## Installation
+
+1. Kopiér `custom_components/familie_robotter` til `/config/custom_components/familie_robotter`.
+2. Kopiér `packages/familie_robotter.yaml` til `/config/packages/familie_robotter.yaml`.
+3. Kontrollér konfigurationen, og genstart Home Assistant.
+
+Fjern igen: slet `packages/familie_robotter.yaml` og genstart. Så vises Home Assistants eget kortbillede af støvsugeren.
+
+## Sådan virker det
+
+| Robot | Hvordan |
+|---|---|
+| Støvsuger | Kortet hentes via den indbyggede Roborock-integration, højst hvert 3. sekund og kun mens nogen ser på det. Home Assistants eget kortbillede står stille, når robotten kører uden et gemt kort; det gør dette ikke. |
+| Plæneklipper | Lytter med på Navimow-integrationens forbindelse. Klipperen sender kun sin position, ikke plænens omrids, så plænen tegner sig, efterhånden som den kører. Kanalen er ikke dokumenteret af Segway og kan ændre sig. |
+
+Test: som ovenfor plus `python-roborock==7.26.1 vacuum-map-parser-roborock==0.1.5 navimow-sdk paho-mqtt`.
