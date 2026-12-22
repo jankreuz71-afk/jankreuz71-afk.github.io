@@ -1213,6 +1213,10 @@
         `<path fill="currentColor" d="M6 3h7a2 2 0 0 1 2 2v7h1a2 2 0 0 1 2 2v3.5a1.5 1.5 0 0 0 3 0V9l-2-2 1.4-1.4L23 8.2V17.5a3.5 3.5 0 0 1-7 0V14h-1v7H4V5a2 2 0 0 1 2-2zm4.5 3.5L7 11.5h2.8L8.6 16l3.9-5.5H9.8z"/>`,
         s
       ),
+    wheel: (s) =>
+      svg(`<g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.4 10.5 9.7 11.4M20.6 10.5l-6.3.9M12 14.4V21"/></g>`, s),
+    shield: (s) =>
+      svg(`<path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3l7.5 2.8v5.4c0 4.6-3 8-7.5 9.8-4.5-1.8-7.5-5.2-7.5-9.8V5.8z"/><circle cx="12" cy="11.5" r="2.2" fill="currentColor"/>`, s),
     defrost: (s) =>
       svg(
         `<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 9c5.5-4 11.5-4 17 0l-2 6.5h-13z"/><path d="M9 18.5c-.8-1 .8-1.5 0-2.5M12 18.5c-.8-1 .8-1.5 0-2.5M15 18.5c-.8-1 .8-1.5 0-2.5"/></g>`,
@@ -2530,7 +2534,11 @@
       const inside = this.n(this.ce("inside_temp"));
       const locked = this.v(this.ce("lock")) === "locked";
       const climOn = this.v(this.ce("climate")) && this.v(this.ce("climate")) !== "off";
-      const seatOn = this.v(this.ce("seat_fl")) && !/off|fra/i.test(this.v(this.ce("seat_fl")));
+      const isOn = (k) => !/^(off|fra|unknown|unavailable|undefined|null|)$/i.test(String(this.v(this.ce(k))));
+      const seatOn = isOn("seat_fl");
+      const charging = this.v(this.ce("charge_switch")) === "on";
+      const range = this.n(this.ce("range"));
+      const carBtn = (act, on, icon, text) => `<button ${act} class="btn" style="height:47px;padding:0 2px;flex-direction:column;gap:3px;font-size:11px;line-height:1;white-space:nowrap;${on ? "background:#45605a;border-color:#8fb3ad;color:#fff" : ""}">${icon(17)}${text}</button>`;
       const mp = this.s(this.player());
       const playing = mp?.state === "playing";
       const todo = this.data.todo.filter((i) => i.status === "needs_action").length;
@@ -2573,14 +2581,20 @@
 
       <div class="card" style="left:${C2}px;width:${W}px;${R23}">
         <div class="between"><span class="row" style="gap:10px"><span class="lbl">${esc(this.cfg.car.name)}</span></span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
-        <div style="height:76px;margin:-6px 80px 0">${this.carVis()}</div>
-        <div class="row" style="align-items:baseline;margin-top:-4px"><span class="big" style="font-size:34px">${nf(bat, 0)}</span><span style="color:var(--accent);font-weight:700;font-size:18px">%</span></div>
-        <div class="bar" style="margin-top:4px"><i style="width:${bat || 0}%"></i></div>
-        <div class="muted" style="font-size:12.5px;margin-top:6px">${cab ? "Tilsluttet" : "Ikke tilsluttet"} &nbsp; Kabine ${nf(inside, 0)}°</div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px">
-          <button data-a="car_clim" class="btn ${climOn ? "c-down" : "c-up"}">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
-          <button data-a="car_seat" class="btn ${seatOn ? "on" : ""}">${I.seat(16)} Sædevarme</button>
-          <button data-a="car_lock" class="btn">${I.lock(16)} ${locked ? "Lås op" : "Lås"}</button>
+        <div class="row" style="justify-content:space-between;height:80px;margin-top:0">
+          <div style="white-space:nowrap"><span class="big" style="font-size:38px">${nf(bat, 0)}</span><span style="color:var(--accent);font-weight:700;font-size:18px">%</span>${range ? `<span class="muted" style="font-size:13px;margin-left:8px">${nf(range, 0)} km</span>` : ""}
+            <div class="muted" style="font-size:12.5px;margin-top:4px">${charging ? "Lader" : cab ? "Tilsluttet" : "Ikke tilsluttet"} · Kabine ${nf(inside, 0)}°</div></div>
+          <div style="width:200px;height:76px;margin-right:16px">${this.carVis()}</div></div>
+        <div class="bar" style="margin-top:9px"><i style="width:${bat || 0}%"></i></div>
+        <div style="position:absolute;left:18px;right:18px;bottom:14px;display:grid;grid-template-columns:repeat(4,1fr);gap:7px">
+          ${carBtn('data-a="car_clim"', climOn, I.fan, climOn ? "Sluk klima" : "Klima")}
+          ${carBtn('data-a="car_seat"', seatOn, I.seat, "Sædevarme")}
+          ${carBtn('data-a="car_seat" data-v="wheel"', isOn("wheel"), I.wheel, "Ratvarme")}
+          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("defrost"))}"`, isOn("defrost"), I.defrost, "Afis rude")}
+          ${carBtn('data-a="car_lock"', false, locked ? I.unlock : I.lock, locked ? "Lås op" : "Lås")}
+          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("charge_switch"))}"`, charging, I.plug, charging ? "Stop ladning" : "Start ladning")}
+          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("sentry"))}"`, isOn("sentry"), I.shield, "Sentry")}
+          ${carBtn(`data-a="press" data-e="${esc(this.ce("flash"))}"`, false, I.lights, "Blink lys")}
         </div>
       </div>
 
@@ -5458,7 +5472,7 @@
           break;
         }
         case "car_seat": {
-          const id = car("seat_fl");
+          const id = car(v || "seat_fl"); // sæde eller rat: skifter mellem fra og højeste trin
           const opts = this.a(id, "options") || ["off", "low", "medium", "high"];
           const cur = this.v(id);
           this.call("select", "select_option", { entity_id: id, option: cur === opts[0] ? opts[opts.length - 1] : opts[0] });
