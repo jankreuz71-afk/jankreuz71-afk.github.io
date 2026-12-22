@@ -1877,7 +1877,8 @@
       const fixed = kind === "heat" ? this.cfg.heating.use_statistic : this.cfg.heating.water_statistic;
       if (fixed) return [fixed];
       const all = await this._hass.callWS({ type: "recorder/list_statistic_ids", statistic_type: "sum" });
-      const re = kind === "heat" ? /^(kmd_easy_energy:energy_|asfyn:heat_.*_gj$)/ : /^asfyn:water_.*_m3$/;
+      // asfyn-integrationen viser kun kloak, når vand og kloak deler måler. Det er de samme m³
+      const re = kind === "heat" ? /^(kmd_easy_energy:energy_|asfyn:heat_.*_gj$)/ : /^asfyn:(water|kloak)_.*_m3$/;
       return (Array.isArray(all) ? all : []).map((x) => x.statistic_id).filter((id) => re.test(id));
     }
 
@@ -1891,7 +1892,7 @@
         const r = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(2015, 0, 1).toISOString(), statistic_ids: ids.concat(ids.map(costOf).filter(Boolean)), period: "day", types: ["change"], ...(kind === "el" ? {} : { units: { energy: "kWh", volume: "m³" } }) });
         // Flere serier (to kilder, ny måler eller ny opsætning): den nyeste vises, og de andre fylder kun tiden før den.
         // Watts On har timer og foretrækkes derfor, så længe den højst er tre dage bagud
-        const rank = (id) => (r[id]?.length ? +new Date(r[id][r[id].length - 1].start) + (id.startsWith("kmd_") ? 3 * 86400000 : 0) : 0);
+        const rank = (id) => (r[id]?.length ? +new Date(r[id][r[id].length - 1].start) + (id.startsWith("kmd_") ? 3 * 86400000 : id.startsWith("asfyn:water") ? 1 : 0) : 0);
         const order = ids.filter((id) => r[id]?.length).sort((x, y) => rank(y) - rank(x));
         if (!order.length) return;
         const id = order[0], cost = costOf(id);
