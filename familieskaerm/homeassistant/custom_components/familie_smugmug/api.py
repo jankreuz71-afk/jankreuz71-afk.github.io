@@ -77,7 +77,8 @@ class SmugMugClient:
         self._session = session
         self._oauth_header = oauth_header
 
-    async def _request(self, url: str, accept: str, limit: int, patient: bool = False) -> bytes:
+    async def _request(self, url: str, accept: str, limit: int, *, patient: bool = False,
+                       login: bool = True) -> bytes:
         """GET med kontrol af vært ved hver omdirigering og pause ved kvote.
 
         patient: synkroniseringen må vente længe på kvoten, en skærm der viser billeder må ikke.
@@ -92,7 +93,7 @@ class SmugMugClient:
                 async with self._session.get(
                     URL(url, encoded=True),
                     # Ny header ved hvert forsøg: SmugMug afviser brugte nonce og tidsstempler
-                    headers={"Authorization": self._oauth_header(), "Accept": accept},
+                    headers={"Accept": accept} | ({"Authorization": self._oauth_header()} if login else {}),
                     allow_redirects=False,
                     timeout=ClientTimeout(total=90, connect=15),
                 ) as resp:
@@ -133,7 +134,7 @@ class SmugMugClient:
     async def get_json(self, path: str, *, patient: bool = False, **params: Any) -> dict[str, Any]:
         """Hent et API-objekt. path begynder med /api/v2/."""
         url = str(URL(const.API_ORIGIN + path, encoded=True).update_query(params))
-        body = await self._request(url, "application/json", 64 * 1024 * 1024, patient)
+        body = await self._request(url, "application/json", 64 * 1024 * 1024, patient=patient)
         try:
             data = await asyncio.to_thread(json.loads, body)
         except ValueError as err:
@@ -160,7 +161,12 @@ class SmugMugClient:
 
     async def get_media(self, url: str) -> bytes:
         """Hent en billedfil."""
-        return await self._request(url, "image/*", const.MAX_IMAGE_BYTES)
+        # Billedserveren svarer 400, når et billede hentes med OAuth-header fra dens lager. Adresserne
+        # fra API'et er nok i sig selv, og login prøves kun, hvis de bliver afvist.
+        try:
+            return await self._request(url, "image/*", const.MAX_IMAGE_BYTES, login=False)
+        except (SmugMugAuthError, SmugMugNotFound):
+            return await self._request(url, "image/*", const.MAX_IMAGE_BYTES)
 
 
 def pick_sizes(details: dict[str, Any] | None) -> dict[str, str]:

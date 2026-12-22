@@ -50,6 +50,7 @@ class Fake:
         self.nonces: set[str] = set()
         self.fail: list[int] = []  # statuskoder til de næste kald
         self.redirect: str | None = None
+        self.media_login = False
         self.stale: set[str] = set()  # nøgler hvis gamle billedadresse er udløbet
         self.albums: dict[str, dict] = {}
         self.images: dict[str, list[dict]] = {}
@@ -107,6 +108,9 @@ class Fake:
     async def guard(self, request, handler):
         self.calls.append(request.path_qs)
         header = request.headers.get("Authorization", "")
+        if request.path.startswith("/photos/") and not self.media_login:
+            # Den rigtige billedserver afviser OAuth-headere
+            return web.Response(status=400) if header else await handler(request)
         nonce = re.search(r'oauth_nonce="(\d+)"', header)
         stamp = re.search(r'oauth_timestamp="(\d+)"', header)
         fresh = nonce and stamp and nonce[1] not in self.nonces and abs(time.time() - int(stamp[1])) < 300

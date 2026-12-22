@@ -219,6 +219,14 @@ async def test_expired_address_is_renewed(parts, fake):
     assert "/v2/" in library.image("PAlb1x1")["thumb"]
 
 
+async def test_login_is_used_only_when_media_requires_it(parts, fake):
+    library, cache, sync = parts
+    await sync.sync()
+    assert await cache.get("PAlb1x3", "thumb")
+    fake.media_login = True
+    assert await cache.get("PAlb1x4", "thumb")
+
+
 async def test_non_image_is_refused(parts, fake, monkeypatch):
     library, cache, sync = parts
     await sync.sync()
