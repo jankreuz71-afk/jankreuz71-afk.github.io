@@ -2978,7 +2978,7 @@
       const head = `<div class="between" style="height:36px"><div class="row" style="gap:12px;align-items:baseline;min-width:0;padding-left:${inset}px"><span class="caltitle" style="font-size:${view === "plan" ? 28 : 23}px;line-height:36px">${title}</span><span class="ellipsis" style="font-size:15px;color:#e9e3cf;text-shadow:0 1px 6px rgba(0,0,0,.5)">${moodTxt || (view === "week" ? [] : ["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"])[(sd || now).getMonth()] || ""}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px"><span class="muted" style="margin-right:auto;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for at skrive en aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px"><span class="muted" style="margin-right:auto;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for at skrive en aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -3405,7 +3405,7 @@
                 const cont = e.start < d;
                 const key = `${e.cal}|${e.uid || ""}|${e.start.getTime()}`;
                 (this._shifts = this._shifts || {})[key] = e;
-                return chipP(isMeeting(e) ? "#abd6df" : c.color, `${isMeeting(e) ? "👥" : c.icon || "🧒"} ${cont ? "↳ " : tShort(e.start)}–${tShort(e.end)}`, isMeeting(e) ? " meet" : "", `data-a="shift" data-v="${esc(key)}"`) + (cont ? "" : diffPill(shiftDiff(e), true));
+                return chipP(isMeeting(e) ? "#abd6df" : c.color, `${isMeeting(e) ? "👥" : c.icon || "🕒"} ${cont ? "↳ " : tShort(e.start)}–${tShort(e.end)}`, isMeeting(e) ? " meet" : "", `data-a="shift" data-v="${esc(key)}"`) + (cont ? "" : diffPill(shiftDiff(e), true));
               }
               return pill(e, d, c.color);
             };
@@ -4439,7 +4439,7 @@
       const hm = (x) => `${pad(x.getHours())}:${pad(x.getMinutes())}`;
       const m = shiftDiff(ev);
       return `<div class="overlay"><form class="dialog" data-f="shift" style="width:520px">
-        <div class="between"><h3>${isMeeting(ev) ? "👥 Personalemøde" : "🧒 Vagt"} ${DAYS[ev.start.getDay()]} ${ev.start.getDate()}. ${MONTHS[ev.start.getMonth()]}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        <div class="between"><h3>${isMeeting(ev) ? "👥 Personalemøde" : "🕒 Vagt"} ${DAYS[ev.start.getDay()]} ${ev.start.getDate()}. ${MONTHS[ev.start.getMonth()]}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
         <div class="muted" style="font-size:14px;margin-bottom:12px">Planlagt <b style="color:#eee">${tShort(pl.ps)}–${tShort(pl.pe)}</b> · ${halfH((pl.pe - pl.ps) / 3600000)} t${pl.edited ? ` · rettet ${diffPill(m)}` : ""}${isMeeting(ev) && ev.where ? ` · ${esc(ev.where)}` : ""}</div>
         <div class="row" style="gap:12px"><label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Mødt</div><input name="s" type="time" value="${hm(ev.start)}" required></label>
         <label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Gået</div><input name="e" type="time" value="${hm(ev.end)}" required></label></div>
@@ -4488,7 +4488,7 @@
       const meets = inMonth.filter(isMeeting);
       const devs = inMonth.filter((e) => shiftDiff(e));
       return `<div class="overlay"><div class="dialog" style="width:760px;max-height:620px;overflow:auto">
-        <div class="between"><h3>🧒 Timer · ${esc(this.ui.tsName || "")}</h3><div class="row" style="gap:6px"><button data-a="tsnav" data-v="-1" class="btn" style="width:40px;height:34px">‹</button><b style="min-width:130px;text-align:center">${cap(MONTHS[mo.getMonth()])} ${mo.getFullYear()}</b><button data-a="tsnav" data-v="1" class="btn" style="width:40px;height:34px">›</button><button data-a="close" class="muted" style="font-size:22px;margin-left:8px">×</button></div></div>
+        <div class="between"><h3>🕒 Timer · ${esc(this.ui.tsName || "")}</h3><div class="row" style="gap:6px"><button data-a="tsnav" data-v="-1" class="btn" style="width:40px;height:34px">‹</button><b style="min-width:130px;text-align:center">${cap(MONTHS[mo.getMonth()])} ${mo.getFullYear()}</b><button data-a="tsnav" data-v="1" class="btn" style="width:40px;height:34px">›</button><button data-a="close" class="muted" style="font-size:22px;margin-left:8px">×</button></div></div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 14px">
           <div class="tile"><div class="k">Planlagt i ${MONTHS[mo.getMonth()]}</div><div class="v">${hcell(mTot.p)}</div></div>
           <div class="tile"><div class="k">Faktisk i ${MONTHS[mo.getMonth()]}</div><div class="v">${hcell(mTot.f)}</div></div>
