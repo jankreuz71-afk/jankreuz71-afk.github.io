@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.71";
+  const VERSION = "0.72";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2422,20 +2422,17 @@
       const a = st?.attributes || {};
       const d0 = this.data.daily[0] || {};
       const ws = this._wind(a.wind_speed, a.wind_speed_unit);
-      const days = this.data.daily.slice(0, 6);
-      return `
+      const tile = (top, d) => `<div class="tile" style="padding:8px 4px;text-align:center"><div class="muted" style="font-size:12px">${top}</div><div style="height:34px;display:flex;justify-content:center">${wIcon(d.condition, 34)}</div><div style="font-weight:700;font-size:14px">${nf(d.temperature, 0)}°</div></div>`;
+      const row = (list) => (list.length ? `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px">${list.join("")}</div>` : "");
+      const hours = this.data.hourly.filter((x) => new Date(x.datetime) > new Date()).filter((x, i) => i % 2 === 0).slice(0, 6);
+      return `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between">
         <div class="between"><span class="lbl">Vejret</span><button data-a="page" data-v="weather" class="muted" style="font-size:12.5px">Se mere ›</button></div>
-        <div class="row" style="gap:14px;margin-top:8px">${wIcon(st?.state, 82)}<span class="big" style="font-size:54px">${nf(a.temperature, 0)}°</span>
+        <div class="row" style="gap:14px">${wIcon(st?.state, 82)}<span class="big" style="font-size:54px">${nf(a.temperature, 0)}°</span>
           <div style="margin-left:6px"><div style="font-size:19px;font-weight:500">${esc(COND[st?.state] || st?.state || "–")}</div>
           <div class="muted" style="font-size:13px">Min <span style="color:#abd6df">${nf(d0.templow, 0)}°</span> · Max <span style="color:#c9b866">${nf(d0.temperature, 0)}°</span> · ${nf(ws, 0)} m/s</div></div></div>
-        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px">
-          ${days
-            .map((d) => {
-              const dt = new Date(d.datetime);
-              return `<div class="tile" style="padding:8px 4px;text-align:center"><div class="muted" style="font-size:12px">${dt.getDate()}</div><div style="height:34px;display:flex;justify-content:center">${wIcon(d.condition, 34)}</div><div style="font-weight:700;font-size:14px">${nf(d.temperature, 0)}°</div></div>`;
-            })
-            .join("")}
-        </div>`;
+        ${row(hours.map((d) => tile(`${pad(new Date(d.datetime).getHours())}.00`, d)))}
+        ${row(this.data.daily.slice(0, 6).map((d) => { const t = new Date(d.datetime); return tile(`${DAYS[t.getDay()].slice(0, 3)} ${t.getDate()}.`, d); }))}
+      </div>`;
     }
 
     _wind(v, unit) {
@@ -2491,7 +2488,7 @@
           <div class="muted" style="font-size:12px">mål ${nf(i.tgt, 1)}°</div></button>`;
       };
       return `<div class="between"><span class="lbl">Varme</span><span style="font-size:12.5px"><span style="color:var(--accent)">● ${heating} varmer</span> <button data-a="page" data-v="heat" class="muted">· Indstil ›</button></span></div>
-        <div style="display:flex;justify-content:space-between;margin-top:22px">${rooms.map(g).join("")}</div>`;
+        <div style="display:flex;justify-content:space-between;margin-top:14px">${rooms.map(g).join("")}</div>`;
     }
 
     vWaste() {
@@ -2541,8 +2538,10 @@
       const todo = this.data.todo.filter((i) => i.status === "needs_action").length;
       const nettoN = this.netto()?.length || 0;
       const C1 = 0, C2 = 419, C3 = 837, W = 411;
+      // Fælles rækker, så boksene flugter på tværs af de tre kolonner. Bilen fylder række 2 og 3.
+      const R1 = "top:0;height:368px", R2 = "top:377px;height:151px", R3 = "top:537px;height:111px", R23 = "top:377px;height:271px";
       return `
-      <div class="card" style="left:${C1}px;top:0;width:${W}px;height:368px;border-color:#3b524d">
+      <div class="card" style="left:${C1}px;width:${W}px;${R1};border-color:#3b524d">
         <div class="between"><span class="lbl accent">Kommende · fælles</span><button data-a="page" data-v="cal" class="muted" style="font-size:12.5px">Kalender ›</button></div>
         ${
           today
@@ -2558,9 +2557,9 @@
           .join("")}</div>
       </div>
 
-      <div style="position:absolute;left:${C1}px;top:377px;width:${W}px;height:151px"><div data-memories class="muted" style="height:100%;border-radius:16px;background:#1c1c1e;display:flex;align-items:center;justify-content:center;font-size:14px">Dagens minder er på vej</div></div>
+      <div style="position:absolute;left:${C1}px;width:${W}px;${R2}"><div data-memories class="muted" style="height:100%;border-radius:16px;background:#1c1c1e;display:flex;align-items:center;justify-content:center;font-size:14px">Dagens minder er på vej</div></div>
 
-      <div class="card" style="left:${C1}px;top:537px;width:${W}px;height:111px;padding:12px 14px">
+      <div class="card" style="left:${C1}px;width:${W}px;${R3};padding:12px 14px">
         <div class="row" style="gap:14px;height:100%">
           <div style="width:62px;height:62px;border-radius:10px;background:#26332f;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none">${
             safeUrl(mp?.attributes?.entity_picture) ? `<img src="${esc(mp.attributes.entity_picture)}" style="width:100%;height:100%;object-fit:cover">` : I.note(24)
@@ -2572,12 +2571,11 @@
         </div>
       </div>
 
-      <div class="card" style="left:${C2}px;top:0;width:${W}px;height:210px">${this.vPrice(now)}</div>
-      <div class="card" style="left:${C2}px;top:219px;width:${W}px;height:132px;padding:18px 18px 10px">${this.vPriceBars(now, 100)}</div>
+      <div class="card" style="left:${C2}px;width:${W}px;${R1}">${this.vPrice(now)}<div style="position:absolute;left:18px;right:18px;bottom:12px">${this.vPriceBars(now, 134)}</div></div>
 
-      <div class="card" style="left:${C2}px;top:360px;width:${W}px;height:288px">
+      <div class="card" style="left:${C2}px;width:${W}px;${R23}">
         <div class="between"><span class="row" style="gap:10px"><span class="lbl">${esc(this.cfg.car.name)}</span></span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
-        <div style="height:84px;margin:0 80px 0">${this.carVis()}</div>
+        <div style="height:76px;margin:-6px 80px 0">${this.carVis()}</div>
         <div class="row" style="align-items:baseline;margin-top:-4px"><span class="big" style="font-size:34px">${nf(bat, 0)}</span><span style="color:var(--accent);font-weight:700;font-size:18px">%</span></div>
         <div class="bar" style="margin-top:4px"><i style="width:${bat || 0}%"></i></div>
         <div class="muted" style="font-size:12.5px;margin-top:6px">${cab ? "Tilsluttet" : "Ikke tilsluttet"} &nbsp; Kabine ${nf(inside, 0)}°</div>
@@ -2588,20 +2586,15 @@
         </div>
       </div>
 
-      <div class="card" style="left:${C3}px;top:0;width:${W}px;height:237px">${this.vWeatherSmall()}</div>
-      <div class="card" style="left:${C3}px;top:246px;width:${W}px;height:203px">${this.vHeatGauges()}</div>
-      <div class="card" style="left:${C3}px;top:458px;width:${W}px;height:190px;padding:0;background:radial-gradient(circle at 62% 40%,#3b524d 0,#2a3a36 28%,#19211f 55%,#141615 100%)">
-        <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.65),rgba(0,0,0,.15))"></div>
-        <div style="position:relative;padding:18px">
-          <div class="lbl" style="color:#ddd">Madhjørnet</div>
-          <div style="font-size:26px;font-weight:700;margin-top:18px">Hvad skal vi have?</div>
-          <div style="font-size:13px;color:#ddd">${todo ? `${todo} ting på indkøbslisten` : "Indkøbslisten er tom"}${
-            nettoN ? ` · <button data-a="dialog" data-v="netto" style="color:#9fd3a8;font-weight:600;font-size:13px">${nettoN} madspild-tilbud i ${esc(this.nettoStore())} ›</button>` : ""
-          }</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
-            <button data-a="dialog" data-v="shopping" class="btn" style="height:46px;border-radius:23px;background:rgba(40,40,44,.85);color:#fff">${I.cart(18).replace("currentColor", "#fff")} Indkøbsliste</button>
-            <button data-a="recipes" class="btn" style="height:46px;border-radius:23px;background:#f4f4f5;color:#111">${I.chef(18)} Opskrifter</button>
-          </div>
+      <div class="card" style="left:${C3}px;width:${W}px;${R1}">${this.vWeatherSmall()}</div>
+      <div class="card" style="left:${C3}px;width:${W}px;${R2};padding:16px 18px">${this.vHeatGauges()}</div>
+      <div class="card" style="left:${C3}px;width:${W}px;${R3};padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 62% 40%,#2c3d39 0,#202c29 40%,#141615 100%)">
+        <div class="between"><span style="font-size:18px;font-weight:700">Hvad skal vi have?</span><span style="font-size:12.5px;color:#ddd">${todo ? `${todo} ting på listen` : "Listen er tom"}${
+          nettoN ? ` · <button data-a="dialog" data-v="netto" style="color:#9fd3a8;font-weight:600;font-size:12.5px">${nettoN} madspild ›</button>` : ""
+        }</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <button data-a="dialog" data-v="shopping" class="btn" style="height:46px;border-radius:23px;background:rgba(40,40,44,.85);color:#fff">${I.cart(18).replace("currentColor", "#fff")} Indkøbsliste</button>
+          <button data-a="recipes" class="btn" style="height:46px;border-radius:23px;background:#f4f4f5;color:#111">${I.chef(18)} Opskrifter</button>
         </div>
       </div>`;
     }
