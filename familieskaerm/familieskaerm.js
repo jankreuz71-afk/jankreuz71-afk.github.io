@@ -2342,6 +2342,8 @@
       const cur = pr.current;
       const level = cur == null || pr.mean == null ? "" : cur < pr.mean * 0.85 ? "Billig pris" : cur > pr.mean * 1.15 ? "Dyr pris" : "Normal pris";
       const cheap = this._cheapest(pr, now);
+      // Ligger de billigste timer på den anden side af midnat, skal det stå der
+      const when = !cheap || cheap.from.getDate() === now.getDate() ? "" : cheap.from.getHours() < 6 ? "i nat " : "i morgen ";
       return `
         <div class="between"><span class="lbl">Strøm</span>${level ? `<span class="pill" style="background:rgba(10,14,13,.38);border:1px solid #3b524d;display:flex;align-items:center;gap:7px"><i style="width:8px;height:8px;border-radius:50%;background:${pr.all.length ? this._priceColor(pr.all.map((x) => x.p))(cur) : "#8db596"}"></i>${level}</span>` : ""}</div>
         <div style="margin-top:10px" class="row"><span class="big" style="font-size:42px">${nf(cur, 2)}</span><span style="font-size:17px;color:#a7a7ad;margin-left:10px;margin-top:10px">kr/kWh inkl. tarif og moms</span></div>
@@ -2349,7 +2351,7 @@
         ${
           cheap
             ? `<div style="margin-top:12px;height:44px;border-radius:12px;background:#1f2a28;border:1px solid #3b524d;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:16px">
-            <span style="color:var(--accent)">${I.bolt(16)}</span>Billigst kl. ${pad(cheap.from.getHours())}.00–${pad(cheap.to.getHours())}.00 · <b>${nf(cheap.avg, 2)} kr</b></div>`
+            <span style="color:var(--accent)">${I.bolt(16)}</span><span style="white-space:nowrap">Billigst ${when}kl. ${pad(cheap.from.getHours())}.00–${pad(cheap.to.getHours())}.00 · <b>${nf(cheap.avg, 2)} kr</b></span></div>`
             : ""
         }`;
     }
