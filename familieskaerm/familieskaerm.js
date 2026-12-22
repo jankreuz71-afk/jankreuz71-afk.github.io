@@ -2293,7 +2293,8 @@
         else i.addEventListener("error", () => { if (i.dataset.fb && i.src !== i.dataset.fb) { i.src = i.dataset.fb; return; } (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
       });
       this._renderOverlay(now);
-      if (this.page === "light") { this._sceneAttach(); this._catStart(); }
+      if (this.page === "light") { this._sceneAttach(); if (!this.saver) this._catLife(); }
+      if (this.saver) this._catPause();
     }
 
     _renderOverlay(now) {
@@ -4868,6 +4869,17 @@
           <g transform="translate(3.6,-2.4) rotate(-30)"><path d="M-0.8 -2.4 L0.8 -5 L2.4 -2.2Z M-0.8 2.4 L0.8 5 L2.4 2.2Z" fill="${c}"/><ellipse rx="3.6" ry="3.3" fill="url(#${id}h)"/><path d="M1.2 -1.2 q.8 .5 1.6 0 M1.2 1.2 q.8 -.5 1.6 0" stroke="${dk}" stroke-width=".55" fill="none"/></g>
         </g>`;
     }
+    // Kattenes liv ligger i mappen katteliv/. Kan det ikke hentes, eller er det slået fra (cats.enabled: false), bruges de enkle katte herunder
+    _catLife() {
+      const K = globalThis.KatteLiv, c = this.cfg.cats || {};
+      if (!K || c.enabled === false || !this._scGeo) return this._catStart();
+      try { K.hent(this, c).attach(this._scGeo); } catch (e) { console.error("Katteliv:", e); this._catStart(); }
+    }
+    // En af kattene ligger og sover oven på felterne på pauseskærmen
+    _catPause() {
+      const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver === false) return;
+      try { K.hent(this, c).pause.attach(el, el.style.opacity < 1); } catch (e) { console.error("Katteliv:", e); }
+    }
     _catStart() {
       if (this._catRAF) return;
       const step = (ts) => {
@@ -5181,7 +5193,7 @@
         if (lv && out && dark > 0.45) { const e = 2.6, sp = 0.5, q = h ? [[w.a, c], [w.b, c], [w.b + sp, c + out * e], [w.a - sp, c + out * e]] : [[c, w.a], [c, w.b], [c + out * e, w.b + sp], [c + out * e, w.a - sp]]; const a = P(m, c), g0 = h ? P(m, c) : P(c, m), g1 = h ? P(m, c + out * e) : P(c + out * e, m), gid = "sp" + glints.length + "_" + Math.round(m * 10) + (h ? "h" : "v") + Math.round(c * 10); defs += `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${g0[0].toFixed(1)}" y1="${g0[1].toFixed(1)}" x2="${g1[0].toFixed(1)}" y2="${g1[1].toFixed(1)}"><stop offset="0" stop-color="#ffd48a" stop-opacity="${(0.55 * dark * (0.4 + lv / 160)).toFixed(2)}"/><stop offset="1" stop-color="#ffc870" stop-opacity="0"/></linearGradient>`; spill += `<polygon points="${pts(q.map((p) => P(p[0], p[1])))}" fill="url(#${gid})"/>`; }
       }
       const mower = Object.keys(this._hass.states).find((e) => e.startsWith("lawn_mower."));
-      this._scGeo = { pr, W, H, hs, s0: pr.s0, real: hs === HOUSE3D, cond, el, az, sd: [sdx, sdy], night, wind, bearing: wst?.attributes?.wind_bearing, cover: wst?.attributes?.cloud_coverage, mo: new Date().getMonth(), tesla: !/^(not_home|away)$/.test(this.v(this.ce("location")) || ""), mowing: !!mower && this.v(mower) === "mowing", glints };
+      this._scGeo = { pr, W, H, hs, s0: pr.s0, real: hs === HOUSE3D, cond, el, az, sd: [sdx, sdy], night, wind, bearing: wst?.attributes?.wind_bearing, cover: wst?.attributes?.cloud_coverage, mo: new Date().getMonth(), tesla: !/^(not_home|away)$/.test(this.v(this.ce("location")) || ""), mowing: !!mower && this.v(mower) === "mowing", glints, lit, dark, sky };
       // --- lamper
       const BULB = `<path d="M-3 6h6M-2 8.6h4M0-9a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 0-9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
       let lamps = "";
@@ -5229,7 +5241,7 @@
       } else side = `<div class="muted" style="font-size:13px;line-height:1.5">Tryk på en lampe for at tænde eller slukke. Den bliver valgt, så du kan dæmpe og skifte lysfarve her. Tryk på et rum for at zoome ind og styre hele rummet. Du kan også knibe og trække i tegningen.</div>`;
       return `
         <div class="card" style="left:0;top:0;width:916px;height:648px;padding:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 40%,${night ? "#152024" : "#1b2a2b"},#101617)">
-          <div class="between" style="position:absolute;left:18px;right:18px;top:14px;z-index:2"><span class="lbl">Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
+          <div class="between" style="position:absolute;left:18px;right:18px;top:14px;z-index:2"><span class="lbl" data-katte>Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
             <span class="row" style="gap:6px">${wst ? `<span class="row muted" style="gap:4px;font-size:12.5px;margin-right:6px">${wIcon(cond, 20, night)} ${nf(wst.attributes.temperature, 0)}° ${esc(COND[cond] || cond)}</span>` : ""}${edit && Object.keys(saved).length ? `<button type="button" data-a="lamp_reset" class="pill" style="cursor:pointer">Nulstil placering</button>` : ""}<button type="button" data-a="lamp_edit" class="pill ${edit ? "accent" : ""}" style="cursor:pointer;border:0">${edit ? "✓ Færdig" : "✥ Flyt lamper"}</button></span></div>
           <div id="fsview" style="position:absolute;left:16px;top:46px;width:${W}px;height:${H}px;overflow:hidden;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none"><div id="fsworld" style="position:absolute;inset:0;transform-origin:0 0"><i id="fsenv"></i><i id="fsmid"></i>
           <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0">
@@ -5241,7 +5253,7 @@
             <g data-pr="1">${floors}</g><g pointer-events="none">${sunIn}</g>${tints}${glows}
             <g id="fscats" pointer-events="none"></g>
             <g pointer-events="none">${prisms.map((x) => x.svg).join("")}</g><g id="fscats2" pointer-events="none"></g>
-            ${labels}</svg><i id="fswx"></i>
+            ${labels}</svg><i id="fscat"></i><i id="fswx"></i>
           <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0;pointer-events:none">${lamps}</svg></div></div>
           <div style="position:absolute;right:28px;bottom:28px;display:flex;gap:8px;z-index:2">${this._lview ? `<button type="button" data-a="lzoom" data-v="all" class="btn" style="${zb};padding:0 16px;font-size:13.5px">⌂ Hele huset</button>` : ""}<button type="button" data-a="lzoom" data-v="out" aria-label="Zoom ud" class="btn" style="${zb};width:46px;font-size:22px;${this._lview ? "" : "opacity:.45"}">−</button><button type="button" data-a="lzoom" data-v="in" aria-label="Zoom ind" class="btn" style="${zb};width:46px;font-size:22px">+</button></div>
           ${unpl}
