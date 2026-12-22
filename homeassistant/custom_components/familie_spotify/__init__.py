@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components import websocket_api
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_STATE_CHANGED
 from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -129,7 +129,21 @@ class Library:
 
     def by_use(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Senest brugte først; resten i Spotifys egen rækkefølge."""
-        return sorted(items, key=lambda i: -self.used.get(i["uri"], 0))
+        def last(i: dict[str, Any]) -> float:
+            name = self.used.get(f"name:{i['title'].strip()}", 0) if ":playlist:" in i["uri"] else 0
+            return max(self.used.get(i["uri"], 0), name)
+
+        return sorted(items, key=lambda i: -last(i))
+
+    @callback
+    def played(self, event) -> None:
+        """Spotifys historik mangler playlisten, når Sonos spiller. Afspillerne kender dens navn."""
+        new, old = event.data.get("new_state"), event.data.get("old_state")
+        if new is None or new.state != "playing":
+            return
+        name = new.attributes.get("media_playlist")
+        if name and (old is None or old.state != "playing" or old.attributes.get("media_playlist") != name):
+            self.mark(f"name:{str(name).strip()}")
 
     # ---- biblioteket
     async def _fetch(self, kind: str) -> list[dict[str, Any]]:
@@ -243,6 +257,12 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     await lib.load_used()
     for cmd in (ws_library, ws_open, ws_search, ws_used):
         websocket_api.async_register_command(hass, cmd)
+
+    @callback
+    def is_player(data) -> bool:
+        return data["entity_id"].startswith("media_player.")
+
+    hass.bus.async_listen(EVENT_STATE_CHANGED, lib.played, event_filter=is_player)
 
     async def history(_now=None) -> None:
         try:
