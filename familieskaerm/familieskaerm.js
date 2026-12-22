@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.77";
+  const VERSION = "0.79";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1406,6 +1406,10 @@
     { id: "hygge30", name: "Hygge 30%", pct: 30, k: 2200 },
     { id: "kaffe", name: "Kaffe stemning", pct: 80, k: 3000 },
   ];
+  // Fælles lysstyring: hurtigfarver som [navn, farvetone 0-360, farvestyrke 0-100]
+  const LCOLORS = [["Rød", 0, 100], ["Orange", 28, 95], ["Gul", 48, 85], ["Grøn", 130, 85], ["Turkis", 178, 80], ["Blå", 225, 90], ["Lilla", 275, 80], ["Pink", 325, 70]];
+  const COLOR_MODES = ["hs", "xy", "rgb", "rgbw", "rgbww"];
+  const hsCss = (h, s) => `hsl(${Math.round(h)},100%,${Math.round(100 - s / 2)}%)`;
   const WDAYS = [["mon", "Ma"], ["tue", "Ti"], ["wed", "On"], ["thu", "To"], ["fri", "Fr"], ["sat", "Lø"], ["sun", "Sø"]];
   const moodGlow = (m) => (m.off ? "#5a5a60" : m.k <= 2400 ? "#e9b464" : m.k <= 3000 ? "#efcd86" : "#f3ead2");
   const DK_COMP = { "Spanish LALIGA": "La Liga", "Spanish Copa del Rey": "Copa del Rey", "Spanish Supercopa": "Supercopa", "English Premier League": "Premier League", "Danish Superliga": "Superligaen", "English Premier League": "Premier League", "UEFA Champions League": "Champions League", "UEFA Europa League": "Europa League", "UEFA Conference League": "Conference League", "English FA Cup": "FA Cup", "English Carabao Cup": "Liga Cup", "Danish Cup": "Pokalturneringen", "UEFA Nations League": "Nations League", "UEFA European Championship Qualifying": "EM-kvalifikation", "FIFA World Cup Qualifying - UEFA": "VM-kvalifikation", "International Friendly": "Landskamp", "Club Friendly": "Træningskamp", "Danish Mens Handball League": "HTH Go Ligaen", "EHF Champions League": "Champions League" };
@@ -1521,6 +1525,12 @@
   .c-down.sel { background:#9a676c !important; color:#fff !important; }
   .c-dim { opacity:.55; }
   .btn:active { transform:scale(.97); }
+  .lrange { -webkit-appearance:none; appearance:none; display:block; width:100%; height:28px; margin:4px 0 0; padding:0; border:0; border-radius:14px; background:var(--tr); outline:none; cursor:pointer; touch-action:none; }
+  .lrange::-webkit-slider-thumb { -webkit-appearance:none; width:28px; height:28px; border-radius:50%; background:#fff; border:5px solid #1b2523; box-shadow:0 0 0 1.5px #fff; }
+  .lrange::-moz-range-thumb { width:18px; height:18px; border-radius:50%; background:#fff; border:5px solid #1b2523; box-shadow:0 0 0 1.5px #fff; }
+  .lseg { display:flex; gap:4px; padding:4px; border-radius:12px; background:rgba(10,14,13,.38); }
+  .lseg button { flex:1; height:34px; border-radius:9px; font-size:13px; font-weight:600; color:#a7a7ad; }
+  .lseg button.on { background:#45605a; color:#fff; }
   .big { font-weight:700; letter-spacing:-1px; }
   .sep { border-top:1px solid var(--line); }
   .ellipsis { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -1643,7 +1653,22 @@
         const t = e.target;
         if (t?.dataset?.prev && t.form?.dataset.f === "evedit") this._editFollow(t);
         if (t?.name === "scope" || t?.name === "cal") { const b = t.form?.querySelector('[data-a="evdel"]'); if (b) { delete b.dataset.ask; b.textContent = "🗑 Slet"; } }
-        if (t?.dataset?.ch === "lbri") this.call("light", "turn_on", { entity_id: t.dataset.e, brightness_pct: +t.value });
+        if (t?.dataset?.ch === "lset") {
+          this._sliding = false;
+          t.blur(); // ellers tegnes skærmen ikke om, så længe skyderen har fokus
+          this._lightSet(t.dataset.e.split(","), { [t.dataset.k]: +t.value });
+          this._render();
+        }
+      });
+      // Skærmen må ikke tegnes om, mens en skyder trækkes
+      this.shadowRoot.addEventListener("pointerdown", (e) => { if (e.target?.dataset?.ch === "lset") this._sliding = true; });
+      for (const n of ["pointerup", "pointercancel"]) window.addEventListener(n, () => { if (this._sliding) setTimeout(() => { if (this._sliding) { this._sliding = false; this._schedule(); } }, 50); });
+      this.shadowRoot.addEventListener("input", (e) => {
+        const t = e.target;
+        if (t?.dataset?.ch !== "lset") return;
+        const out = t.previousElementSibling?.querySelector("b");
+        if (out) out.textContent = t.dataset.k === "k" ? `${Math.round(t.value / 100) * 100} K` : `${t.value} %`;
+        if (t.dataset.k === "b") t.style.setProperty("--tr", this._briTrack(+t.value));
       });
       this.shadowRoot.addEventListener("submit", (e) => {
         e.preventDefault();
@@ -2274,6 +2299,7 @@
       // Undlad at gentegne mens der skrives i en dialog
       const active = this.shadowRoot.activeElement;
       if (active && (active.tagName === "INPUT" || active.tagName === "SELECT")) return;
+      if (this._sliding && this.page === "light" && !this.saver) return; // en skyder trækkes lige nu
       if (this._zooming && this.page === "light" && !this.saver) return; // tegnes igen, når zoom er færdig
       const now = new Date();
       const title = (SUBS[mainOf(this.page)] || []).find((p) => p[0] === this.page)?.[1] || ALLPAGES.find((p) => p[0] === this.page)[1];
@@ -2298,7 +2324,11 @@
       mainEl.classList.toggle("season", this.page === "cal");
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
-      else mainEl.innerHTML = html;
+      else {
+        const top = this.shadowRoot.getElementById("lside")?.scrollTop; // lyspanelet bliver, hvor man har rullet hen
+        mainEl.innerHTML = html;
+        if (top) { const l = this.shadowRoot.getElementById("lside"); if (l) l.scrollTop = top; }
+      }
       if (this.page === "home" && this._photos?.available) mainEl.querySelector("[data-memories]")?.replaceWith(this._photos.memories());
       // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
       const oldBg = this.stage.querySelector(".seasonbg");
@@ -4648,7 +4678,107 @@
     }
     _lightIds() {
       const L = this.cfg.lights || {};
-      return (L.entities && L.entities.length ? L.entities : Object.keys(this._hass.states).filter((k) => k.startsWith("light."))).filter((id) => this.s(id));
+      return (L.entities && L.entities.length ? L.entities : Object.keys(this._hass.states).filter((k) => k.startsWith("light.") && !this._isLightGroup(k))).filter((id) => this.s(id));
+    }
+    // Philips Hue laver også et "lys" for hvert rum og hver zone. De er grupper af de samme pærer og må ikke tælle med som lamper
+    _isLightGroup(id) {
+      const a = this.s(id)?.attributes || {};
+      return !!a.is_hue_group || Array.isArray(a.entity_id);
+    }
+    _lightCaps(id) {
+      const m = this.a(id, "supported_color_modes") || [];
+      const color = m.some((x) => COLOR_MODES.includes(x));
+      return { color, white: color || m.includes("color_temp"), dim: !m.length || m.some((x) => x !== "onoff"), off: this.v(id) === "unavailable" };
+    }
+    // Fælles styring: sender kun det, den enkelte lampe kan, og samler ens lamper i ét kald.
+    // x = { on } eller { b: lysstyrke % } eller { k: kelvin } eller { h: farvetone, s: farvestyrke }
+    _lightSet(all, x) {
+      const ids = all.filter((id) => this.s(id) && !this._lightCaps(id).off);
+      if (!ids.length) return;
+      if (x.on != null) return void this.call("light", x.on ? "turn_on" : "turn_off", { entity_id: ids });
+      const now = this._lightNow(all), groups = new Map();
+      if (x.h != null || x.s != null) x = { h: x.h ?? now.h, s: x.s ?? now.s };
+      for (const id of ids) {
+        const c = this._lightCaps(id), d = {};
+        if (x.b != null) { if (c.dim) d.brightness_pct = x.b; }
+        else if (x.k != null) {
+          if (!c.white) continue;
+          d.color_temp_kelvin = Math.max(this.a(id, "min_color_temp_kelvin") || 0, Math.min(this.a(id, "max_color_temp_kelvin") || 99999, x.k));
+        } else {
+          if (!c.color) continue;
+          d.hs_color = [x.h, x.s];
+        }
+        const key = JSON.stringify(d);
+        if (!groups.has(key)) groups.set(key, { ...d, entity_id: [] });
+        groups.get(key).entity_id.push(id);
+      }
+      // Vis valget med det samme; lamperne melder først tilbage lidt efter
+      const key = all.join();
+      this._lset = { key, v: { ...(this._lset?.key === key && Date.now() < this._lset.t ? this._lset.v : {}), ...x }, t: Date.now() + 4000 };
+      clearTimeout(this._lsetT);
+      this._lsetT = setTimeout(() => this._schedule(), 4100);
+      groups.forEach((d) => this.call("light", "turn_on", d));
+    }
+    // Det, skyderne skal vise for en gruppe lamper: gennemsnittet af de tændte
+    _lightNow(ids) {
+      const on = ids.filter((id) => this.v(id) === "on"), avg = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+      const b = avg(on.filter((id) => this._lightCaps(id).dim).map((id) => ((this.a(id, "brightness") ?? 255) / 255) * 100));
+      const k = avg(on.map((id) => this.a(id, "color_temp_kelvin")).filter((v) => v > 0));
+      const c = on.map((id) => this._lightHs(id)).find(Boolean);
+      const r = { b: b == null ? 50 : Math.max(1, Math.round(b)), k: k == null ? 2700 : Math.round(k), h: c ? Math.round(c[0]) : 28, s: c ? Math.round(c[1]) : 95, isK: k != null, isC: !!c };
+      if (this._lset?.key !== ids.join() || Date.now() > this._lset.t) return r;
+      const v = this._lset.v;
+      return { ...r, ...v, isK: v.k != null || r.isK, isC: v.h != null || r.isC };
+    }
+    // [farvetone, farvestyrke], når lampen lyser i en farve (ikke hvidt)
+    _lightHs(id) {
+      const hs = this.a(id, "hs_color");
+      return this.v(id) === "on" && COLOR_MODES.includes(this.a(id, "color_mode")) && Array.isArray(hs) ? hs : null;
+    }
+    _briTrack(p) { return `linear-gradient(90deg,#8a7f4c,#e6d58c ${p}%,#26302e ${p}%)`; }
+    // Skydere og farver for én eller flere lamper – bruges af hele huset, et rum og en enkelt lampe
+    _lightCtl(ids) {
+      const live = ids.filter((id) => !this._lightCaps(id).off), caps = live.map((id) => this._lightCaps(id)), n = this._lightNow(ids), e = esc(ids.join(","));
+      const nCol = caps.filter((c) => c.color).length, nWhite = caps.filter((c) => c.white).length;
+      if (!live.length) return "";
+      const tab = nCol && (this.ui.lTab || (n.isC && !n.isK ? "c" : "w")) === "c" ? "c" : "w";
+      const range = (k, name, val, min, max, step, track, txt) => `${txt ? `<div class="between" style="margin-top:8px;font-size:13px"><span class="muted">${name}</span><b style="font-weight:600">${txt}</b></div>` : `<div style="height:6px"></div>`}<input type="range" class="lrange" aria-label="${name}" data-ch="lset" data-k="${k}" data-e="${e}" min="${min}" max="${max}" step="${step}" value="${val}" style="--tr:${track}">`;
+      let h = caps.some((c) => c.dim) ? range("b", "Lysstyrke", n.b, 1, 100, 1, this._briTrack(n.b), `${n.b} %`) : "";
+      if (nCol) h += `<div class="lseg" style="margin-top:11px"><button type="button" data-a="ltab" data-v="w" class="${tab === "w" ? "on" : ""}">Hvidt lys</button><button type="button" data-a="ltab" data-v="c" class="${tab === "c" ? "on" : ""}">Farve</button></div>`;
+      if (tab === "c") {
+        h += `<div style="display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-top:10px">${LCOLORS.map(([nm, hh, ss]) => `<button type="button" data-a="lcol" data-e="${e}" data-v="${hh},${ss}" aria-label="${nm}" style="height:32px;border-radius:10px;background:${hsCss(hh, ss)};${n.isC && Math.abs(n.h - hh) < 4 && Math.abs(n.s - ss) < 6 ? "box-shadow:0 0 0 2px #1c1c1e,0 0 0 4px #fff" : ""}"></button>`).join("")}</div>`;
+        h += range("h", "Farvetone", n.h, 0, 360, 1, "linear-gradient(90deg,#f00,#ff0 16.7%,#0f0 33.3%,#0ff 50%,#00f 66.7%,#f0f 83.3%,#f00)", "");
+        h += range("s", "Farvestyrke", n.s, 0, 100, 1, `linear-gradient(90deg,#fff,${hsCss(n.h, 100)})`, `${n.s} %`);
+        if (nCol < live.length) h += `<div class="muted" style="font-size:12px;margin-top:8px">${nCol} af ${live.length} kan vise farver. Resten ændres ikke.</div>`;
+      } else if (nWhite) {
+        const w = live.filter((id) => this._lightCaps(id).white);
+        const lo = Math.min(...w.map((id) => this.a(id, "min_color_temp_kelvin") || 2200)), hi = Math.max(...w.map((id) => this.a(id, "max_color_temp_kelvin") || 6500));
+        const kel = [[2200, "Lys"], [2700, "Varm"], [3500, "Hvid"], [4500, "Neutral"], [6000, "Kold"]].filter(([v]) => v >= lo - 100 && v <= hi + 100);
+        const kv = Math.max(lo, Math.min(hi, n.k));
+        h += `<div class="row" style="gap:5px;margin-top:10px">${kel.map(([v, nm], i) => `<button type="button" data-a="lkel" data-e="${e}" data-v="${v}" class="btn" style="flex:1;min-width:0;height:36px;font-size:11.5px;padding:0;${tempBtn(1 - i / Math.max(1, kel.length - 1), n.isK && Math.abs(n.k - v) < 300)}">${nm}</button>`).join("")}</div>`;
+        h += range("k", "Varm til kold", kv, lo, hi, 50, "linear-gradient(90deg,#ffb35c,#ffe2b8 40%,#fff 65%,#cfe2ff)", `${Math.round(kv / 100) * 100} K`);
+        if (nWhite < live.length) h += `<div class="muted" style="font-size:12px;margin-top:8px">${nWhite} af ${live.length} kan skifte tone. Resten ændres ikke.</div>`;
+      }
+      return h;
+    }
+    _lightPower(ids) {
+      const e = esc(ids.join(","));
+      return `<div class="row" style="gap:8px;margin-top:10px"><button type="button" data-a="lpow" data-e="${e}" data-v="1" class="btn c-up" style="flex:1;height:42px">Tænd alle</button><button type="button" data-a="lpow" data-e="${e}" data-v="0" class="btn c-down" style="flex:1;height:42px">Sluk alle</button></div>`;
+    }
+    // Hvilke lamper den fælles styring gælder. AP-lysdioder er kun med, når de vælges enkeltvis
+    _lightScope(ids) {
+      const sc = this.ui.lScope || "all";
+      if (sc === "pick") return ids.filter((id) => this.ui.lPick?.has(id));
+      return ids.filter((id) => !this._isApLed(id) && (sc === "all" || this.v(id) === "on"));
+    }
+    _lightAll(ids) {
+      const sc = this.ui.lScope || "all", sel = this._lightScope(ids), lost = sel.filter((id) => this._lightCaps(id).off).length;
+      const txt = sc === "pick" ? (sel.length ? `${sel.length} valgt. Tryk på lamper eller rum for at vælge til og fra.` : "Tryk på de lamper eller rum på tegningen, du vil styre samlet.")
+        : sel.length ? `${sel.length} ${sel.length === 1 ? "lampe" : "lamper"}${lost ? ` (${lost} offline)` : ""}${sc === "all" && ids.some((id) => this._isApLed(id)) ? " · uden AP-lysdioder" : ""}` : sc === "on" ? "Ingen lamper er tændt." : "Ingen lamper endnu.";
+      return `<div class="lbl">Styr flere lamper</div>
+        <div class="lseg" style="margin-top:9px">${[["all", "Alle"], ["on", "Kun tændte"], ["pick", "Vælg selv"]].map(([v, t]) => `<button type="button" data-a="lscope" data-v="${v}" class="${sc === v ? "on" : ""}">${t}</button>`).join("")}</div>
+        <div class="muted" style="font-size:12.5px;margin-top:8px;line-height:1.4">${txt}</div>
+        ${sel.length ? this._lightPower(sel) + this._lightCtl(sel) : ""}`;
     }
 
     _moodAction(m, ids) {
@@ -4717,9 +4847,9 @@
       const moodBtns = moods
         .map((m) => {
           const g = moodGlow(m);
-          return `<button type="button" data-a="mood" data-v="${esc(m.id)}" style="display:flex;flex-direction:column;align-items:center;gap:7px;width:88px">
-            <span style="width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,${g}66 0%,${g}22 55%,transparent 72%);color:${m.off ? "#c8c8cc" : "#fff6df"}">${m.off ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>` : m.id === "on" ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>` : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>`}</span>
-            <span style="font-size:12.5px;font-weight:600;text-align:center;line-height:1.2">${esc(m.name)}</span></button>`;
+          return `<button type="button" data-a="mood" data-v="${esc(m.id)}" style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;min-width:52px">
+            <span style="width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,${g}66 0%,${g}22 55%,transparent 72%);color:${m.off ? "#c8c8cc" : "#fff6df"}">${m.off ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>` : m.id === "on" ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>` : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>`}</span>
+            <span style="font-size:11px;font-weight:600;text-align:center;line-height:1.2">${esc(m.name)}</span></button>`;
         })
         .join("");
       const plans = this._wizPlans();
@@ -5038,6 +5168,7 @@
       const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", entre: "Bryggers", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
       const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || ""; };
       const roomOf = (id) => { const a = areaOf(id); const n = AMAP[a.toLowerCase()] || a; return rooms.find((r) => !r.part && r.name.toLowerCase() === n.toLowerCase()); };
+      const picking = this.ui.lScope === "pick" && !this.ui.lampEdit, picked = (id) => (picking ? !!this.ui.lPick?.has(id) : this.ui.lamp === id);
       const inRoom = (p) => rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h);
       const saved = this._lampPos(), cfgPos = L.pos || {};
       // faste pladser efter navn (lights.pos_by_name) – vinder over HA-området
@@ -5205,13 +5336,13 @@
       let lamps = "";
       for (const id of ids) {
         if (!pos[id]) continue;
-        const c = P(pos[id][0], pos[id][1], 0.25), b = bri(id), on = this.v(id) === "on", un = this.v(id) === "unavailable", sel = this.ui.lamp === id;
+        const c = P(pos[id][0], pos[id][1], 0.25), b = bri(id), on = this.v(id) === "on", un = this.v(id) === "unavailable", sel = picked(id), hs = this._lightHs(id);
         const f = P(pos[id][0], pos[id][1], 0);
         lamps += `<line x1="${f[0]}" y1="${f[1]}" x2="${c[0]}" y2="${c[1]}" stroke="${on ? "#ffe3a0" : "#8fa3a0"}" stroke-width="1" stroke-dasharray="2 3" opacity=".5" pointer-events="none"/>
           <g data-a="lamp" data-e="${esc(id)}" transform="translate(${c[0].toFixed(1)},${c[1].toFixed(1)})" style="cursor:pointer;pointer-events:auto;color:${on ? "#2a2410" : un ? "#5a5a5f" : "#dfe6e4"}">
           <circle r="24" fill="transparent"/>
           ${on ? `<circle r="22" fill="url(#lglow)" opacity=".9"/>` : ""}
-          <circle r="16" fill="${on ? "#f1d98a" : "rgba(28,36,37,.75)"}" stroke="${sel ? "#8fb3ad" : on ? "#fff3c4" : "rgba(223,230,228,.55)"}" stroke-width="${sel ? 3 : 1.4}"/>${this._isApLed(id) ? DIODE : BULB}
+          <circle r="16" fill="${hs ? hsCss(...hs) : on ? "#f1d98a" : "rgba(28,36,37,.75)"}" stroke="${sel ? "#8fb3ad" : on ? "#fff3c4" : "rgba(223,230,228,.55)"}" stroke-width="${sel ? 3 : 1.4}"/>${sel && picking ? `<circle r="20.5" fill="none" stroke="#fff" stroke-width="2.5"/>` : ""}${this._isApLed(id) ? DIODE : BULB}
           ${on ? `<text y="31" text-anchor="middle" fill="#ffe9b0" stroke="#1a1c16" stroke-opacity=".6" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="31" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
       }
       // rumnavne
@@ -5221,24 +5352,20 @@
       const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); const nm = String(RN[r.name] || r.name).toUpperCase(), nl = RN[r.name] ? lines2(nm) : [nm], len = Math.max(...nl.map((t) => t.length)); const fs = Math.max(6, Math.min((r.w * s < 70 ? 8 : 10) * Math.min(1.5, Math.sqrt(Z)), (r.w * s * 0.92) / (len * 0.78))), x = c[0].toFixed(1); return `<text x="${x}" y="${(c[1] + 4 - (nl.length - 1) * fs * 0.58).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(240,244,243,.86)"}" stroke="#10191b" stroke-opacity=".5" stroke-width="2.2" paint-order="stroke" stroke-linejoin="round" font-size="${fs.toFixed(1)}" font-weight="600" letter-spacing="${fs < 8 ? 0.6 : 1.3}" pointer-events="none">${nl.length > 1 ? nl.map((t, i) => `<tspan x="${x}" dy="${i ? (fs * 1.16).toFixed(1) : 0}">${esc(t)}</tspan>`).join("") : esc(nm)}</text>`; }).join("");
       this._catEls = null; this._catGeo = { pr, night, cond, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
       const on = ids.filter((id) => this.v(id) === "on").length;
-      const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">${this._isApLed(id) ? `<svg width="16" height="16" viewBox="-12 -12 24 24" style="vertical-align:-3px">${DIODE}</svg>` : "💡"} ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
+      const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${picked(id) ? "box-shadow:0 0 0 2px #8fb3ad;color:#fff" : ""}">${this._isApLed(id) ? `<svg width="16" height="16" viewBox="-12 -12 24 24" style="vertical-align:-3px">${DIODE}</svg>` : "💡"} ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
       const floorM = `matrix(${[pr.cs * Z, pr.sn * pr.P * Z, -pr.sn * Z, pr.cs * pr.P * Z, ...P(0, 0).slice(0, 2)].map((v) => v.toFixed(4)).join(" ")})`; // gulvenes fuger følger væggene
       const zb = "width:auto;height:46px;border-radius:14px;background:rgba(18,26,28,.82);border:1px solid rgba(223,230,228,.22);color:#eef2f1;font-weight:600";
+      this._lampRoom = Object.fromEntries(ids.map((id) => [id, pos[id] && inRoom(pos[id])?.name])); // til valg af et helt rum
       // Højre panel
       let side = "";
       const lid = this.ui.lamp && this.s(this.ui.lamp) ? this.ui.lamp : null;
       if (lid) {
         const st = this.s(lid), b = bri(lid), lon = st.state === "on";
-        const modes = st.attributes.supported_color_modes || [];
-        const ct = modes.includes("color_temp"), dimmable = !modes.length || modes.some((m) => m !== "onoff");
-        const k = st.attributes.color_temp_kelvin, kmin = st.attributes.min_color_temp_kelvin || 2200, kmax = st.attributes.max_color_temp_kelvin || 6500;
-        const kel = [[2200, "Lys"], [2700, "Varm"], [3500, "Hvid"], [4500, "Neutral"], [6000, "Kold"]].filter(([v]) => v >= kmin - 100 && v <= kmax + 100);
         side = `<div class="between"><span class="lbl">${esc(inRoom(pos[lid] || [-9, -9])?.name || areaOf(lid) || "Lampe")}</span><button type="button" data-a="lamp_x" class="muted" style="font-size:20px">×</button></div>
           <div style="font-size:19px;font-weight:700;margin-top:2px" class="ellipsis">${esc(st.attributes.friendly_name || lid)}</div>
           <div style="display:flex;justify-content:center;margin:14px 0 6px"><button type="button" data-a="toggle" data-e="${esc(lid)}" style="width:118px;height:118px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${lon ? "radial-gradient(circle,#2b3d39 55%,#45605a 56%,#45605a 60%,transparent 61%),radial-gradient(circle,rgba(241,217,138,.55),transparent 70%)" : "radial-gradient(circle,#1b2523 55%,#3a3a3f 56%,#3a3a3f 60%,transparent 61%)"};color:${lon ? "#f1d98a" : "#8e8e93"}"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button></div>
           <div class="muted" style="text-align:center;font-size:13px">${lon ? `Tændt · ${b} %` : st.state === "unavailable" ? "Ikke forbundet" : "Slukket"}</div>
-          ${dimmable ? `<div class="row" style="gap:8px;margin-top:14px;align-items:center"><span style="color:#8e8e93">☾</span><input type="range" min="1" max="100" value="${b || 50}" data-ch="lbri" data-e="${esc(lid)}" style="flex:1;accent-color:#c9b866;margin:0"><span style="color:#c9b866">☀</span></div>` : ""}
-          ${ct ? `<div class="row" style="gap:5px;margin-top:12px">${kel.map(([v, n], i) => `<button type="button" data-a="lct" data-e="${esc(lid)}" data-v="${v}" class="btn" style="flex:1;height:36px;font-size:11.5px;padding:0;${tempBtn(1 - i / Math.max(1, kel.length - 1), lon && k && Math.abs(k - v) < 300)}">${n}</button>`).join("")}</div>` : ""}
+          ${this._lightCtl([lid])}
           ${edit ? `<div class="muted" style="font-size:12.5px;margin-top:12px">Tryk på gulvet, hvor lampen sidder.</div>` : ""}`;
       } else if (this.ui.lroom) {
         const list = ids.filter((id) => pos[id] && inRoom(pos[id])?.name === this.ui.lroom);
@@ -5246,8 +5373,8 @@
         side = `<div class="between"><span class="lbl">Rum</span><button type="button" data-a="lamp_x" class="muted" style="font-size:20px">×</button></div>
           <div style="font-size:19px;font-weight:700;margin-top:2px">${esc(this.ui.lroom)}</div>
           <div class="muted" style="font-size:12.5px">${litN.length} af ${list.length} lys tændt</div>
-          ${list.length ? `<div class="row" style="gap:8px;margin-top:10px"><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_on", x: { entity_id: list } }))}' class="btn c-up" style="flex:1;height:42px">Tænd alle</button><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_off", x: { entity_id: list } }))}' class="btn c-down" style="flex:1;height:42px">Sluk alle</button></div>${list.map(rowOf).join("")}` : `<div class="muted" style="font-size:13px;margin-top:10px">Ingen lamper i rummet endnu.</div>`}`;
-      } else side = `<div class="muted" style="font-size:13px;line-height:1.5">Tryk på en lampe for at tænde eller slukke. Den bliver valgt, så du kan dæmpe og skifte lysfarve her. Tryk på et rum for at zoome ind og styre hele rummet. Du kan også knibe og trække i tegningen.</div>`;
+          ${list.length ? `${this._lightPower(list)}${this._lightCtl(list)}<div style="height:12px"></div>${list.map(rowOf).join("")}` : `<div class="muted" style="font-size:13px;margin-top:10px">Ingen lamper i rummet endnu.</div>`}`;
+      } else side = this._lightAll(ids);
       return `
         <div class="card" style="left:0;top:0;width:916px;height:648px;padding:0;overflow:hidden;background:var(--cardbg)">
           <div class="between" style="position:absolute;left:18px;right:18px;top:14px;z-index:2"><span class="lbl" data-katte>Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
@@ -5267,13 +5394,12 @@
           <div style="position:absolute;right:28px;bottom:28px;display:flex;gap:8px;z-index:2">${this._lview ? `<button type="button" data-a="lzoom" data-v="all" class="btn" style="${zb};padding:0 16px;font-size:13.5px">⌂ Hele huset</button>` : ""}<button type="button" data-a="lzoom" data-v="out" aria-label="Zoom ud" class="btn" style="${zb};width:46px;font-size:22px;${this._lview ? "" : "opacity:.45"}">−</button><button type="button" data-a="lzoom" data-v="in" aria-label="Zoom ind" class="btn" style="${zb};width:46px;font-size:22px">+</button></div>
           ${unpl}
           ${!ids.length ? `<div class="muted" style="position:absolute;left:18px;bottom:14px">Ingen lys fundet endnu. WiZ og Philips Hue dukker op her, når de er tilføjet i Home Assistant.</div>` : ""}</div>
-        <div class="card" style="left:925px;top:0;width:323px;height:648px;overflow:auto">
+        <div class="card" id="lside" style="left:925px;top:0;width:323px;height:648px;overflow:auto">
           <div class="between"><span class="lbl">Stemninger</span><span class="muted" style="font-size:12.5px">${on}/${ids.length} tændt${on ? ` · <button data-a="lights_off" style="color:#e0a9ae;font-size:12.5px">⏻ Sluk alt</button>` : ""}</span></div>
-          <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:8px">${moodBtns}</div>
-          <div style="border-top:1px solid #2c2c30;margin:12px 0;padding-top:12px">${side}</div>
-          <div class="lbl">Planlæg</div>
-          ${planRows}
-          ${planForm}</div>`;
+          <div class="row" style="gap:3px;flex-wrap:wrap;align-items:flex-start;margin-top:6px">${moodBtns}</div>
+          <div style="border-top:1px solid #2c2c30;margin:10px 0 6px;padding-top:10px">${side}</div>
+          <button type="button" data-a="lplans" class="between" style="width:100%;height:34px"><span class="lbl">Planlæg</span><span class="muted" style="font-size:12.5px">${this._wizPlans().length || "Ingen"} ${this._wizPlans().length === 1 ? "plan" : "planer"} ${this.ui.lPlans ? "▴" : "▾"}</span></button>
+          ${this.ui.lPlans ? planRows + planForm : ""}</div>`;
     }
     _doorGraph(hs) {
       const roomAt = (x, y) => hs.rooms.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
@@ -5673,7 +5799,34 @@
         case "skind":
           this.ui.sportKind = v;
           break;
+        case "ltab":
+          this.ui.lTab = v;
+          break;
+        case "lcol": {
+          const [h, s] = v.split(",").map(Number);
+          this._lightSet(ent.split(","), { h, s });
+          break;
+        }
+        case "lkel":
+          this._lightSet(ent.split(","), { k: +v });
+          break;
+        case "lpow":
+          this._lightSet(ent.split(","), { on: v === "1" });
+          break;
+        case "lscope":
+          this.ui.lScope = v;
+          this.ui.lPick = new Set();
+          if (v === "pick") this.ui.lampEdit = false;
+          break;
+        case "lplans":
+          this.ui.lPlans = !this.ui.lPlans;
+          break;
         case "lamp":
+          if (this.ui.lScope === "pick" && !this.ui.lampEdit) {
+            const p = (this.ui.lPick ||= new Set());
+            p.has(ent) ? p.delete(ent) : p.add(ent);
+            break;
+          }
           if (this.ui.lampEdit) this.ui.lamp = this.ui.lamp === ent ? null : ent;
           else {
             this.call("light", "toggle", { entity_id: ent });
@@ -5690,6 +5843,7 @@
           break;
         case "lamp_edit":
           this.ui.lampEdit = !this.ui.lampEdit;
+          if (this.ui.lScope === "pick") this.ui.lScope = "all";
           break;
         case "lamp_reset":
           this._lpos = {};
@@ -5702,18 +5856,15 @@
             const q = this._catGeo.pr.inv(px, py), P = this._lampPos();
             P[this.ui.lamp] = [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100];
             try { localStorage.setItem("fs_light_pos", JSON.stringify(P)); } catch (x) {}
+          } else if (this.ui.lScope === "pick") { // hele rummet vælges til eller fra
+            const p = (this.ui.lPick ||= new Set()), l = this._lightIds().filter((id) => this._lampRoom?.[id] === v && !this._isApLed(id)), full = l.length && l.every((id) => p.has(id));
+            l.forEach((id) => (full ? p.delete(id) : p.add(id)));
           } else {
             const same = this.ui.lroom === v && !this.ui.lamp && this._lview;
             this.ui.lroom = same ? null : v;
             this.ui.lamp = null;
             this._zoomTo(same ? null : this._roomView(v)); // samme rum igen = tilbage til hele huset
           }
-          break;
-        case "lbri":
-          this.call("light", "turn_on", { entity_id: ent, brightness_pct: +v });
-          break;
-        case "lct":
-          this.call("light", "turn_on", { entity_id: ent, color_temp_kelvin: +v });
           break;
         case "dim": {
           const st = this.s(ent);
