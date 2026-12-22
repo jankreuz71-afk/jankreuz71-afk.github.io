@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.58";
+  const VERSION = "0.59";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -611,6 +611,29 @@
     !k ? "" : `<span title="${{ new: "Nymåne", first: "Tiltagende halvmåne", full: "Fuldmåne", last: "Aftagende halvmåne" }[k]}" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1.3px solid #bdbdc2;background:${
       k === "full" ? "#e8e8ec" : k === "new" ? "#3a3a3f" : k === "first" ? "linear-gradient(90deg,#3a3a3f 50%,#e8e8ec 50%)" : "linear-gradient(90deg,#e8e8ec 50%,#3a3a3f 50%)"
     }"></span>`;
+  // Månefasens navn beregnet ud fra datoen (bruges, når HA ikke har en månesensor)
+  const moonPhase = (d) => {
+    for (const x of [d, addDays(d, -1), addDays(d, 1)]) {
+      const m = moonOn(startOfDay(x));
+      if (m && (x === d || m === "full" || m === "new")) return { new: "new_moon", first: "first_quarter", full: "full_moon", last: "last_quarter" }[m];
+    }
+    for (let i = 1; i < 31; i++) {
+      const m = moonOn(startOfDay(addDays(d, i)));
+      if (m) return { first: "waxing_crescent", full: "waxing_gibbous", last: "waning_gibbous", new: "waning_crescent" }[m];
+    }
+    return "";
+  };
+  // Vejrsidens toner (r,g,b) – dæmpede farver fra paletten, efter vejrtype og udetemperatur
+  const WX = { gron: "115,123,112", teal: "109,136,131", blaa: "171,214,223", creme: "222,220,195", guld: "166,152,79", rod: "136,83,89" };
+  const wxTone = (cond, night = false) => {
+    if (/lightning|exceptional|hail/.test(cond || "")) return WX.rod;
+    if (/rain|pouring|snow/.test(cond || "")) return WX.blaa;
+    if (night && /clear|sunny|partly/.test(cond || "")) return WX.blaa;
+    if (/sunny|partly/.test(cond || "")) return WX.guld;
+    if (/fog/.test(cond || "")) return WX.creme;
+    return WX.teal;
+  };
+  const outCol = (t) => (t == null || isNaN(t) ? "#f4f4f5" : t <= 0 ? "#abd6df" : t < 8 ? "#b4d3cf" : t < 15 ? "#dedcc3" : t < 23 ? "#c9b866" : "#cf9299");
   const isoWeek = (d) => {
     const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
     const dn = t.getUTCDay() || 7;
@@ -2990,15 +3013,16 @@
       const sun = this.s(W.sun);
       const rise = sun?.attributes?.next_rising ? new Date(sun.attributes.next_rising) : null;
       const set = sun?.attributes?.next_setting ? new Date(sun.attributes.next_setting) : null;
-      const moon = this.v(W.moon);
+      const moon = this.s(W.moon) ? this.v(W.moon) : moonPhase(now);
       const isNight = sun?.state === "below_horizon";
-      const tile = (k, v, u, sub, extra = "") =>
-        `<div class="tile" style="height:88px;position:relative;padding:9px 14px"><div class="k">${k}</div><div style="font-size:24px;font-weight:700;line-height:1.3">${v}<span style="font-size:14px;color:#a7a7ad;font-weight:500"> ${u}</span></div><div class="k" style="font-size:12.5px">${sub}</div>${extra}</div>`;
+      const hot = wxTone(st?.state, isNight);
+      const tile = (k, v, u, sub, tone, extra = "") =>
+        `<div class="tile" style="height:85px;position:relative;padding:7px 14px 7px 16px;background:linear-gradient(120deg,rgba(${tone},.26),rgba(${tone},.09)),var(--card2);box-shadow:inset 3px 0 0 rgba(${tone},.85)"><div class="k" style="color:#c4c4c4">${k}</div><div style="font-size:24px;font-weight:700;line-height:1.3">${v}<span style="font-size:14px;color:#a7a7ad;font-weight:500"> ${u}</span></div><div class="k" style="font-size:12.5px;color:#b4b4b8">${sub}</div>${extra}</div>`;
       return `
-      <div class="card" style="left:0;top:0;width:762px;height:336px">
-        <div class="between"><span class="lbl">${esc(W.location)} · lige nu</span>${rainToday != null ? `<span class="pill">Regn i dag ${nf(rainToday, 0)} %</span>` : ""}</div>
-        <div class="row" style="gap:18px;margin-top:4px">${wIcon(st?.state, 96, isNight)}<span class="big" style="font-size:70px">${nf(a.temperature, 0)}°</span>
-          <div><div style="font-size:22px;font-weight:600">${esc(COND[st?.state] || st?.state || "–")}</div><div class="muted" style="font-size:13.5px">Min ${nf(d0.templow, 0)}° · Max ${nf(d0.temperature, 0)}° · Vind ${nf(wind, 0)} m/s</div></div></div>
+      <div class="card" style="left:0;top:0;width:762px;height:336px;background:radial-gradient(90% 120% at 12% 20%,rgba(${hot},.34),rgba(${hot},.08) 75%),var(--card)">
+        <div class="between"><span class="lbl">${esc(W.location)} · lige nu</span>${rainToday != null ? `<span class="pill" style="background:rgba(171,214,223,.16);color:#abd6df">Regn i dag ${nf(rainToday, 0)} %</span>` : ""}</div>
+        <div class="row" style="gap:18px;margin-top:4px">${wIcon(st?.state, 96, isNight)}<span class="big" style="font-size:70px;color:${outCol(a.temperature)}">${nf(a.temperature, 0)}°</span>
+          <div><div style="font-size:22px;font-weight:600">${esc(COND[st?.state] || st?.state || "–")}</div><div class="muted" style="font-size:13.5px;color:#b4b4b8">Min ${nf(d0.templow, 0)}° · Max ${nf(d0.temperature, 0)}° · Vind ${nf(wind, 0)} m/s</div></div></div>
         <div class="lbl" style="margin-top:10px;font-size:11px">Næste 12 timer</div>
         <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:6px;margin-top:8px;text-align:center">
           ${hourly
@@ -3008,9 +3032,9 @@
               const mm = h.precipitation;
               const pct = pp != null ? pp : mm != null ? Math.min(100, mm * 50) : 0;
               return `<div><div class="muted" style="font-size:12px">${pad(t.getHours())}</div><div style="height:34px;display:flex;justify-content:center;margin-top:2px">${wIcon(h.condition, 32, t.getHours() < 7 || t.getHours() > 17)}</div>
-              <div style="font-weight:700;font-size:14px">${nf(h.temperature, 0)}°</div>
-              <div style="height:4px;border-radius:2px;background:#2e2e33;margin:6px 4px 0"><i style="display:block;height:100%;width:${pct}%;background:#abd6df;border-radius:2px"></i></div>
-              <div style="font-size:11.5px;margin-top:3px;color:${pct >= 50 ? "#fff" : "#8e8e93"}">${pp != null ? nf(pp, 0) + "%" : mm != null ? nf(mm, 1) + " mm" : ""}</div>
+              <div style="font-weight:700;font-size:14px;color:${outCol(h.temperature)}">${nf(h.temperature, 0)}°</div>
+              <div style="height:4px;border-radius:2px;background:rgba(171,214,223,.16);margin:6px 4px 0"><i style="display:block;height:100%;width:${pct}%;background:#abd6df;border-radius:2px"></i></div>
+              <div style="font-size:11.5px;margin-top:3px;color:${pct >= 50 ? "#abd6df" : "#a0a0a5"}">${pp != null ? nf(pp, 0) + "%" : mm != null ? nf(mm, 1) + " mm" : ""}</div>
               <div class="muted" style="font-size:11.5px">${nf(this._wind(h.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
             })
             .join("")}
@@ -3018,13 +3042,13 @@
       </div>
       <div class="card" style="left:771px;top:0;width:477px;height:336px">
         <div class="lbl">Detaljer</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
-          ${tile("Vind", nf(wind, 0), "m/s", `Fra ${bearingTxt(a.wind_bearing)}${gust != null ? ` · stød ${nf(gust, 0)}` : ""}`, `<span style="position:absolute;right:12px;top:12px;color:var(--accent)">${I.arrow(16, ((a.wind_bearing || 0) + 180) % 360)}</span>`)}
-          ${tile("Luftfugtighed", nf(a.humidity, 0), "%", a.dew_point != null ? `Dugpunkt ${nf(a.dew_point, 0)}°` : "")}
-          ${tile("Lufttryk", nf(a.pressure, 0), "hPa", a.pressure == null ? "" : a.pressure < 1000 ? "Lavtryk" : a.pressure > 1020 ? "Højtryk" : "Normalt")}
-          ${tile("UV-indeks", nf(a.uv_index ?? 0, 0), "", (a.uv_index ?? 0) < 3 ? "Lav" : (a.uv_index ?? 0) < 6 ? "Moderat" : "Høj")}
-          ${tile("Sol", rise ? hhmm(rise) : "–", "op", set ? `${hhmm(set)} ned` : "")}
-          ${tile("Måne", esc(MOON[moon] || moon || "–"), "", a.cloud_coverage != null ? `Skydække ${nf(a.cloud_coverage, 0)} %` : "")}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+          ${tile("Vind", nf(wind, 0), "m/s", `Fra ${bearingTxt(a.wind_bearing)}${gust != null ? ` · stød ${nf(gust, 0)}` : ""}`, WX.teal, `<span style="position:absolute;right:12px;top:12px;color:var(--accent)">${I.arrow(16, ((a.wind_bearing || 0) + 180) % 360)}</span>`)}
+          ${tile("Luftfugtighed", nf(a.humidity, 0), "%", a.dew_point != null ? `Dugpunkt ${nf(a.dew_point, 0)}°` : "", WX.blaa)}
+          ${tile("Lufttryk", nf(a.pressure, 0), "hPa", a.pressure == null ? "" : a.pressure < 1000 ? "Lavtryk" : a.pressure > 1020 ? "Højtryk" : "Normalt", WX.gron)}
+          ${tile("UV-indeks", nf(a.uv_index ?? 0, 0), "", (a.uv_index ?? 0) < 3 ? "Lav" : (a.uv_index ?? 0) < 6 ? "Moderat" : "Høj", (a.uv_index ?? 0) >= 6 ? WX.rod : WX.guld)}
+          ${tile("Sol", rise ? hhmm(rise) : "–", "op", set ? `${hhmm(set)} ned` : "", WX.guld)}
+          ${tile("Måne", esc(MOON[moon] || moon || "–"), "", a.cloud_coverage != null ? `Skydække ${nf(a.cloud_coverage, 0)} %` : "", WX.creme)}
         </div>
       </div>
       <div class="card" style="left:0;top:345px;width:1248px;height:303px">
@@ -3035,18 +3059,19 @@
             .map((d, i) => {
               const t = new Date(d.datetime);
               const lo = d.templow ?? 0, hi = d.temperature ?? 0;
-              const left = Math.max(0, Math.min(100, ((lo + 5) / 25) * 100));
+              const left = Math.max(0, Math.min(92, ((lo + 5) / 25) * 100));
               const right = Math.max(left + 8, Math.min(100, ((hi + 5) / 25) * 100));
               const pp = d.precipitation_probability;
-              return `<div class="tile" style="height:246px;text-align:center;${i === 0 ? "background:#2a1f1a" : ""}">
-                <div style="font-weight:700;font-size:15px;margin-top:6px;${i === 0 ? "color:var(--accent)" : ""}">${i === 0 ? "I dag" : cap(DAYS_SHORT[t.getDay()])}</div>
-                <div class="muted" style="font-size:12.5px">${t.getDate()}/${t.getMonth() + 1}</div>
-                <div style="height:56px;display:flex;justify-content:center;margin-top:12px">${wIcon(d.condition, 54)}</div>
-                <div class="muted" style="font-size:13.5px;margin-top:10px">${esc(COND[d.condition] || d.condition || "")}</div>
-                <div style="font-size:20px;font-weight:700;margin-top:4px">${nf(hi, 0)}° <span class="muted" style="font-size:15px;font-weight:500">${nf(lo, 0)}°</span></div>
-                <div style="height:5px;border-radius:3px;background:#2e2e33;margin:10px 14px 0;position:relative"><i style="position:absolute;left:${left}%;width:${right - left}%;height:100%;border-radius:3px;background:linear-gradient(90deg,#abd6df,#c9b866)"></i></div>
-                <div style="font-size:13px;font-weight:600;color:#abd6df;margin-top:12px">${pp != null ? nf(pp, 0) + " % regn" : d.precipitation != null ? nf(d.precipitation, 1) + " mm regn" : ""}</div>
-                <div class="muted" style="font-size:12.5px">${nf(this._wind(d.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
+              const tone = wxTone(d.condition);
+              return `<div class="tile" style="height:240px;padding-top:8px;padding-bottom:6px;text-align:center;background:linear-gradient(180deg,rgba(${tone},${i === 0 ? ".42" : ".26"}),rgba(${tone},.07)),var(--card2);${i === 0 ? "box-shadow:inset 0 0 0 1.5px rgba(143,179,173,.75)" : ""}">
+                <div style="font-weight:700;font-size:15px;margin-top:2px;${i === 0 ? "color:var(--accent)" : ""}">${i === 0 ? "I dag" : cap(DAYS_SHORT[t.getDay()])}</div>
+                <div class="muted" style="font-size:12.5px;color:#b4b4b8">${t.getDate()}/${t.getMonth() + 1}</div>
+                <div style="height:56px;display:flex;justify-content:center;margin-top:8px">${wIcon(d.condition, 54)}</div>
+                <div class="muted" style="font-size:13.5px;margin-top:6px;color:#c4c4c4">${esc(COND[d.condition] || d.condition || "")}</div>
+                <div style="font-size:20px;font-weight:700;margin-top:2px;color:${outCol(hi)}">${nf(hi, 0)}° <span class="muted" style="font-size:15px;font-weight:500">${nf(lo, 0)}°</span></div>
+                <div style="height:5px;border-radius:3px;background:rgba(255,255,255,.1);margin:7px 14px 0;position:relative"><i style="position:absolute;left:${left}%;width:${right - left}%;height:100%;border-radius:3px;background:linear-gradient(90deg,${outCol(lo)},${outCol(hi)})"></i></div>
+                <div style="font-size:13px;font-weight:600;color:#abd6df;margin-top:8px">${pp != null ? nf(pp, 0) + " % regn" : d.precipitation != null ? nf(d.precipitation, 1) + " mm regn" : ""}</div>
+                <div class="muted" style="font-size:12.5px;color:#b4b4b8">${nf(this._wind(d.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
             })
             .join("")}
         </div>
