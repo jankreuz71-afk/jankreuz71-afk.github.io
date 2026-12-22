@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.61";
+  const VERSION = "0.62";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -138,7 +138,7 @@
 
     // Lys (WiZ m.fl.). Tryk på Lys-kortet på Overblik åbner styringen.
     // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
-    lights: { label: "Lys", entities: [] },
+    lights: { label: "Lys", entities: [], pos_by_name: { "ap gang": [11.05, 4.2] } }, // pos_by_name: navn (del af) → [x, y] i meter; AP Gang sidder i åbningen bryggers/gang
 
     // Siden "Hjem": kameraer (UniFi Protect / Arlo), hvem er hjemme (UniFi Network + person),
     // hvidevarer (Siemens Home Connect) og seneste bevægelse. Alt gratis, lokale integrationer.
@@ -305,6 +305,7 @@
     ["car", "Bil"],
     ["appl", "Apparater"],
     ["music", "Underholdning"],
+    ["photo", "Fotos"], // vises først, når SmugMug-integrationen svarer (se fotos.js)
   ];
   const SUBS = {
     cal: [["cal", "Kalender"], ["map", "Vænget"]],
@@ -989,6 +990,29 @@
     !k ? "" : `<span title="${{ new: "Nymåne", first: "Tiltagende halvmåne", full: "Fuldmåne", last: "Aftagende halvmåne" }[k]}" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1.3px solid #bdbdc2;background:${
       k === "full" ? "#e8e8ec" : k === "new" ? "#3a3a3f" : k === "first" ? "linear-gradient(90deg,#3a3a3f 50%,#e8e8ec 50%)" : "linear-gradient(90deg,#e8e8ec 50%,#3a3a3f 50%)"
     }"></span>`;
+  // Månefasens navn beregnet ud fra datoen (bruges, når HA ikke har en månesensor)
+  const moonPhase = (d) => {
+    for (const x of [d, addDays(d, -1), addDays(d, 1)]) {
+      const m = moonOn(startOfDay(x));
+      if (m && (x === d || m === "full" || m === "new")) return { new: "new_moon", first: "first_quarter", full: "full_moon", last: "last_quarter" }[m];
+    }
+    for (let i = 1; i < 31; i++) {
+      const m = moonOn(startOfDay(addDays(d, i)));
+      if (m) return { first: "waxing_crescent", full: "waxing_gibbous", last: "waning_gibbous", new: "waning_crescent" }[m];
+    }
+    return "";
+  };
+  // Vejrsidens toner (r,g,b) – dæmpede farver fra paletten, efter vejrtype og udetemperatur
+  const WX = { gron: "115,123,112", teal: "109,136,131", blaa: "171,214,223", creme: "222,220,195", guld: "166,152,79", rod: "136,83,89" };
+  const wxTone = (cond, night = false) => {
+    if (/lightning|exceptional|hail/.test(cond || "")) return WX.rod;
+    if (/rain|pouring|snow/.test(cond || "")) return WX.blaa;
+    if (night && /clear|sunny|partly/.test(cond || "")) return WX.blaa;
+    if (/sunny|partly/.test(cond || "")) return WX.guld;
+    if (/fog/.test(cond || "")) return WX.creme;
+    return WX.teal;
+  };
+  const outCol = (t) => (t == null || isNaN(t) ? "#f4f4f5" : t <= 0 ? "#abd6df" : t < 8 ? "#b4d3cf" : t < 15 ? "#dedcc3" : t < 23 ? "#c9b866" : "#cf9299");
   const isoWeek = (d) => {
     const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
     const dn = t.getUTCDay() || 7;
@@ -1106,6 +1130,8 @@
         `<circle cx="12" cy="12" r="10" fill="currentColor"/><g fill="none" stroke="#141416" stroke-width="1.9" stroke-linecap="round"><path d="M6.6 9.2c3.8-1.1 7.6-.8 10.9.9"/><path d="M7.2 12.4c3.2-.9 6.3-.6 9 .8"/><path d="M7.8 15.4c2.6-.7 5-.5 7.2.6"/></g>`,
         s
       ),
+    photo: (s) =>
+      svg(`<path fill="currentColor" fill-rule="evenodd" d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4zM8.3 7.2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8zM5.5 17.3h13.2l-4.6-6.1-3.4 4.2-1.9-2z"/>`, s),
     ball: (s) =>
       svg(
         `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="m12 7.6 3.3 2.4-1.3 3.9h-4L8.7 10z"/><g stroke="currentColor" stroke-width="1.6"><path d="M12 7.6V3.4M15.3 10l3.9-1.3M14 13.9l2.4 3.4M10 13.9l-2.4 3.4M8.7 10 4.8 8.7"/></g>`,
@@ -1535,6 +1561,7 @@
       window.removeEventListener("resize", this._fit);
       clearInterval(this._tick);
       clearInterval(this._slow);
+      this._photos?.stop();
       (this._unsubs || []).forEach((u) => typeof u === "function" && u());
       this._unsubs = [];
       this._inited = false;
@@ -1613,7 +1640,17 @@
       this._slow = setInterval(() => this._loadSlow(), 10 * 60 * 1000);
     }
 
+    // Fotos (SmugMug): fanen dukker op, når integrationen familie_smugmug findes i Home Assistant
+    async _loadPhotos() {
+      if (!globalThis.FSPhotos) return;
+      this._photos ||= new globalThis.FSPhotos(this);
+      const had = this._photos.available;
+      await this._photos.refresh();
+      if (had !== this._photos.available) this._schedule();
+    }
+
     async _loadSlow() {
+      this._loadPhotos();
       await Promise.all([this._loadEvents(), this._loadTodo(), this._loadElHist(), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
       this._schedule();
     }
@@ -1931,7 +1968,11 @@
 
     _everyMinute() {
       const idle = (this.cfg.screensaver.idle_minutes || 5) * 60000;
-      if (this.cfg.screensaver.enabled && !this.saver && !this.ui.dialog && Date.now() - this.lastTouch > idle) this.saver = true;
+      if (this._photos?.frame) return; // fotorammen dækker skærmen
+      if (this.cfg.screensaver.enabled && !this.saver && !this.ui.dialog && Date.now() - this.lastTouch > idle) {
+        if (this._photos?.available && this._photos.settings.saver && this._photos.status.photos) return void this._photos.play({ saver: true });
+        this.saver = true;
+      }
       this._render();
     }
 
@@ -2187,9 +2228,9 @@
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
-        <nav>${PAGES.map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -2202,7 +2243,8 @@
       if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; bgEl = this._calBg(sd, now); }
       mainEl.classList.toggle("season", this.page === "cal");
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
-      mainEl.innerHTML = html;
+      if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
+      else mainEl.innerHTML = html;
       // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
       const oldBg = this.stage.querySelector(".seasonbg");
       if (oldBg && oldBg !== bgEl) oldBg.remove();
@@ -3364,15 +3406,16 @@
       const sun = this.s(W.sun);
       const rise = sun?.attributes?.next_rising ? new Date(sun.attributes.next_rising) : null;
       const set = sun?.attributes?.next_setting ? new Date(sun.attributes.next_setting) : null;
-      const moon = this.v(W.moon);
+      const moon = this.s(W.moon) ? this.v(W.moon) : moonPhase(now);
       const isNight = sun?.state === "below_horizon";
-      const tile = (k, v, u, sub, extra = "") =>
-        `<div class="tile" style="height:88px;position:relative;padding:9px 14px"><div class="k">${k}</div><div style="font-size:24px;font-weight:700;line-height:1.3">${v}<span style="font-size:14px;color:#a7a7ad;font-weight:500"> ${u}</span></div><div class="k" style="font-size:12.5px">${sub}</div>${extra}</div>`;
+      const hot = wxTone(st?.state, isNight);
+      const tile = (k, v, u, sub, tone, extra = "") =>
+        `<div class="tile" style="height:85px;position:relative;padding:7px 14px 7px 16px;background:linear-gradient(120deg,rgba(${tone},.26),rgba(${tone},.09)),var(--card2);box-shadow:inset 3px 0 0 rgba(${tone},.85)"><div class="k" style="color:#c4c4c4">${k}</div><div style="font-size:24px;font-weight:700;line-height:1.3">${v}<span style="font-size:14px;color:#a7a7ad;font-weight:500"> ${u}</span></div><div class="k" style="font-size:12.5px;color:#b4b4b8">${sub}</div>${extra}</div>`;
       return `
-      <div class="card" style="left:0;top:0;width:762px;height:336px">
-        <div class="between"><span class="lbl">${esc(W.location)} · lige nu</span>${rainToday != null ? `<span class="pill">Regn i dag ${nf(rainToday, 0)} %</span>` : ""}</div>
-        <div class="row" style="gap:18px;margin-top:4px">${wIcon(st?.state, 96, isNight)}<span class="big" style="font-size:70px">${nf(a.temperature, 0)}°</span>
-          <div><div style="font-size:22px;font-weight:600">${esc(COND[st?.state] || st?.state || "–")}</div><div class="muted" style="font-size:13.5px">Min ${nf(d0.templow, 0)}° · Max ${nf(d0.temperature, 0)}° · Vind ${nf(wind, 0)} m/s</div></div></div>
+      <div class="card" style="left:0;top:0;width:762px;height:336px;background:radial-gradient(90% 120% at 12% 20%,rgba(${hot},.34),rgba(${hot},.08) 75%),var(--card)">
+        <div class="between"><span class="lbl">${esc(W.location)} · lige nu</span>${rainToday != null ? `<span class="pill" style="background:rgba(171,214,223,.16);color:#abd6df">Regn i dag ${nf(rainToday, 0)} %</span>` : ""}</div>
+        <div class="row" style="gap:18px;margin-top:4px">${wIcon(st?.state, 96, isNight)}<span class="big" style="font-size:70px;color:${outCol(a.temperature)}">${nf(a.temperature, 0)}°</span>
+          <div><div style="font-size:22px;font-weight:600">${esc(COND[st?.state] || st?.state || "–")}</div><div class="muted" style="font-size:13.5px;color:#b4b4b8">Min ${nf(d0.templow, 0)}° · Max ${nf(d0.temperature, 0)}° · Vind ${nf(wind, 0)} m/s</div></div></div>
         <div class="lbl" style="margin-top:10px;font-size:11px">Næste 12 timer</div>
         <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:6px;margin-top:8px;text-align:center">
           ${hourly
@@ -3382,9 +3425,9 @@
               const mm = h.precipitation;
               const pct = pp != null ? pp : mm != null ? Math.min(100, mm * 50) : 0;
               return `<div><div class="muted" style="font-size:12px">${pad(t.getHours())}</div><div style="height:34px;display:flex;justify-content:center;margin-top:2px">${wIcon(h.condition, 32, t.getHours() < 7 || t.getHours() > 17)}</div>
-              <div style="font-weight:700;font-size:14px">${nf(h.temperature, 0)}°</div>
-              <div style="height:4px;border-radius:2px;background:#2e2e33;margin:6px 4px 0"><i style="display:block;height:100%;width:${pct}%;background:#abd6df;border-radius:2px"></i></div>
-              <div style="font-size:11.5px;margin-top:3px;color:${pct >= 50 ? "#fff" : "#8e8e93"}">${pp != null ? nf(pp, 0) + "%" : mm != null ? nf(mm, 1) + " mm" : ""}</div>
+              <div style="font-weight:700;font-size:14px;color:${outCol(h.temperature)}">${nf(h.temperature, 0)}°</div>
+              <div style="height:4px;border-radius:2px;background:rgba(171,214,223,.16);margin:6px 4px 0"><i style="display:block;height:100%;width:${pct}%;background:#abd6df;border-radius:2px"></i></div>
+              <div style="font-size:11.5px;margin-top:3px;color:${pct >= 50 ? "#abd6df" : "#a0a0a5"}">${pp != null ? nf(pp, 0) + "%" : mm != null ? nf(mm, 1) + " mm" : ""}</div>
               <div class="muted" style="font-size:11.5px">${nf(this._wind(h.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
             })
             .join("")}
@@ -3392,13 +3435,13 @@
       </div>
       <div class="card" style="left:771px;top:0;width:477px;height:336px">
         <div class="lbl">Detaljer</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
-          ${tile("Vind", nf(wind, 0), "m/s", `Fra ${bearingTxt(a.wind_bearing)}${gust != null ? ` · stød ${nf(gust, 0)}` : ""}`, `<span style="position:absolute;right:12px;top:12px;color:var(--accent)">${I.arrow(16, ((a.wind_bearing || 0) + 180) % 360)}</span>`)}
-          ${tile("Luftfugtighed", nf(a.humidity, 0), "%", a.dew_point != null ? `Dugpunkt ${nf(a.dew_point, 0)}°` : "")}
-          ${tile("Lufttryk", nf(a.pressure, 0), "hPa", a.pressure == null ? "" : a.pressure < 1000 ? "Lavtryk" : a.pressure > 1020 ? "Højtryk" : "Normalt")}
-          ${tile("UV-indeks", nf(a.uv_index ?? 0, 0), "", (a.uv_index ?? 0) < 3 ? "Lav" : (a.uv_index ?? 0) < 6 ? "Moderat" : "Høj")}
-          ${tile("Sol", rise ? hhmm(rise) : "–", "op", set ? `${hhmm(set)} ned` : "")}
-          ${tile("Måne", esc(MOON[moon] || moon || "–"), "", a.cloud_coverage != null ? `Skydække ${nf(a.cloud_coverage, 0)} %` : "")}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+          ${tile("Vind", nf(wind, 0), "m/s", `Fra ${bearingTxt(a.wind_bearing)}${gust != null ? ` · stød ${nf(gust, 0)}` : ""}`, WX.teal, `<span style="position:absolute;right:12px;top:12px;color:var(--accent)">${I.arrow(16, ((a.wind_bearing || 0) + 180) % 360)}</span>`)}
+          ${tile("Luftfugtighed", nf(a.humidity, 0), "%", a.dew_point != null ? `Dugpunkt ${nf(a.dew_point, 0)}°` : "", WX.blaa)}
+          ${tile("Lufttryk", nf(a.pressure, 0), "hPa", a.pressure == null ? "" : a.pressure < 1000 ? "Lavtryk" : a.pressure > 1020 ? "Højtryk" : "Normalt", WX.gron)}
+          ${tile("UV-indeks", nf(a.uv_index ?? 0, 0), "", (a.uv_index ?? 0) < 3 ? "Lav" : (a.uv_index ?? 0) < 6 ? "Moderat" : "Høj", (a.uv_index ?? 0) >= 6 ? WX.rod : WX.guld)}
+          ${tile("Sol", rise ? hhmm(rise) : "–", "op", set ? `${hhmm(set)} ned` : "", WX.guld)}
+          ${tile("Måne", esc(MOON[moon] || moon || "–"), "", a.cloud_coverage != null ? `Skydække ${nf(a.cloud_coverage, 0)} %` : "", WX.creme)}
         </div>
       </div>
       <div class="card" style="left:0;top:345px;width:1248px;height:303px">
@@ -3409,18 +3452,19 @@
             .map((d, i) => {
               const t = new Date(d.datetime);
               const lo = d.templow ?? 0, hi = d.temperature ?? 0;
-              const left = Math.max(0, Math.min(100, ((lo + 5) / 25) * 100));
+              const left = Math.max(0, Math.min(92, ((lo + 5) / 25) * 100));
               const right = Math.max(left + 8, Math.min(100, ((hi + 5) / 25) * 100));
               const pp = d.precipitation_probability;
-              return `<div class="tile" style="height:246px;text-align:center;${i === 0 ? "background:#2a1f1a" : ""}">
-                <div style="font-weight:700;font-size:15px;margin-top:6px;${i === 0 ? "color:var(--accent)" : ""}">${i === 0 ? "I dag" : cap(DAYS_SHORT[t.getDay()])}</div>
-                <div class="muted" style="font-size:12.5px">${t.getDate()}/${t.getMonth() + 1}</div>
-                <div style="height:56px;display:flex;justify-content:center;margin-top:12px">${wIcon(d.condition, 54)}</div>
-                <div class="muted" style="font-size:13.5px;margin-top:10px">${esc(COND[d.condition] || d.condition || "")}</div>
-                <div style="font-size:20px;font-weight:700;margin-top:4px">${nf(hi, 0)}° <span class="muted" style="font-size:15px;font-weight:500">${nf(lo, 0)}°</span></div>
-                <div style="height:5px;border-radius:3px;background:#2e2e33;margin:10px 14px 0;position:relative"><i style="position:absolute;left:${left}%;width:${right - left}%;height:100%;border-radius:3px;background:linear-gradient(90deg,#abd6df,#c9b866)"></i></div>
-                <div style="font-size:13px;font-weight:600;color:#abd6df;margin-top:12px">${pp != null ? nf(pp, 0) + " % regn" : d.precipitation != null ? nf(d.precipitation, 1) + " mm regn" : ""}</div>
-                <div class="muted" style="font-size:12.5px">${nf(this._wind(d.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
+              const tone = wxTone(d.condition);
+              return `<div class="tile" style="height:240px;padding-top:8px;padding-bottom:6px;text-align:center;background:linear-gradient(180deg,rgba(${tone},${i === 0 ? ".42" : ".26"}),rgba(${tone},.07)),var(--card2);${i === 0 ? "box-shadow:inset 0 0 0 1.5px rgba(143,179,173,.75)" : ""}">
+                <div style="font-weight:700;font-size:15px;margin-top:2px;${i === 0 ? "color:var(--accent)" : ""}">${i === 0 ? "I dag" : cap(DAYS_SHORT[t.getDay()])}</div>
+                <div class="muted" style="font-size:12.5px;color:#b4b4b8">${t.getDate()}/${t.getMonth() + 1}</div>
+                <div style="height:56px;display:flex;justify-content:center;margin-top:8px">${wIcon(d.condition, 54)}</div>
+                <div class="muted" style="font-size:13.5px;margin-top:6px;color:#c4c4c4">${esc(COND[d.condition] || d.condition || "")}</div>
+                <div style="font-size:20px;font-weight:700;margin-top:2px;color:${outCol(hi)}">${nf(hi, 0)}° <span class="muted" style="font-size:15px;font-weight:500">${nf(lo, 0)}°</span></div>
+                <div style="height:5px;border-radius:3px;background:rgba(255,255,255,.1);margin:7px 14px 0;position:relative"><i style="position:absolute;left:${left}%;width:${right - left}%;height:100%;border-radius:3px;background:linear-gradient(90deg,${outCol(lo)},${outCol(hi)})"></i></div>
+                <div style="font-size:13px;font-weight:600;color:#abd6df;margin-top:8px">${pp != null ? nf(pp, 0) + " % regn" : d.precipitation != null ? nf(d.precipitation, 1) + " mm regn" : ""}</div>
+                <div class="muted" style="font-size:12.5px;color:#b4b4b8">${nf(this._wind(d.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
             })
             .join("")}
         </div>
@@ -3888,6 +3932,9 @@
     }
 
     // UniFi: finder selv alt udstyr via entitetsregistret (UniFi Network Plus eller den indbyggede UniFi Network)
+    pPhoto() {
+      return `<div class="card" style="inset:0;display:flex;align-items:center;justify-content:center;color:#a7a7ad">Fotos er ikke sat op i Home Assistant endnu</div>`;
+    }
     pNet(now) {
       const N = this.cfg.network || {};
       const H = this._hass;
@@ -4824,16 +4871,32 @@
       const hs = this._house(), rooms = hs.rooms;
       const W = LW, H = LH;
       const pr = this._proj3d(W, H, this._lview), P = pr.p, s = pr.s, Z = s / pr.s0;
-      const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
+      const AMAP = Object.assign({ stue: "Opholdsstue", "tv stue": "Opholdsstue", køkken: "Alrum", entre: "Bryggers", alrum: "Alrum", soveværelse: "Soveværelse", badeværelse: "Bad 1", "drengenes badeværelse": "Bad 2", garage: "Garage", udestue: "Udestue", kontor: "Kontor", bryggers: "Bryggers", entré: "Bryggers", gang: "Gang" }, L.area_rooms || {});
       const areaOf = (id) => { const e = this._hass.entities?.[id]; const dev = e?.device_id && this._hass.devices?.[e.device_id]; const ar = e?.area_id || dev?.area_id; return (ar && this._hass.areas?.[ar]?.name) || ""; };
       const roomOf = (id) => { const a = areaOf(id); const n = AMAP[a.toLowerCase()] || a; return rooms.find((r) => !r.part && r.name.toLowerCase() === n.toLowerCase()); };
       const inRoom = (p) => rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h);
       const saved = this._lampPos(), cfgPos = L.pos || {};
+      // faste pladser efter navn (lights.pos_by_name) – vinder over HA-området
+      const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9æøå]+/g, " ");
+      const namePos = {};
+      ids.forEach((id) => {
+        const k = Object.keys(L.pos_by_name || {}).find((n) => norm(this.s(id)?.attributes?.friendly_name).includes(norm(n)) || norm(id).includes(norm(n)));
+        if (!k) return;
+        namePos[id] = L.pos_by_name[k];
+        // en ældre, gemt placering på skærmen ryddes én gang; flyttes lampen siden, gælder den nye
+        try {
+          const flag = "fs_light_named_" + id, val = namePos[id].join(",");
+          if (localStorage.getItem(flag) !== val) {
+            if (saved[id]) { delete saved[id]; localStorage.setItem("fs_light_pos", JSON.stringify(saved)); }
+            localStorage.setItem(flag, val);
+          }
+        } catch (e) {}
+      });
       const byRoom = {};
-      ids.forEach((id) => { const r = roomOf(id); if (r) (byRoom[r.name] = byRoom[r.name] || []).push(id); });
+      ids.forEach((id) => { if (namePos[id]) return; const r = roomOf(id); if (r) (byRoom[r.name] = byRoom[r.name] || []).push(id); });
       const pos = {}, unplaced = [];
       ids.forEach((id) => {
-        const p = saved[id] || cfgPos[id];
+        const p = saved[id] || cfgPos[id] || namePos[id];
         if (p) return void (pos[id] = p);
         const r = roomOf(id);
         if (!r) return void unplaced.push(id);
