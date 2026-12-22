@@ -166,7 +166,11 @@ class SmugMugClient:
         try:
             return await self._request(url, "image/*", const.MAX_IMAGE_BYTES, login=False)
         except (SmugMugAuthError, SmugMugNotFound):
+            pass
+        try:
             return await self._request(url, "image/*", const.MAX_IMAGE_BYTES)
+        except SmugMugError as err:
+            raise SmugMugNotFound(str(err)) from None  # adressen kan være udløbet
 
 
 def pick_sizes(details: dict[str, Any] | None) -> dict[str, str]:
