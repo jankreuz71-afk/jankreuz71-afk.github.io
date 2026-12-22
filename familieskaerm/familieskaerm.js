@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.54.1";
+  const VERSION = "0.54.2";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -3218,7 +3218,9 @@
         const m = Math.max(0, Math.round((now - d) / 60000));
         return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} t` : `${Math.round(m / 1440)} d`;
       };
-      const all = Object.keys(ents).filter((e) => PLAT.includes(ents[e].platform) && this.s(e));
+      // Brug kun den første integration der har data (UniFi Network+ foretrækkes), så intet vises to gange
+      const usePlat = PLAT.find((p) => Object.keys(ents).some((e) => ents[e].platform === p && this.s(e)));
+      const all = Object.keys(ents).filter((e) => ents[e].platform === usePlat && this.s(e));
       if (!all.length)
         return `<div class="card" style="left:0;top:0;width:1247px;height:616px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
           <div style="font-size:64px">🛜</div><div style="font-size:26px;font-weight:700;margin-top:10px">UniFi er ikke koblet på endnu</div>
