@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.76";
+  const VERSION = "0.77";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2343,7 +2343,7 @@
       const level = cur == null || pr.mean == null ? "" : cur < pr.mean * 0.85 ? "Billig pris" : cur > pr.mean * 1.15 ? "Dyr pris" : "Normal pris";
       const cheap = this._cheapest(pr, now);
       return `
-        <div class="between"><span class="lbl">Strøm</span>${level ? `<span class="pill outline">${level}</span>` : ""}</div>
+        <div class="between"><span class="lbl">Strøm</span>${level ? `<span class="pill" style="background:rgba(10,14,13,.38);border:1px solid #3b524d;display:flex;align-items:center;gap:7px"><i style="width:8px;height:8px;border-radius:50%;background:${pr.all.length ? this._priceColor(pr.all.map((x) => x.p))(cur) : "#8db596"}"></i>${level}</span>` : ""}</div>
         <div style="margin-top:10px" class="row"><span class="big" style="font-size:42px">${nf(cur, 2)}</span><span style="font-size:17px;color:#a7a7ad;margin-left:10px;margin-top:10px">kr/kWh inkl. tarif og moms</span></div>
         <div class="muted" style="font-size:13px;margin-top:2px">I dag ${nf(pr.min, 2)} – ${nf(pr.max, 2)} kr</div>
         ${
@@ -2400,23 +2400,57 @@
       return best;
     }
 
+    // Glidende farve fra billig (grøn) over sand og kobber til dyr (rød). Er priserne næsten ens, holdes farverne på midten
+    _priceColor(list) {
+      const stops = [[127, 174, 151], [168, 184, 140], [201, 178, 122], [196, 143, 116], [181, 101, 109]];
+      const lo = Math.min(...list), hi = Math.max(...list), mid = (lo + hi) / 2;
+      const span = Math.max(hi - lo, Math.abs(mid) * 0.25, 0.01);
+      return (v) => {
+        const x = Math.max(0, Math.min(1, 0.5 + (v - mid) / span)) * (stops.length - 1);
+        const i = Math.min(stops.length - 2, Math.floor(x)), f = x - i;
+        return `rgb(${stops[i].map((c, k) => Math.round(c + (stops[i + 1][k] - c) * f)).join(",")})`;
+      };
+    }
+
+    // De to dyreste og de to billigste timer, der får pris på: mindst 5 timer mellem to af samme slags
+    _priceMarks(list) {
+      const pick = (dir) => {
+        const out = [];
+        list.map((p, i) => ({ p, i })).sort((a, b) => dir * (a.p - b.p) || a.i - b.i).forEach((x) => {
+          const top = [x.i - 1, x.i + 1].every((j) => list[j] == null || dir * (list[j] - x.p) >= 0);
+          if (out.length < 2 && top && out.every((o) => Math.abs(o.i - x.i) >= 5)) out.push(x);
+        });
+        return out.map((x) => x.i);
+      };
+      const low = pick(1);
+      return { low, high: pick(-1).filter((i) => low.every((l) => Math.abs(l - i) >= 2)) };
+    }
+
     vPriceBars(now, height, showValues = false) {
       const pr = this._prices();
       const h0 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() - 2).getTime();
       let bars = pr.all.filter((x) => x.t.getTime() >= h0);
       const slots = 24;
       if (!bars.length) return `<div class="muted" style="font-size:13px">Ingen prisdata – tjek ${esc(this.cfg.power.price)}</div>`;
-      const ps = pr.all.map((x) => x.p).sort((a, b) => a - b);
-      const q1 = ps[Math.floor(ps.length / 3)];
-      const q2 = ps[Math.floor((ps.length * 2) / 3)];
+      bars = bars.slice(0, slots);
+      const ps = bars.map((x) => x.p);
+      const color = this._priceColor(ps);
+      const marks = this._priceMarks(ps);
       const max = Math.max(...ps);
+      const barH = (p) => Math.max(14, (p / max) * (height - 40));
       const curH = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours()).getTime();
       const startH = bars[0].t.getHours();
       const w = 100 / slots;
       let html = `<div style="position:relative;height:${height}px">`;
-      bars.slice(0, slots).forEach((b, i) => {
-        const col = b.p <= q1 ? "#8db596" : b.p >= q2 ? "#c9b866" : "#414d4a";
-        const hh = Math.max(14, (b.p / max) * (height - 24));
+      bars.forEach((b, i) => {
+        const col = color(b.p);
+        const hh = barH(b.p);
+        const high = marks.high.includes(i);
+        if (high || marks.low.includes(i)) {
+          // Mærket står over den højeste af søjlen og dens naboer, så det aldrig ligger oven i en søjle
+          const y = Math.max(...[i - 1, i, i + 1].filter((j) => bars[j]).map((j) => barH(bars[j].p)));
+          html += `<div style="position:absolute;left:clamp(13px,${(i + 0.37) * w}%,calc(100% - 13px));bottom:${24 + y}px;transform:translateX(-50%);font-size:11.5px;line-height:14px;font-weight:700;z-index:1;color:${high ? "#e3a9a6" : "#a9d2bb"}">${nf(b.p, 2)}</div>`;
+        }
         html += `<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:22px;height:${hh}px;background:${col};border-radius:4px"></div>`;
         if (b.t.getTime() === curH)
           html += `<div style="position:absolute;left:${i * w - w * 0.13}%;bottom:22px;height:${height - 14}px;border-left:2px dotted #9a9aa0"></div>`;
@@ -2887,8 +2921,8 @@
       const year = this.n(P.year_total);
       const doy = Math.max(1, Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400000));
       const perDay = year != null ? year / doy : null;
-      const ps = prices.filter((x) => x != null).sort((a, b) => a - b);
-      const q1 = ps[Math.floor(ps.length / 3)], q2 = ps[Math.floor((ps.length * 2) / 3)];
+      const ps = prices.filter((x) => x != null);
+      const color = this._priceColor(ps.length ? ps : [0]);
       const maxK = Math.max(0.1, ...hours.map((x) => x || 0));
       const bw = 100 / 24;
       const dayTxt = `${cap(DAYS[elDate.getDay()])} ${elDate.getDate()}. ${MON3[elDate.getMonth()]}`;
@@ -2896,7 +2930,7 @@
       hours.forEach((v, i) => {
         if (v == null) return;
         const p = prices[i];
-        const col = p == null ? "#4d5a56" : p <= q1 ? "#8db596" : p >= q2 ? "#b9737b" : "#c9b866";
+        const col = p == null ? "#4d5a56" : color(p);
         const hh = Math.max(14, (v / maxK) * 110);
         cons += `<div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:18px;height:${hh}px;background:${col};border-radius:4px"></div>
           <div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:${hh + 22}px;text-align:center;font-size:12px;color:#bbb">${kr[i] != null ? nf(kr[i], kr[i] >= 2.95 ? 0 : 1) : nf(v, 1)}</div>`;
@@ -2924,7 +2958,7 @@
       </div>
       <div class="card" style="left:0;top:238px;width:1248px;height:190px"><div class="lbl">Elpris · i dag og i morgen</div><div style="margin-top:18px">${this.vPriceBars(now, 120)}</div></div>
       <div class="card" style="left:0;top:437px;width:1248px;height:211px">
-        <div class="between"><span class="lbl">Forbrug pr. time · ${esc(dayTxt)}</span><span class="muted" style="font-size:12px">tal = kr for timen · højde = kWh · farve = elpris: grøn billig · gul · rød dyr</span></div>
+        <div class="between"><span class="lbl">Forbrug pr. time · ${esc(dayTxt)}</span><span class="muted" style="font-size:12px">tal = kr for timen · højde = kWh · farve = elpris, fra billig (grøn) til dyr (rød)</span></div>
         ${cons}
       </div>`;
     }
