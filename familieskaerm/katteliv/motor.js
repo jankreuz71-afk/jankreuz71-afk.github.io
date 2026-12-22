@@ -63,6 +63,8 @@ export default (K) => {
   // Har killingen sløjfe på nu? Afgøres for tre timer ad gangen ud fra uret, så svaret er det samme efter en genindlæsning
   K.sløjfetid = (ms, andel) => { const n = Math.sin(Math.floor(ms / 108e5) * 12.9898) * 43758.5453; return n - Math.floor(n) < andel; };
   // Hatte, masker og briller går forud for sløjfen. Det, katten har i munden eller om halsen, gør ikke
+  // Om vinteren har kattene hver deres halstørklæde på, ligesom på kalenderbillederne
+  K.tørklædetid = (t, til) => til !== false && (t.getMonth() < 2 || t.getMonth() === 11);
   K.påHovedet = (k) => Object.keys(k.bærer || {}).some((n) => !/^(b_|halstørklæde|sløjfe|medalje|kappe)/.test(n));
 
   K.MINI = {
@@ -141,6 +143,7 @@ export default (K) => {
         const d = k.d, T = dt * l.ind.tempo; if (k.sover) d.energi = klem(d.energi + T / 260); else d.energi = klem(d.energi - T / (900 * k.def.energi) + (/lig|brød|sid/.test(k.krop.navn) ? T / 1500 : 0)); d.sult = klem(d.sult + T / 1300); d.leg = klem(d.leg + T / (520 / k.def.lyst.leg)); d.nys = klem(d.nys + T / 460); d.kærlig = klem(d.kærlig + T / 620); d.humør += (0.65 - d.humør) * T / 900;
         if (k.scene) continue; if (k.tænk > 0) { k.tænk -= dt; continue; }
         if (k.skalUde && !k.ude) { this.start(K.MINI.ud, [k]); continue; } if (k.ude && !k.skalUde && (!k.måUde || l.udevejr < 0.12 || (l.døgn.nat && chance(0.3)))) { this.start(K.MINI.hjem, [k], { løb: l.hus.nu.regn }); continue; }
+        k.tørklæde = K.tørklædetid(l.tid(), l.cfg.scarf);
         if (k.def.sløjfe && !k.sover) { const vil = K.sløjfetid(l.nu(), l.cfg.bow); if (vil !== k.sløjfe) { this.start(vil ? K.MINI.sløjfe : K.MINI.sløjfe_af, [k]); continue; } }
         if (k.gabSmitte > 0 && this.uret - k.gabSmitte < 12) { k.gabSmitte = 0; this.start(K.MINI.gab, [k]); continue; }
         if (!k.lige && chance(0.45)) { k.lige = true; this.start(K.MINI.pause, [k]); continue; } k.lige = false; const A = this.vælg(k); if (A) this.start(A, this.hold(A, k)); else this.start(K.MINI.pause, [k]);

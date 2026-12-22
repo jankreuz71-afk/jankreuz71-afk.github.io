@@ -111,7 +111,7 @@ export default (K) => {
         const u = i / N, φ = o.bend * (u - 0.5);
         if (i) { x += (Math.cos(φ) * L) / N; y += (Math.sin(φ) * L) / N; }
         ret.push(φ); pt.push([x, y, lerp(o.h, o.hs, u) + o.arch * 0.05 * Math.sin(Math.PI * u)]);
-        r.push((lerp(0.063, 0.06, u) + Math.sin(Math.PI * u) * 0.012 * fed + (fed - 1) * 0.035 * Math.sin(Math.PI * klem(u + 0.12))) * (1 + o.puf * 0.12) + å * Math.sin(Math.PI * u));
+        r.push((lerp(0.074, 0.064, u) + Math.sin(Math.PI * u) * 0.012 * fed + (fed - 1) * 0.035 * Math.sin(Math.PI * klem(u + 0.12))) * (1 + o.puf * 0.12) + å * Math.sin(Math.PI * u));
       }
       const cx = pt.reduce((a, p) => a + p[0], 0) / (N + 1), cy = pt.reduce((a, p) => a + p[1], 0) / (N + 1);
       for (const p of pt) { p[0] -= cx; p[1] -= cy; }
@@ -119,7 +119,7 @@ export default (K) => {
       // hale: egen kæde fra bækkenet
       const hale = [], hr = [], b = pt[0]; let hx = b[0] - Math.cos(ret[0]) * 0.05, hy = b[1] - Math.sin(ret[0]) * 0.05, hz = b[2] + 0.018, op = o.tb, si = ret[0] + Math.PI;
       const vip = Math.sin(this.t * (1.3 + o.tv)) * 0.2 * o.tv;
-      for (let i = 0; i < 9; i++) { hale.push([hx, hy, Math.max(0.017, hz)]); hr.push((i < 8 ? 0.0185 - i * 0.0006 : 0.012) * (1 + o.tp * (0.9 + 0.5 * Math.sin(i * 0.4))) * (0.9 + 0.1 * D.hoved)); const l = 0.036, q = vip * (i / 4); hx += Math.cos(op) * Math.cos(si + q) * l; hy += Math.cos(op) * Math.sin(si + q) * l; hz += Math.sin(op) * l; if (hz < 0.017) hz = 0.017; op += o.tc; si += o.ty; }
+      for (let i = 0; i < 9; i++) { hale.push([hx, hy, Math.max(0.028, hz)]); hr.push((i < 8 ? 0.0275 + Math.sin(i * 0.4) * 0.004 : 0.025) * (1 + o.tp * (0.9 + 0.5 * Math.sin(i * 0.4))) * (0.9 + 0.1 * D.hoved)); const l = 0.036, q = vip * (i / 4); hx += Math.cos(op) * Math.cos(si + q) * l; hy += Math.cos(op) * Math.sin(si + q) * l; hz += Math.sin(op) * l; if (hz < 0.017) hz = 0.017; op += o.tc; si += o.ty; }
       // ben: hofte → knæ → pote
       const ben = [["fl", 5, 1], ["fr", 5, -1], ["bl", 1, 1], ["br", 1, -1]].map(([n, i, s]) => {
         const c = pt[i], φ = ret[i], for_ = n[0] === "f", sx = -Math.sin(φ), sy = Math.cos(φ), w = 0.036, top = [c[0] + sx * s * w, c[1] + sy * s * w, c[2] - 0.012];
@@ -131,8 +131,8 @@ export default (K) => {
         return { n, p: [top, knæ, f].map(R), forben: for_ };
       });
       // hoved
-      const c = pt[N], φ = ret[N], a = φ + o.hy * 0.4, nk = 0.064 + o.nx, hr0 = 0.071 * D.hoved;
-      const hoved = R([c[0] + Math.cos(a) * nk, c[1] + Math.sin(a) * nk, Math.max(hr0 * 0.8, c[2] + o.nz)]), ya = φ + o.hy, cp = Math.cos(o.hp), sp = Math.sin(o.hp), rr = o.hr + o.roll * (1 - o.hf) * -1;
+      const c = pt[N], φ = ret[N], a = φ + o.hy * 0.4, hr0 = 0.1 * D.hoved, nk = 0.08 + (D.hoved - 1) * 0.05 + o.nx;
+      const hoved = R([c[0] + Math.cos(a) * nk, c[1] + Math.sin(a) * nk, Math.max(hr0 * 0.8, c[2] + o.nz + 0.016)]), ya = φ + o.hy, cp = Math.cos(o.hp), sp = Math.sin(o.hp), rr = o.hr + o.roll * (1 - o.hf) * -1;
       let F = [Math.cos(ya) * cp, Math.sin(ya) * cp, sp], V = [-Math.sin(ya), Math.cos(ya), 0], U = [-Math.cos(ya) * sp, -Math.sin(ya) * sp, cp];
       const cr = Math.cos(rr), sr = Math.sin(rr); [V, U] = [V.map((v, i) => v * cr + U[i] * sr), U.map((v, i) => v * cr - V[i] * sr)];
       if (o.roll) [F, V, U] = [F, V, U].map((q) => rotX(q, o.roll, 0));
