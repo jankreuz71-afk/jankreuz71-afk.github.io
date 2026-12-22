@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.72";
+  const VERSION = "0.73";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -100,6 +100,7 @@
     heating: {
       // Plantegning i meter (fra stueplanen, Eurodan V160). Rum med "climate" kan styres.
       // Ret entity-id'erne til jeres gulvvarme-termostater.
+      // Rækkefølgen på Overblik. Alle rum med "climate" vises; rum, der ikke står her, kommer sidst.
       overview: ["Alrum", "Opholdsstue", "Soveværelse", "Kontor", "Udestue"],
       // Rum uden for plantegningen (vises i Overblik og "Hele huset")
       extra: [{ name: "Udestue", desc: "Daikin luft-til-luft varmepumpe", climate: "climate.daikinap27139" }],
@@ -1433,6 +1434,10 @@
 
   main { position:absolute; left:16px; right:16px; top:80px; bottom:48px; }
   .card { background:var(--card); border:1px solid #2a2a2d; border-radius:16px; padding:18px; position:absolute; overflow:hidden; }
+  main.home .card { background:radial-gradient(circle at 62% 40%,#2c3d39 0,#202c29 40%,#141615 100%); border-color:#2e3b38; }
+  main.home { --card2:#1b2523; --dim:#414d4a; }
+  main.home .muted { color:#a9b3b0; }
+  main.home .tile { background:rgba(10,14,13,.38); }
   .seasonbg { position:absolute; left:16px; right:16px; top:80px; height:672px; border-radius:18px; overflow:hidden; background:#212525; }
   .seasonbg > * { position:absolute; inset:0; width:100%; height:100%; }
   .seasonbg img { object-fit:cover; object-position:50% 100%; }
@@ -2284,6 +2289,7 @@
       let bgEl = null;
       if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; bgEl = this._calBg(sd, now); }
       mainEl.classList.toggle("season", this.page === "cal");
+      mainEl.classList.toggle("home", this.page === "home");
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
       else mainEl.innerHTML = html;
@@ -2403,7 +2409,7 @@
       const w = 100 / slots;
       let html = `<div style="position:relative;height:${height}px">`;
       bars.slice(0, slots).forEach((b, i) => {
-        const col = b.p <= q1 ? "#8db596" : b.p >= q2 ? "#c9b866" : "#2f2f34";
+        const col = b.p <= q1 ? "#8db596" : b.p >= q2 ? "#c9b866" : "var(--dim,#2f2f34)";
         const hh = Math.max(14, (b.p / max) * (height - 24));
         html += `<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:22px;height:${hh}px;background:${col};border-radius:4px"></div>`;
         if (b.t.getTime() === curH)
@@ -2465,30 +2471,22 @@
       return { cur: isNaN(cur) ? null : cur, tgt: isNaN(tgt) ? null : tgt, heating, status };
     }
 
-    vHeatGauges() {
-      const ov = this.cfg.heating.overview;
-      const all = this._rooms();
-      const rooms = (ov?.length ? ov.map((n) => all.find((r) => r.name === n)).filter(Boolean) : all).slice(0, 5);
+    vHeatRooms() {
+      const order = this.cfg.heating.overview || [];
+      const rank = (r) => (order.includes(r.name) ? order.indexOf(r.name) : order.length);
+      const rooms = this._rooms().sort((a, b) => rank(a) - rank(b));
       const heating = rooms.filter((r) => this._roomInfo(r).heating).length;
-      const g = (r) => {
+      const tile = (r) => {
         const i = this._roomInfo(r);
-        const frac = i.cur == null ? 0 : Math.max(0, Math.min(1, (i.cur - 15) / 10));
-        const R = 30;
-        const len = Math.PI * R;
-        const col = i.heating ? "#8fb3ad" : "#4a4a50";
-        const ang = Math.PI * (1 - frac);
-        const dx = 35 + R * Math.cos(ang);
-        const dy = 36 - R * Math.sin(ang);
-        return `<button data-a="room" data-v="${esc(r.name)}" style="text-align:center;width:72px">
-          <div style="position:relative;height:46px"><svg width="72" height="44" viewBox="0 0 70 42" style="position:absolute;left:0;top:0">
-            <path d="M5 36a30 30 0 0 1 60 0" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${len}" stroke-dashoffset="0" opacity="${i.heating ? 1 : 1}"/>
-            <circle cx="${dx}" cy="${dy}" r="3.4" fill="#c9b866"/></svg>
-            <div style="position:absolute;left:0;right:0;top:18px;font-size:18px;font-weight:700">${nf(i.cur, 1)}°</div></div>
-          <div class="ellipsis" style="font-size:12.5px;margin-top:6px;color:${i.heating ? "#dedcc3" : "#ddd"}">${esc(r.name)}</div>
-          <div class="muted" style="font-size:12px">mål ${nf(i.tgt, 1)}°</div></button>`;
+        return `<button data-a="room" data-v="${esc(r.name)}" style="min-width:0;padding:0 2px;border-radius:10px;text-align:center;line-height:1;display:flex;flex-direction:column;justify-content:center;gap:3px;background:${i.heating ? "rgba(109,136,131,.45)" : "rgba(10,14,13,.38)"}">
+          <span class="ellipsis" style="width:100%;font-size:10.8px;letter-spacing:-.25px;line-height:13px;color:#d0d5d3">${esc(r.name)}</span>
+          <b style="font-size:15px;color:${i.heating ? "#a9cbc5" : "#f4f4f5"}">${nf(i.cur, 1)}°</b>
+          <span class="muted" style="font-size:10.5px">mål ${nf(i.tgt, 1)}°</span></button>`;
       };
-      return `<div class="between"><span class="lbl">Varme</span><span style="font-size:12.5px"><span style="color:var(--accent)">● ${heating} varmer</span> <button data-a="page" data-v="heat" class="muted">· Indstil ›</button></span></div>
-        <div style="display:flex;justify-content:space-between;margin-top:14px">${rooms.map(g).join("")}</div>`;
+      return `<div style="height:100%;display:flex;flex-direction:column;gap:7px">
+        <div class="between"><span class="lbl">Varme</span><span style="font-size:12.5px"><span style="color:var(--accent)">● ${heating} varmer</span> <button data-a="page" data-v="heat" class="muted">· Indstil ›</button></span></div>
+        <div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(${Math.max(1, Math.ceil(rooms.length / 2))},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:6px">${rooms.map(tile).join("")}</div>
+      </div>`;
     }
 
     vWaste() {
@@ -2541,17 +2539,17 @@
       // Fælles rækker, så boksene flugter på tværs af de tre kolonner. Bilen fylder række 2 og 3.
       const R1 = "top:0;height:368px", R2 = "top:377px;height:151px", R3 = "top:537px;height:111px", R23 = "top:377px;height:271px";
       return `
-      <div class="card" style="left:${C1}px;width:${W}px;${R1};border-color:#3b524d">
+      <div class="card" style="left:${C1}px;width:${W}px;${R1}">
         <div class="between"><span class="lbl accent">Kommende · fælles</span><button data-a="page" data-v="cal" class="muted" style="font-size:12.5px">Kalender ›</button></div>
         ${
           today
             ? `<div style="margin-top:14px;border-radius:12px;padding:12px 16px;background:linear-gradient(90deg,#9cbdb7,#6d8883)"><div style="font-size:12.5px;color:#0f1c1a">I DAG · ${today.allDay ? "Hele dagen" : hhmm(today.start)}</div><div style="font-size:21px;font-weight:700;color:#0b1513">${esc(today.title)}</div></div>`
-            : `<div style="margin-top:14px;border-radius:12px;padding:16px;background:#26262a" class="muted">Intet i dag</div>`
+            : `<div style="margin-top:14px;border-radius:12px;padding:16px;background:rgba(10,14,13,.38)" class="muted">Intet i dag</div>`
         }
         <div style="margin-top:8px">${up
           .map(
             (e) => `<div class="row sep" style="gap:14px;padding:8px 0">
-            <div style="width:40px;height:40px;border-radius:8px;background:#26262a;text-align:center;line-height:1.05;padding-top:4px;border-left:3px solid ${esc(e.color || "#6d8883")}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10px">${MON3[e.start.getMonth()].toUpperCase()}</div></div>
+            <div style="width:40px;height:40px;border-radius:8px;background:rgba(10,14,13,.38);text-align:center;line-height:1.05;padding-top:4px;border-left:3px solid ${esc(e.color || "#6d8883")}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10px">${MON3[e.start.getMonth()].toUpperCase()}</div></div>
             <div style="min-width:0"><div class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</div><div class="muted" style="font-size:12.5px">${cap(DAYS[e.start.getDay()])} · ${e.allDay ? "hele dagen" : hhmm(e.start)}${isHoliday(e) ? ` · <span style="color:#c2777f">Helligdag</span>` : e.waste ? ` · <span style="color:#8e8e93">Tømning</span>` : e.who ? ` · <span style="color:${esc(e.color)}">${esc(e.who)}</span>` : ""}</div></div></div>`
           )
           .join("")}</div>
@@ -2587,8 +2585,8 @@
       </div>
 
       <div class="card" style="left:${C3}px;width:${W}px;${R1}">${this.vWeatherSmall()}</div>
-      <div class="card" style="left:${C3}px;width:${W}px;${R2};padding:16px 18px">${this.vHeatGauges()}</div>
-      <div class="card" style="left:${C3}px;width:${W}px;${R3};padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 62% 40%,#2c3d39 0,#202c29 40%,#141615 100%)">
+      <div class="card" style="left:${C3}px;width:${W}px;${R2};padding:12px 14px">${this.vHeatRooms()}</div>
+      <div class="card" style="left:${C3}px;width:${W}px;${R3};padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between">
         <div class="between"><span style="font-size:18px;font-weight:700">Hvad skal vi have?</span><span style="font-size:12.5px;color:#ddd">${todo ? `${todo} ting på listen` : "Listen er tom"}${
           nettoN ? ` · <button data-a="dialog" data-v="netto" style="color:#9fd3a8;font-weight:600;font-size:12.5px">${nettoN} madspild ›</button>` : ""
         }</span></div>
