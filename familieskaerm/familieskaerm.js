@@ -56,6 +56,7 @@
       background_base: "https://jankreuz71-afk.github.io/familieskaerm/kalender/",
       night_from: 20, // aften/nat-udgaven af baggrunden (stjerner og blåt skær)
       night_to: 6,
+      animations: true, // små animationer efter måned (snefnug, bi, blade, regn)
     },
     waste: [
       // affalddk: én sensor pr. fraktion. State = dato eller antal dage.
@@ -996,12 +997,37 @@
 
   main { position:absolute; left:16px; right:16px; top:80px; bottom:48px; }
   .card { background:var(--card); border:1px solid #2a2a2d; border-radius:16px; padding:18px; position:absolute; overflow:hidden; }
-  .seasonbg { position:absolute; left:0; right:0; top:0; height:672px; border-radius:18px; overflow:hidden; background:#212525; }
+  .seasonbg { position:absolute; left:16px; right:16px; top:80px; height:672px; border-radius:18px; overflow:hidden; background:#212525; }
   .seasonbg > * { position:absolute; inset:0; width:100%; height:100%; }
   .seasonbg img { object-fit:cover; object-position:50% 100%; }
   .seasonbg .night { background:linear-gradient(180deg, rgba(8,16,46,.62) 0, rgba(8,16,46,.42) 60%, rgba(8,16,46,.14) 100%); }
   .seasonbg .gold { background:radial-gradient(120% 90% at 50% 0, rgba(166,152,79,.22), rgba(0,0,0,.5) 70%, rgba(0,0,0,.1) 100%); }
-  main.season:not(.plan) .seasonbg::after { content:""; position:absolute; inset:0; background:rgba(18,22,23,.62); }
+  .seasonbg.dim::after { content:""; position:absolute; inset:0; background:rgba(18,22,23,.62); }
+  .calanim { pointer-events:none; overflow:hidden; }
+  .calanim i { position:absolute; display:block; will-change:transform; }
+  .calanim .fall { top:-24px; animation:fsFall linear infinite; }
+  .calanim .fall > i { position:static; animation:fsSway ease-in-out infinite alternate; }
+  .calanim .flake { border-radius:50%; background:#fff; }
+  .calanim .rain { top:-40px; width:1.5px; height:26px; background:linear-gradient(rgba(190,215,225,0), rgba(190,215,225,.55)); animation:fsRain linear infinite; }
+  .calanim .fly { left:0; top:0; animation:fsFly 46s linear infinite; }
+  .calanim .fly.b { animation-name:fsFlyB; animation-duration:58s; }
+  .calanim .hum { position:static; animation:fsHum .9s ease-in-out infinite alternate; }
+  .calanim .fly.b .hum { animation-duration:1.6s; }
+  .calanim .wing { transform-box:fill-box; transform-origin:50% 100%; animation:fsWing .09s linear infinite alternate; }
+  .calanim .flap { transform-box:fill-box; transform-origin:0 50%; animation:fsFlap .32s ease-in-out infinite alternate; }
+  .calanim .flap.l { transform-origin:100% 50%; }
+  .calanim .glow { width:6px; height:6px; border-radius:50%; background:#ffe58a; box-shadow:0 0 10px 4px rgba(255,220,110,.45); animation:fsGlow ease-in-out infinite; }
+  .seasonbg.still .calanim * { animation-play-state:paused; }
+  @keyframes fsFall { to { transform:translateY(720px); } }
+  @keyframes fsSway { from { transform:translateX(-16px) rotate(-35deg); } to { transform:translateX(16px) rotate(50deg); } }
+  @keyframes fsRain { to { transform:translate(-26px,740px); } }
+  @keyframes fsHum { from { transform:translateY(-6px) rotate(-5deg); } to { transform:translateY(6px) rotate(5deg); } }
+  @keyframes fsWing { to { transform:scaleY(.45); } }
+  @keyframes fsFlap { to { transform:scaleX(.25); } }
+  @keyframes fsGlow { 0%,100% { opacity:0; transform:translate(0,0); } 40% { opacity:.95; } 60% { opacity:.3; } 80% { opacity:.9; transform:translate(26px,-30px); } }
+  @keyframes fsFly { 0% { transform:translate(-50px,560px); } 12% { transform:translate(230px,490px); } 20% { transform:translate(330px,580px); } 34% { transform:translate(640px,520px); } 44% { transform:translate(800px,590px); } 60% { transform:translate(1290px,440px); } 60.01% { transform:translate(1290px,440px) scaleX(-1); } 74% { transform:translate(900px,330px) scaleX(-1); } 100% { transform:translate(-60px,420px) scaleX(-1); } }
+  @keyframes fsFlyB { 0% { transform:translate(1290px,520px); } 16% { transform:translate(1020px,430px); } 30% { transform:translate(860px,560px); } 48% { transform:translate(560px,470px); } 64% { transform:translate(400px,590px); } 82% { transform:translate(150px,500px); } 100% { transform:translate(-60px,380px); } }
+  @media (prefers-reduced-motion:reduce) { .calanim { display:none; } }
   main.season .btn { white-space:nowrap; flex:none; }
   main.season .card { height:672px !important; background:transparent; border-color:rgba(255,255,255,.12); }
   main.season .card.plan { padding:14px 28px; }
@@ -1779,7 +1805,14 @@
       mainEl.classList.toggle("season", this.page === "cal");
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       mainEl.innerHTML = html;
-      if (bgEl) mainEl.prepend(bgEl); // samme element genbruges, så billedet ikke blinker ved opdatering
+      // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
+      const oldBg = this.stage.querySelector(".seasonbg");
+      if (oldBg && oldBg !== bgEl) oldBg.remove();
+      if (bgEl) {
+        if (!bgEl.isConnected) mainEl.before(bgEl);
+        bgEl.classList.toggle("dim", !mainEl.classList.contains("plan"));
+        bgEl.classList.toggle("still", !!this.saver);
+      }
       this.stage.querySelectorAll("img[data-tile]").forEach((i) => {
         if (this._badTiles?.has(i.src)) i.style.visibility = "hidden";
         else i.addEventListener("error", () => { if (i.dataset.fb && i.src !== i.dataset.fb) { i.src = i.dataset.fb; return; } (this._badTiles ||= new Set()).add(i.src); i.style.visibility = "hidden"; });
@@ -2572,10 +2605,47 @@
       img.onerror = () => { const t = document.createElement("template"); t.innerHTML = this._seasonBg(mo); img.replaceWith(t.content); };
       img.src = src(mo);
       el.append(img);
-      el.insertAdjacentHTML("beforeend", this._moodSvg(mood));
+      el.insertAdjacentHTML("beforeend", this._moodSvg(mood) + (C.animations === false ? "" : this._calAnim(mo, mood.night)));
       this._cbg = { key, el };
       for (const i of [(mo + 1) % 12, (mo + 11) % 12]) new Image().src = src(i); // nabomåneder klar, når der bladres
       return el;
+    }
+    // Små animationer efter måned. Kun transform/opacity og få elementer, så iPad'en kan følge med. Ligger bag aftalerne.
+    _calAnim(mo, night) {
+      let seed = 97 + mo * 131;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const f1 = (n) => n.toFixed(1);
+      const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
+      // falder ned over hele fladen; negativ forsinkelse, så de er spredt fra start
+      const fall = (n, dur, inner) => many(n, (i) => { const t = dur * (0.75 + rnd() * 0.6); return `<i class="fall" style="left:${f1(((i + rnd()) / n) * 98)}%;animation-duration:${f1(t)}s;animation-delay:-${f1(rnd() * t)}s"><i style="animation-duration:${f1(2.6 + rnd() * 2.4)}s;animation-delay:-${f1(rnd() * 4)}s">${inner(i)}</i></i>`; });
+      const flake = (i) => {
+        if (i % 4 === 0) return `<svg width="16" height="16" viewBox="-8 -8 16 16" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".8">${[0, 60, 120].map((a) => `<path transform="rotate(${a})" d="M0-7V7M-2-5 0-3 2-5M-2 5 0 3 2 5" fill="none"/>`).join("")}</svg>`;
+        const d = f1(3 + rnd() * 4);
+        return `<i class="flake" style="position:static;width:${d}px;height:${d}px;opacity:${f1(0.5 + rnd() * 0.4)}"></i>`;
+      };
+      const leaf = (cols) => (i) => `<svg width="18" height="18" viewBox="0 0 20 20" opacity=".9"><path d="M10 1C16 5 17 12 10 17 3 12 4 5 10 1Z" fill="${cols[i % cols.length]}"/><path d="M10 4V19" stroke="rgba(60,30,10,.55)" stroke-width="1"/></svg>`;
+      const petal = (i) => `<svg width="12" height="12" viewBox="0 0 12 12" opacity=".85"><path d="M6 0C11 3 10 9 6 12 2 9 1 3 6 0Z" fill="${i % 2 ? "#f7d3dd" : "#fdeef2"}"/></svg>`;
+      const heart = () => `<svg width="13" height="13" viewBox="0 0 24 24" opacity=".8"><path fill="#df8da4" d="M12 21C4 15 1 11 1 7a5.5 5.5 0 0 1 11-1.500A5.500 5.500 0 0 1 23 7c0 4-3 8-11 14z"/></svg>`;
+      const bee = `<i class="fly"><i class="hum"><svg width="36" height="30" viewBox="0 0 36 30"><g class="wing"><ellipse cx="15" cy="8" rx="5" ry="8" fill="#e8f3f6" opacity=".8" transform="rotate(-18 15 8)"/><ellipse cx="21" cy="8" rx="4.500" ry="7.500" fill="#fff" opacity=".75" transform="rotate(14 21 8)"/></g><ellipse cx="17" cy="19" rx="11" ry="7.500" fill="#f0b93a"/><path d="M12 12.500q-2.500 6.500 0 13M17.500 11.500q-2.500 7.500 0 15" stroke="#3a2a1c" stroke-width="3" fill="none"/><circle cx="27" cy="18" r="5.500" fill="#4a3524"/><circle cx="28.800" cy="16.800" r="1.700" fill="#fff"/><circle cx="29.200" cy="17" r=".9" fill="#111"/><path d="M28 13q1-4 4-4M30.500 14q2-2.500 4-2" stroke="#3a2a1c" stroke-width="1" fill="none"/></svg></i></i>`;
+      const butterfly = (a, b) => `<i class="fly b"><i class="hum"><svg width="30" height="26" viewBox="0 0 30 26"><g class="flap l"><path d="M15 13C8-2-1 3 2 10c1 3 7 4 13 3Z" fill="${a}"/><path d="M15 13C7 13 3 18 6 22c3 3 8-2 9-9Z" fill="${b}"/></g><g class="flap"><path d="M15 13C22-2 31 3 28 10c-1 3-7 4-13 3Z" fill="${a}"/><path d="M15 13c8 0 12 5 9 9-3 3-8-2-9-9Z" fill="${b}"/></g><path d="M15 7V20" stroke="#4a3524" stroke-width="2" stroke-linecap="round"/></svg></i></i>`;
+      const glow = (n) => many(n, () => `<i class="glow" style="left:${f1(4 + rnd() * 90)}%;top:${f1(380 + rnd() * 220)}px;animation-duration:${f1(5 + rnd() * 5)}s;animation-delay:-${f1(rnd() * 9)}s"></i>`);
+      const rain = (n) => many(n, () => { const t = 1.1 + rnd() * 0.7; return `<i class="rain" style="left:${f1(rnd() * 101)}%;animation-duration:${f1(t)}s;animation-delay:-${f1(rnd() * t)}s"></i>`; });
+      const autumn = ["#e08a3c", "#c9562c", "#e7b04a"];
+      const html = [
+        () => fall(24, 15, flake),
+        () => fall(12, 16, flake) + fall(4, 20, heart),
+        () => fall(8, 18, petal) + (night ? "" : bee),
+        () => fall(12, 17, petal) + (night ? "" : bee + butterfly("#f3dc8a", "#e8c65a")),
+        () => fall(7, 19, petal) + (night ? glow(8) : bee + butterfly("#bfe0c4", "#8fc49a")),
+        () => (night ? glow(14) : bee + butterfly("#f6f0dc", "#e9d9a8")),
+        () => (night ? glow(12) : bee + butterfly("#a9d6e4", "#7fb9cc")),
+        () => (night ? glow(12) : bee + butterfly("#f6d98a", "#e9a94c")),
+        () => fall(9, 15, leaf(autumn)),
+        () => fall(14, 14, leaf(autumn)),
+        () => rain(30) + fall(4, 15, leaf(["#b89a4a", "#8f7a3c"])),
+        () => fall(24, 15, flake),
+      ][mo]();
+      return `<div class="calanim">${html}</div>`;
     }
     _moodSvg({ names, newYear, night }) {
       const W = 1248, H = 672;
