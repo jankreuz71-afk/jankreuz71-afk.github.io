@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.62";
+  const VERSION = "0.63";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -386,6 +386,8 @@
   const diffPill = (m, small) => m ? `<span style="display:inline-block;margin-left:6px;border-radius:9px;padding:0 6px;line-height:${small ? 16 : 18}px;font-size:${small ? 11 : 12}px;font-weight:700;background:${m > 0 ? "rgba(183,174,102,.22);color:#e3d68e;border:1px solid #b7ae66" : "rgba(111,146,163,.22);color:#a9c8d6;border:1px solid #6f92a3"}">${fmtDiff(m)}</span>` : "";
   // Odense Renovations piktogrammer (hvid figur på farvet felt)
   // 3D-huset (Lys-fanen). Mål i meter fra stueplanen (tegning 40): x mod øst langs huset fra garagegavlen, y mod syd.
+  // lysdiode: kuppel, krave, to ben og to lysstråler (centreret i 0,0)
+  const DIODE = `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M-5.5 2.5V-3a4 4 0 0 1 8 0V2.5z" fill="currentColor" fill-opacity=".28"/><path d="M-7 2.5h11M-3.5 2.5v7M.5 2.5v4.5M5.5-5.5l2.8-2.4M6.3-1.8h3.4"/></g>`;
   const L3D = { yaw: 12, pitch: 0.82, rise: 0.58, wall: 1.25, pad: 0.25 };
   const HOUSE3D = (() => {
     const rooms = [
@@ -4479,6 +4481,11 @@
       return Array.isArray(m) && m.length ? m : MOODS;
     }
 
+    // Lysdioden på et UniFi-accesspoint ("AP Gang LED") – vises som diode i stedet for lampe
+    _isApLed(id) {
+      const t = (x) => " " + String(x || "").toLowerCase().replace(/[^a-z0-9æøå]+/g, " ") + " ";
+      return [this.s(id)?.attributes?.friendly_name, id].some((x) => / ap .*led /.test(t(x)));
+    }
     _lightIds() {
       const L = this.cfg.lights || {};
       return (L.entities && L.entities.length ? L.entities : Object.keys(this._hass.states).filter((k) => k.startsWith("light."))).filter((id) => this.s(id));
@@ -4545,7 +4552,7 @@
           const pct = on && st.attributes.brightness != null ? Math.round((st.attributes.brightness / 255) * 100) : null;
           const nm = st.attributes.friendly_name || id;
           return `<div class="row sep" style="gap:10px;padding:9px 0">
-            <button type="button" data-a="toggle" data-e="${esc(id)}" style="width:44px;height:44px;border-radius:50%;background:${on ? "#c9b866" : "#2a2a2e"};color:${on ? "#2a2410" : "#8e8e93"};display:flex;align-items:center;justify-content:center">${I.lights(20)}</button>
+            <button type="button" data-a="toggle" data-e="${esc(id)}" style="width:44px;height:44px;border-radius:50%;background:${on ? "#c9b866" : "#2a2a2e"};color:${on ? "#2a2410" : "#8e8e93"};display:flex;align-items:center;justify-content:center">${this._isApLed(id) ? `<svg width="26" height="26" viewBox="-12 -12 24 24">${DIODE}</svg>` : I.lights(20)}</button>
             <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:15px">${esc(nm)}</div><div class="muted" style="font-size:12.5px">${on ? (pct != null ? pct + " %" : "Tændt") : st.state === "unavailable" ? "Ikke forbundet" : "Slukket"}</div></div>
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="-25" class="btn c-down" style="width:46px">−</button>
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="25" class="btn c-up" style="width:46px">+</button></div>`;
@@ -5047,7 +5054,7 @@
           <g data-a="lamp" data-e="${esc(id)}" transform="translate(${c[0].toFixed(1)},${c[1].toFixed(1)})" style="cursor:pointer;pointer-events:auto;color:${on ? "#2a2410" : un ? "#5a5a5f" : "#dfe6e4"}">
           <circle r="24" fill="transparent"/>
           ${on ? `<circle r="22" fill="url(#lglow)" opacity=".9"/>` : ""}
-          <circle r="16" fill="${on ? "#f1d98a" : "rgba(28,36,37,.75)"}" stroke="${sel ? "#8fb3ad" : on ? "#fff3c4" : "rgba(223,230,228,.55)"}" stroke-width="${sel ? 3 : 1.4}"/>${BULB}
+          <circle r="16" fill="${on ? "#f1d98a" : "rgba(28,36,37,.75)"}" stroke="${sel ? "#8fb3ad" : on ? "#fff3c4" : "rgba(223,230,228,.55)"}" stroke-width="${sel ? 3 : 1.4}"/>${this._isApLed(id) ? DIODE : BULB}
           ${on ? `<text y="31" text-anchor="middle" fill="#ffe9b0" stroke="#1a1c16" stroke-opacity=".6" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="31" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
       }
       // rumnavne
@@ -5055,7 +5062,7 @@
       const labels = rooms.filter((r) => !r.part && !r.nolabel).map((r) => { const c = P(r.x + r.w / 2, r.y + Math.min(0.75, r.h * 0.25), 0); const nm = String(RN[r.name] || r.name).toUpperCase(); const fs = Math.max(6, Math.min((r.w * s < 70 ? 8 : 10) * Math.min(1.5, Math.sqrt(Z)), (r.w * s * 0.92) / (nm.length * 0.78))); return `<text x="${c[0].toFixed(1)}" y="${(c[1] + 4).toFixed(1)}" text-anchor="middle" fill="${lit[r.name] ? "#fff1cc" : "rgba(240,244,243,.86)"}" stroke="#10191b" stroke-opacity=".5" stroke-width="2.2" paint-order="stroke" stroke-linejoin="round" font-size="${fs.toFixed(1)}" font-weight="600" letter-spacing="${fs < 8 ? 0.6 : 1.3}" pointer-events="none">${esc(nm)}</text>`; }).join("");
       this._catEls = null; this._catGeo = { pr, night, cond, rooms: rooms.filter((r) => !/garage|depot/i.test(r.name)), doors: hs.doorsGraph || (hs.doorsGraph = this._doorGraph(hs)) };
       const on = ids.filter((id) => this.v(id) === "on").length;
-      const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">💡 ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
+      const unpl = unplaced.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;position:absolute;left:16px;bottom:12px;align-items:center"><span class="muted" style="font-size:12px">Ikke placeret:</span>${unplaced.map((id) => `<button type="button" data-a="lamp" data-e="${esc(id)}" class="pill" style="cursor:pointer;${this.ui.lamp === id ? "border-color:#8fb3ad;color:#fff" : ""}">${this._isApLed(id) ? `<svg width="16" height="16" viewBox="-12 -12 24 24" style="vertical-align:-3px">${DIODE}</svg>` : "💡"} ${esc(this.s(id).attributes.friendly_name || id)}</button>`).join("")}</div>` : "";
       const zb = "width:auto;height:46px;border-radius:14px;background:rgba(18,26,28,.82);border:1px solid rgba(223,230,228,.22);color:#eef2f1;font-weight:600";
       // Højre panel
       let side = "";
