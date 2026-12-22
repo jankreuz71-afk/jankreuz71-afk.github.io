@@ -9,7 +9,7 @@ export default (K) => {
   K.Kat = class {
     constructor(def, liv, nr) {
       this.def = def; this.liv = liv; this.nr = nr; this.id = def.id;
-      this.x = 0; this.y = 0; this.z = 0; this.ang = K.rnd(0, 6.28); this.S = 2; this.on = null; this.hæv = 0; this.synlig = 1; this.gem = null; this.se = null; this.bærer = null; this.bund = null; this.kig = null;
+      this.x = 0; this.y = 0; this.z = 0; this.ang = K.rnd(0, 6.28); this.S = 2; this.on = null; this.hæv = 0; this.synlig = 1; this.gem = null; this.se = null; this.bærer = null; this.sløjfe = false; this.bund = null; this.kig = null;
       this.krop = new K.Krop(def); this.krop.trin(0.01, this);
       // drifter 0-1 (se motor.js)
       this.d = { energi: 0.7, sult: 0.3, leg: 0.5, nys: 0.5, kærlig: 0.5, humør: 0.7 };

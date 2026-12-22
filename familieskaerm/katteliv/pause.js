@@ -7,7 +7,7 @@ export default (K) => {
     constructor(liv) { this.liv = liv; const c = (this.c = document.createElement("canvas")); c.width = W * 2; c.height = H * 2; c.style.cssText = `position:absolute;left:48px;top:${617 - H + 16}px;width:${W}px;height:${H}px;pointer-events:none`; this.t = 0; }
     ny() {
       const pr = { s: PX, s0: PX, P: 0.3, Q: 0.95, sn: 0, cs: 1, p: (x, y, z) => [x * PX, H - 14 + y * PX * 0.3 - z * PX * 0.95, y] }, T = (this.T = new K.Tegner()); T.c = this.c; T.x = this.c.getContext("2d"); Object.assign(T, { pr, s: PX, d: 2, V: [0, 0.95, 0.3], g: { W, H, pr }, masker: [] });
-      const liv = { g: { pr }, hus: { nu: {} }, spoler: false, verden, puf: () => {}, støv: () => {}, gabte: () => {} }, def = vælg(K.KATTE), k = (this.k = new K.Kat({ ...def }, liv, 0)); k.S = S; k.x = chance(0.5) ? -0.6 : W / PX + 0.6; k.y = 0; this.opg = new K.Opgave(this.manus(k)); this.nat = false; k.trin(0.01);
+      const liv = { g: { pr }, hus: { nu: {} }, spoler: false, verden, puf: () => {}, støv: () => {}, gabte: () => {} }, def = vælg(K.KATTE), k = (this.k = new K.Kat({ ...def }, liv, 0)); k.S = S; k.sløjfe = !!def.sløjfe && K.sløjfetid(this.liv.nu(), this.liv.cfg.bow); k.x = chance(0.5) ? -0.6 : W / PX + 0.6; k.y = 0; this.opg = new K.Opgave(this.manus(k)); this.nat = false; k.trin(0.01);
     }
     *manus(k) {
       const gå = function* (x) { yield* k.vend(x > k.x ? 0.15 : Math.PI - 0.15, 0.8); k._gangart("gå"); yield (dt) => k._skridt({ x, y: 0 }, "gå", dt) < 0.03; k.krop.fart = 0; k.sæt("stå"); yield 0.3; };

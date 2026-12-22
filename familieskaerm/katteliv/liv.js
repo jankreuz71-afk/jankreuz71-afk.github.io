@@ -9,6 +9,7 @@ export default (K) => {
       this.gemt = {}; try { this.gemt = JSON.parse(localStorage.getItem(K.LAGER) || "{}"); } catch (e) { /* tomt lager */ }
       const i = this.gemt.ind || {}; this.ind = { tempo: i.tempo ?? this.cfg.activity, sjov: i.sjov ?? this.cfg.fun, fra: new Set(i.fra ?? this.cfg.off), fart: 1, pause: i.pause ?? this.cfg.on_saver };
       this.katte = K.KATTE.map((d, n) => new K.Kat({ ...d, navn: this.cfg.names?.[n] || d.navn }, this, n)); this.motor = new K.Motor(this); this.panel = new K.Panel(this); this.pause = new K.Pause(this);
+      for (const k of this.katte) k.sløjfe = !!k.def.sløjfe && K.sløjfetid(this.nu(), this.cfg.bow);
       this.levn = new K.Levn(this, this.gemt.levn);
       const m = this.gemt.motor || {}; for (const n of ["venner", "senest", "lag", "set", "historik"]) if (m[n]) this.motor[n] = m[n];
       for (const k of this.katte) { const q = this.gemt.katte?.[k.id]; if (q) { Object.assign(k.d, q.d); k.vaner = q.v || {}; } }

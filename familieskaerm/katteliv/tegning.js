@@ -114,11 +114,11 @@ export default (K) => {
       if (k.def.klokke) { const m = [0, 1, 2].map((i) => K.lerp(sk.pt[6][i], sk.hoved[i], 0.45)), a = P(m), kl = P([m[0] + sk.F[0] * 0.045, m[1] + sk.F[1] * 0.045, m[2] - 0.03]); dele.push([K.lerp(hals[2], hc[2], 0.6) , (x) => { this.rør(x, [[a[0], a[1], 0.047 * q]], [pal.kant, this.farve("#4a2f22"), this.farve("#5d3c2b")]); this.rør(x, [[kl[0], kl[1], 0.016 * q]], [this.farve("#8a6a1c"), this.farve("#d9ae3c"), this.farve("#ffe28a")], 0.3); }]); }
       else dele.push([hals[2] + 0.001, (x) => this.rør(x, [[hals[0], hals[1], 0.05 * q], [hc[0], hc[1], 0.046 * q]], rör0(rør))]);
       dele.push([hc[2] + 0.03, (x) => this._hoved(x, k, { H, n, hc, hR, pal, rør, kant, q, o: sk.o })]);
-      const bær = k.bærer ? K.TILBEHØR && Object.values(k.bærer) : null;
-      if (bær) for (const t of bær) { const T = K.TILBEHØR[t]; if (T) dele.push([T.dybde ? T.dybde(hc[2], dyb(kp)) : hc[2] + 0.06, (x) => T.tegn(this, x, { H, P, sk, q, hR, k, n })]); }
+      const bær = K.TILBEHØR ? [...Object.values(k.bærer || {}), ...(k.sløjfe && !K.påHovedet(k) ? ["hårsløjfe"] : [])] : [];
+      for (const t of bær) { const T = K.TILBEHØR[t]; if (T) dele.push([T.dybde ? T.dybde(hc[2], dyb(kp)) : hc[2] + 0.06, (x) => T.tegn(this, x, { H, P, sk, q, hR, k, n })]); }
       dele.sort((a, b) => a[0] - b[0]);
       // felt på skærmen
-      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const m = q * (bær ? 0.36 : 0.13);
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const m = q * (bær.length ? 0.36 : 0.13);
       for (const p of [...kp, ...hp, hc, ...sk.ben.map((b) => P(b.p[2]))]) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
       const felt = [x0 - m, y0 - m, x1 + m, y1 + m]; k.felt = felt; k.skærm = [hc[0], hc[1], hR];
       const rad = 0.075 * S;

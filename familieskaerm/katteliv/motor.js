@@ -60,7 +60,14 @@ export default (K) => {
 
   // --- små indskud, der ikke er med i kataloget
   const MINI = (id, navn, gen, o = {}) => ({ id, navn, kat: "mini", sj: 0, n: 1, cd: 0, blid: true, gen, ...o });
+  // Har killingen sløjfe på nu? Afgøres for tre timer ad gangen ud fra uret, så svaret er det samme efter en genindlæsning
+  K.sløjfetid = (ms, andel) => { const n = Math.sin(Math.floor(ms / 108e5) * 12.9898) * 43758.5453; return n - Math.floor(n) < andel; };
+  // Hatte, masker og briller går forud for sløjfen. Det, katten har i munden eller om halsen, gør ikke
+  K.påHovedet = (k) => Object.keys(k.bærer || {}).some((n) => !/^(b_|halstørklæde|sløjfe|medalje|kappe)/.test(n));
+
   K.MINI = {
+    sløjfe: MINI("sløjfe", "Får sløjfe i håret", function* (s, a) { yield* a.vend("dig"); a.se = "dig"; yield* a.pose("vask_pote", 2.5); a.sløjfe = true; s.puf("gnist", a, 6); a.sæt("sid", { hr: 0.35 }); yield 1.6; a.sæt("sid", { hr: -0.35 }); yield 1.6; yield* a.pose("sid", 1.5); }),
+    sløjfe_af: MINI("sløjfe_af", "Ryster sløjfen af", function* (s, a) { yield* a.pose("klø", 2); a.sløjfe = false; yield* a.pose("sid", 1); }),
     pause: MINI("pause", "Tænker sig om", function* (s, a) { if (a.on || chance(0.6)) { a.sæt(a.on || chance(0.7) ? vælg(["sid", "sid_kig", "lig"]) : "stå"); a.se = chance(0.35) ? "dig" : null; } yield rnd(1, 4.5); }),
     skræk: MINI("skræk", "Blev forskrækket", function* (s, a) { yield* a.forskrækket(s.data.fra); if (chance(0.55 - a.def.voksen * 0.25)) { const p = s.gulv(null, 1); yield* a.til(p, "løb"); a.se = s.data.fra; yield* a.pose("sid", 2); } else yield* a.pose("snus", 1.4); }, { blid: false }),
     gab: MINI("gab", "Gaber med", function* (s, a) { yield* a.gab(); }),
@@ -134,6 +141,7 @@ export default (K) => {
         const d = k.d, T = dt * l.ind.tempo; if (k.sover) d.energi = klem(d.energi + T / 260); else d.energi = klem(d.energi - T / (900 * k.def.energi) + (/lig|brød|sid/.test(k.krop.navn) ? T / 1500 : 0)); d.sult = klem(d.sult + T / 1300); d.leg = klem(d.leg + T / (520 / k.def.lyst.leg)); d.nys = klem(d.nys + T / 460); d.kærlig = klem(d.kærlig + T / 620); d.humør += (0.65 - d.humør) * T / 900;
         if (k.scene) continue; if (k.tænk > 0) { k.tænk -= dt; continue; }
         if (k.skalUde && !k.ude) { this.start(K.MINI.ud, [k]); continue; } if (k.ude && !k.skalUde && (!k.måUde || l.udevejr < 0.12 || (l.døgn.nat && chance(0.3)))) { this.start(K.MINI.hjem, [k], { løb: l.hus.nu.regn }); continue; }
+        if (k.def.sløjfe && !k.sover) { const vil = K.sløjfetid(l.nu(), l.cfg.bow); if (vil !== k.sløjfe) { this.start(vil ? K.MINI.sløjfe : K.MINI.sløjfe_af, [k]); continue; } }
         if (k.gabSmitte > 0 && this.uret - k.gabSmitte < 12) { k.gabSmitte = 0; this.start(K.MINI.gab, [k]); continue; }
         if (!k.lige && chance(0.45)) { k.lige = true; this.start(K.MINI.pause, [k]); continue; } k.lige = false; const A = this.vælg(k); if (A) this.start(A, this.hold(A, k)); else this.start(K.MINI.pause, [k]);
       }
