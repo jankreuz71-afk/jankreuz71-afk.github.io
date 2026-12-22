@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.73";
+  const VERSION = "0.74";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1418,12 +1418,14 @@
   * { box-sizing:border-box; }
   button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; padding:0; -webkit-tap-highlight-color: transparent; }
   .stage { position:absolute; left:0; top:0; width:1280px; height:776px; transform-origin:0 0; }
-  :host { --card:#1c1c1e; --card2:#26262a; --line:#2c2c30; --muted:#8e8e93; --muted2:#6b6b70; --accent:#8fb3ad; --accent2:#6d8883;
+  :host { --card:#1a2120; --card2:#1b2523; --line:#2c3735; --muted:#a9b3b0;
+    /* Den grønne baggrund i alle bokse på alle faner */
+    --cardbg:radial-gradient(circle at 62% 40%,#2c3d39 0,#202c29 40%,#141615 100%); --muted2:#6b6b70; --accent:#8fb3ad; --accent2:#6d8883;
     --yellow:#c9b866; --green:#8db596; --red:#b9737b; --blue:#abd6df; --amber:#c9b866; }
 
   header { position:absolute; left:20px; right:20px; top:18px; height:50px; display:flex; align-items:center; }
   .brand { display:flex; align-items:center; gap:12px; width:380px; flex:none; }
-  .subs { display:flex; gap:4px; margin-left:8px; background:#1c1c1e; border:1px solid #2c2c30; border-radius:12px; padding:3px; }
+  .subs { display:flex; gap:4px; margin-left:8px; background:#1a2120; border:1px solid #2e3b38; border-radius:12px; padding:3px; }
   .subs button { height:28px; padding:0 11px; border-radius:9px; font-size:13px; font-weight:600; color:#9a9aa0; }
   .subs button.on { background:#2b3d39; color:#eee; }
   .brand img { width:40px; height:40px; border-radius:10px; object-fit:cover; }
@@ -1437,11 +1439,7 @@
   .clock small { font-size:13px; color:#b9b9be; }
 
   main { position:absolute; left:16px; right:16px; top:80px; bottom:48px; }
-  .card { background:var(--card); border:1px solid #2a2a2d; border-radius:16px; padding:18px; position:absolute; overflow:hidden; }
-  main.home .card { background:radial-gradient(circle at 62% 40%,#2c3d39 0,#202c29 40%,#141615 100%); border-color:#2e3b38; }
-  main.home { --card2:#1b2523; --dim:#414d4a; }
-  main.home .muted { color:#a9b3b0; }
-  main.home .tile { background:rgba(10,14,13,.38); }
+  .card { background:var(--cardbg); border:1px solid #2e3b38; border-radius:16px; padding:18px; position:absolute; overflow:hidden; }
   .seasonbg { position:absolute; left:16px; right:16px; top:80px; height:672px; border-radius:18px; overflow:hidden; background:#212525; }
   .seasonbg > * { position:absolute; inset:0; width:100%; height:100%; }
   .seasonbg img { object-fit:cover; object-position:50% 100%; }
@@ -1495,12 +1493,12 @@
   .row { display:flex; align-items:center; }
   .between { display:flex; justify-content:space-between; align-items:center; }
   .muted { color:var(--muted); }
-  .pill { font-size:13px; padding:5px 11px; border-radius:999px; background:#2a2a2e; color:#d6d6db; font-weight:500; white-space:nowrap; }
+  .pill { font-size:13px; padding:5px 11px; border-radius:999px; background:var(--card2); color:#d6d6db; font-weight:500; white-space:nowrap; }
   .pill.outline { background:#232a30; border:1px solid #4a5560; color:#cfd8e0; }
   .pill.yellow { background:#c9b866; color:#2a2410; font-weight:600; }
   .pill.warn { background:#3a2e1b; color:#c9b866; font-weight:600; }
   .pill.accent { background:#26332f; color:#dedcc3; font-weight:600; }
-  .tile { background:var(--card2); border-radius:12px; padding:12px 14px; }
+  .tile { background:rgba(10,14,13,.38); border-radius:12px; padding:12px 14px; }
   .hh .tile { padding:8px 14px; } .hh .tile .v { font-size:18px; margin:0; }
   .tile .k { font-size:13px; color:#a7a7ad; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tile .v { font-size:19px; font-weight:700; margin-top:2px; white-space:nowrap; }
@@ -1521,14 +1519,14 @@
   .big { font-weight:700; letter-spacing:-1px; }
   .sep { border-top:1px solid var(--line); }
   .ellipsis { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bar { height:8px; border-radius:4px; background:#2e2e33; overflow:hidden; }
+  .bar { height:8px; border-radius:4px; background:#36423f; overflow:hidden; }
   .bar > i { display:block; height:100%; background:linear-gradient(90deg,#6d8883,#a9c9c3); border-radius:4px; }
 
   /* overlay */
   .overlay { position:absolute; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:20; }
-  .dialog { width:520px; background:#1c1c1e; border:1px solid #333; border-radius:18px; padding:22px; }
+  .dialog { width:520px; background:var(--cardbg); border:1px solid #2e3b38; border-radius:18px; padding:22px; }
   .dialog h3 { margin:0 0 14px; font-size:20px; }
-  .dialog input, .dialog select { width:100%; height:44px; border-radius:10px; border:1px solid #3a3a3f; background:#26262a; color:#fff; padding:0 12px; font:inherit; font-size:15px; margin-bottom:10px; }
+  .dialog input, .dialog select { width:100%; height:44px; border-radius:10px; border:1px solid #3a3a3f; background:var(--card2); color:#fff; padding:0 12px; font:inherit; font-size:15px; margin-bottom:10px; }
   .dialog .row { gap:10px; }
   .mcell > * { flex:none; }
   form.dialog:has([name=allday]:checked) .times { display:none; }
@@ -2293,7 +2291,6 @@
       let bgEl = null;
       if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; bgEl = this._calBg(sd, now); }
       mainEl.classList.toggle("season", this.page === "cal");
-      mainEl.classList.toggle("home", this.page === "home");
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
       else mainEl.innerHTML = html;
@@ -2413,7 +2410,7 @@
       const w = 100 / slots;
       let html = `<div style="position:relative;height:${height}px">`;
       bars.slice(0, slots).forEach((b, i) => {
-        const col = b.p <= q1 ? "#8db596" : b.p >= q2 ? "#c9b866" : "var(--dim,#2f2f34)";
+        const col = b.p <= q1 ? "#8db596" : b.p >= q2 ? "#c9b866" : "#414d4a";
         const hh = Math.max(14, (b.p / max) * (height - 24));
         html += `<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:22px;height:${hh}px;background:${col};border-radius:4px"></div>`;
         if (b.t.getTime() === curH)
@@ -2563,7 +2560,7 @@
           .join("")}</div>
       </div>
 
-      <div style="position:absolute;left:${C1}px;width:${W}px;${R2}"><div data-memories class="muted" style="height:100%;border-radius:16px;background:#1c1c1e;display:flex;align-items:center;justify-content:center;font-size:14px">Dagens minder er på vej</div></div>
+      <div style="position:absolute;left:${C1}px;width:${W}px;${R2}"><div data-memories class="muted" style="height:100%;border-radius:16px;background:#1b2523;display:flex;align-items:center;justify-content:center;font-size:14px">Dagens minder er på vej</div></div>
 
       <div class="card" style="left:${C1}px;width:${W}px;${R3};padding:12px 14px">
         <div class="row" style="gap:14px;height:100%">
@@ -2657,7 +2654,7 @@
       const since = batSt?.last_updated ? new Date(batSt.last_updated) : null;
       const sinceTxt = since ? (sameDay(since, new Date()) ? "kl. " : `${since.getDate()}/${since.getMonth() + 1} kl. `) + hhmm(since) : "";
       const sleepPill = asleep
-        ? `<button data-a="press" data-e="${esc(e("wake"))}" class="pill" style="background:#26262a;border:1px solid #45605a;color:#8fb3ad;cursor:pointer" title="Vækker bilen, så data hentes">💤 Sover${sinceTxt ? " · data " + sinceTxt : ""} · Væk</button>`
+        ? `<button data-a="press" data-e="${esc(e("wake"))}" class="pill" style="background:var(--card2);border:1px solid #45605a;color:#8fb3ad;cursor:pointer" title="Vækker bilen, så data hentes">💤 Sover${sinceTxt ? " · data " + sinceTxt : ""} · Væk</button>`
         : "";
       return `
       <div class="card" style="left:0;top:0;width:411px;height:648px">
@@ -2773,7 +2770,7 @@
             }
             const info = r.climate ? this._roomInfo(r) : null;
             const selected = sel && r.name === sel.name && r.climate;
-            const fill = !info ? "#1a1a1c" : info.status === "Under mål" ? "url(#gBlue)" : info.status === "Over mål" ? "url(#gOrange)" : "url(#gBeige)";
+            const fill = !info ? "#17201e" : info.status === "Under mål" ? "url(#gBlue)" : info.status === "Over mål" ? "url(#gOrange)" : "url(#gBeige)";
             rects += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${selected ? "#6d8883" : "#7c7f86"}" stroke-width="${selected ? 3 : 4}" ${r.climate ? `data-a="room" data-v="${esc(r.name)}" style="cursor:pointer"` : ""}/>`;
             if (r.part) continue;
             const cx = x + w / 2, cy = y + h / 2;
@@ -2883,7 +2880,7 @@
       hours.forEach((v, i) => {
         if (v == null) return;
         const p = prices[i];
-        const col = p == null ? "#5a5a60" : p <= q1 ? "#8db596" : p >= q2 ? "#b9737b" : "#c9b866";
+        const col = p == null ? "#4d5a56" : p <= q1 ? "#8db596" : p >= q2 ? "#b9737b" : "#c9b866";
         const hh = Math.max(14, (v / maxK) * 110);
         cons += `<div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:18px;height:${hh}px;background:${col};border-radius:4px"></div>
           <div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:${hh + 22}px;text-align:center;font-size:12px;color:#bbb">${kr[i] != null ? nf(kr[i], kr[i] >= 2.95 ? 0 : 1) : nf(v, 1)}</div>`;
@@ -3007,7 +3004,7 @@
           });
         });
         let lines = "";
-        for (let hh = H0; hh <= H1; hh++) lines += `<div style="position:absolute;left:0;right:0;top:${(hh - H0) * ph}px;border-top:1px solid #2a2a2e"></div><div style="position:absolute;left:-40px;top:${(hh - H0) * ph - 7}px;width:34px;text-align:right;font-size:11px;color:#77777d">${hh < H1 ? pad(hh) : ""}</div>`;
+        for (let hh = H0; hh <= H1; hh++) lines += `<div style="position:absolute;left:0;right:0;top:${(hh - H0) * ph}px;border-top:1px solid #2e3b38"></div><div style="position:absolute;left:-40px;top:${(hh - H0) * ph - 7}px;width:34px;text-align:right;font-size:11px;color:#77777d">${hh < H1 ? pad(hh) : ""}</div>`;
         const nowLine = days.some((d) => sameDay(d, now)) && now.getHours() >= H0 && now.getHours() < H1
           ? `<div style="position:absolute;left:${days.findIndex((d) => sameDay(d, now)) * colW}%;width:${colW}%;top:${(now.getHours() + now.getMinutes() / 60 - H0) * ph}px;border-top:2px solid #b9737b"><span style="position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:#b9737b"></span></div>` : "";
         const dayHead = days
@@ -3461,7 +3458,7 @@
       const tile = (k, v, u, sub, tone, extra = "") =>
         `<div class="tile" style="height:85px;position:relative;padding:7px 14px 7px 16px;background:linear-gradient(120deg,rgba(${tone},.26),rgba(${tone},.09)),var(--card2);box-shadow:inset 3px 0 0 rgba(${tone},.85)"><div class="k" style="color:#c4c4c4">${k}</div><div style="font-size:24px;font-weight:700;line-height:1.3">${v}<span style="font-size:14px;color:#a7a7ad;font-weight:500"> ${u}</span></div><div class="k" style="font-size:12.5px;color:#b4b4b8">${sub}</div>${extra}</div>`;
       return `
-      <div class="card" style="left:0;top:0;width:762px;height:336px;background:radial-gradient(90% 120% at 12% 20%,rgba(${hot},.34),rgba(${hot},.08) 75%),var(--card)">
+      <div class="card" style="left:0;top:0;width:762px;height:336px;background:radial-gradient(90% 120% at 12% 20%,rgba(${hot},.34),rgba(${hot},.08) 75%),var(--cardbg)">
         <div class="between"><span class="lbl">${esc(W.location)} · lige nu</span>${rainToday != null ? `<span class="pill" style="background:rgba(171,214,223,.16);color:#abd6df">Regn i dag ${nf(rainToday, 0)} %</span>` : ""}</div>
         <div class="row" style="gap:18px;margin-top:4px">${wIcon(st?.state, 96, isNight)}<span class="big" style="font-size:70px;color:${outCol(a.temperature)}">${nf(a.temperature, 0)}°</span>
           <div><div style="font-size:22px;font-weight:600">${esc(COND[st?.state] || st?.state || "–")}</div><div class="muted" style="font-size:13.5px;color:#b4b4b8">Min ${nf(d0.templow, 0)}° · Max ${nf(d0.temperature, 0)}° · Vind ${nf(wind, 0)} m/s</div></div></div>
@@ -3536,7 +3533,7 @@
       return `
       <div class="card" style="left:0;top:0;width:486px;height:${H}px">
         <div class="between"><span class="lbl">${playing ? "Spiller" : mp?.state === "paused" ? "Pause" : "Pause"}</span>${a.source ? `<span class="pill">${esc(a.source)}</span>` : ""}</div>
-        <div style="width:220px;height:220px;margin:12px auto 0;border-radius:16px;background:#2a2a2e;display:flex;align-items:center;justify-content:center;color:#55555a;overflow:hidden">${
+        <div style="width:220px;height:220px;margin:12px auto 0;border-radius:16px;background:var(--card2);display:flex;align-items:center;justify-content:center;color:#55555a;overflow:hidden">${
           safeUrl(a.entity_picture) ? `<img src="${esc(a.entity_picture)}" style="width:100%;height:100%;object-fit:cover">` : I.note(64)
         }</div>
         <div class="ellipsis" style="font-size:21px;font-weight:700;margin-top:18px">${esc(a.media_title || "Intet afspilles")}</div>
@@ -3551,7 +3548,7 @@
           <button data-a="mpx" data-v="repeat" class="btn" style="width:46px;height:46px;border-radius:23px;${a.repeat && a.repeat !== "off" ? "color:var(--accent)" : ""}">${I.repeat(18)}</button>
         </div>
         <div class="row" style="gap:5px;margin-top:20px;align-items:flex-end"><span class="muted" style="margin-right:6px">${I.vol(14)}</span>
-          ${Array.from({ length: 10 }, (_, i) => `<button data-a="vol" data-v="${(i + 1) / 10}" style="flex:1;height:${12 + i * 1.8}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? "#8fb3ad" : "#2e2e33"}"></button>`).join("")}
+          ${Array.from({ length: 10 }, (_, i) => `<button data-a="vol" data-v="${(i + 1) / 10}" style="flex:1;height:${12 + i * 1.8}px;border-radius:3px;background:${vol >= (i + 1) * 10 ? "#8fb3ad" : "#36423f"}"></button>`).join("")}
           <span class="muted" style="font-size:12px;width:40px;text-align:right">${vol}%</span></div>
         ${sources.length ? `<div class="lbl" style="margin-top:22px;font-size:11px">Afspil på</div>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${sources
@@ -3576,7 +3573,7 @@
       const head = sub
         ? `${back}<b class="ellipsis" style="font-size:16px;margin:0 6px;flex:1">${esc(sub.title)}</b>`
         : tab === "search"
-          ? `${back}<form data-f="msearch" style="display:flex;gap:6px;flex:1"><input name="q" value="${esc(q?.text || "")}" placeholder="Søg på Spotify" enterkeyhint="search" autocomplete="off" autocorrect="off" style="flex:1;min-width:0;height:38px;border-radius:19px;border:1px solid #3a3a3f;background:#26262a;color:#fff;padding:0 16px;font:inherit;font-size:16px;outline:none"><button class="btn primary" style="height:38px;padding:0 16px;border-radius:19px">Søg</button></form>`
+          ? `${back}<form data-f="msearch" style="display:flex;gap:6px;flex:1"><input name="q" value="${esc(q?.text || "")}" placeholder="Søg på Spotify" enterkeyhint="search" autocomplete="off" autocorrect="off" style="flex:1;min-width:0;height:38px;border-radius:19px;border:1px solid #3a3a3f;background:var(--card2);color:#fff;padding:0 16px;font:inherit;font-size:16px;outline:none"><button class="btn primary" style="height:38px;padding:0 16px;border-radius:19px">Søg</button></form>`
           : `${this._fsSpotify ? `<button data-a="mtab" data-v="search" aria-label="Søg" class="btn" style="width:38px;height:38px;border-radius:19px;padding:0;flex:none"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>` : ""}${tabs.map(([k, l]) => chip("mtab", k, l, tab === k)).join("")}`;
       const pager = pages > 1 ? `<div class="row" style="gap:4px;flex:none"><span class="muted" style="font-size:12px;white-space:nowrap">${pg + 1}/${pages}</span><button data-a="mpage" data-v="-1" class="btn" aria-label="Forrige" style="width:34px;height:38px;padding:0;border-radius:17px">‹</button><button data-a="mpage" data-v="1" class="btn" aria-label="Næste" style="width:34px;height:38px;padding:0;border-radius:17px">›</button></div>` : "";
       const isTrack = (it) => /(track|episode)$/.test(it?.media_content_type || "");
@@ -3585,14 +3582,14 @@
       // Afspil-linje over sanglister
       const canAll = (sub && (sub.src || rows)) || (rows && (tab === "liked" || tab === "top"));
       const bar = canAll ? `<div class="row" style="gap:6px;margin-top:10px"><button data-a="mall" data-v="0" class="btn primary" style="height:34px;padding:0 16px;border-radius:17px;font-size:13px">${I.play(12)} Afspil</button>${rows ? `<button data-a="mall" data-v="1" class="btn" style="height:34px;padding:0 14px;border-radius:17px;font-size:13px">${I.shuffle(14)} Bland</button>` : ""}${items.length ? `<span class="muted" style="font-size:12px;margin-left:6px">${items.length} ${rows ? "numre" : ""}</span>` : ""}</div>` : "";
-      const thumb = (it, sz) => `<span style="width:${sz};height:${sz};flex:none;border-radius:7px;background:#2a2a2e;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#55555a">${safeUrl(it.thumbnail) ? `<img loading="lazy" src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : I.note(16)}</span>`;
+      const thumb = (it, sz) => `<span style="width:${sz};height:${sz};flex:none;border-radius:7px;background:var(--card2);overflow:hidden;display:flex;align-items:center;justify-content:center;color:#55555a">${safeUrl(it.thumbnail) ? `<img loading="lazy" src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : I.note(16)}</span>`;
       const now = this.a(this.player(), "media_title");
       const shown = items.slice(pg * per, pg * per + per);
       const row = (it, i) => `<button data-a="playitem" data-v="${pg * per + i}" style="display:flex;align-items:center;gap:10px;height:${kinds || bar ? 42 : 46}px;min-width:0;text-align:left;border-radius:9px;padding:0 6px">${thumb(it, "36px")}<span style="min-width:0;flex:1"><span class="ellipsis" style="display:block;font-weight:600;font-size:13.5px;${now && it.title === now ? "color:#8fb3ad" : ""}">${esc(it.title)}</span>${it.subtitle ? `<span class="muted ellipsis" style="display:block;font-size:11.5px">${esc(it.subtitle)}</span>` : ""}</span></button>`;
       const round = (it) => (/artist$/.test(it.media_content_type || "") ? "50%" : "10px");
       const w = kinds || bar ? 100 : 109; // mindre billeder, når der er en ekstra linje over
       const tile = (it, i) => `<div style="position:relative;min-width:0;width:${w}px"><button data-a="openitem" data-v="${pg * per + i}" style="display:block;width:100%;text-align:left">
-            <span style="display:block;width:100%;aspect-ratio:1;border-radius:${round(it)};background:#2a2a2e;overflow:hidden">${safeUrl(it.thumbnail) ? `<img loading="lazy" src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : ""}</span>
+            <span style="display:block;width:100%;aspect-ratio:1;border-radius:${round(it)};background:var(--card2);overflow:hidden">${safeUrl(it.thumbnail) ? `<img loading="lazy" src="${esc(it.thumbnail)}" style="width:100%;height:100%;object-fit:cover">` : ""}</span>
             <span class="ellipsis" style="display:block;font-weight:600;font-size:13px;margin-top:5px">${esc(it.title)}</span></button>${
               /artist$/.test(it.media_content_type || "") ? "" : `<button data-a="playitem" data-v="${pg * per + i}" aria-label="Afspil ${esc(it.title)}" style="position:absolute;right:5px;top:${w - 41}px;width:36px;height:36px;border-radius:18px;background:#8fb3ad;display:flex;align-items:center;justify-content:center">${I.play(14)}</button>`
             }</div>`;
@@ -3688,7 +3685,7 @@
         const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = vols[i];
         const isM = e === master, inG = grp.includes(e), muted = at.is_volume_muted, off = !st || st.state === "unavailable";
         const sub = off ? "Ikke på nettet" : isM ? (st.state === "playing" ? "♪ Spiller" : "Valgt") : inG ? "Spiller med" : st.state === "playing" ? `♪ ${esc(at.media_title || "Spiller")}` : "Ledig";
-        return `<div style="flex:1 0 190px;min-width:0;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;position:relative;overflow:hidden;background:${inG ? "#232b2a" : "#1c1c1e"};border:1.5px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.4)" : "#2a2a2e"};${off ? "opacity:.45;" : ""}">
+        return `<div style="flex:1 0 190px;min-width:0;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;position:relative;overflow:hidden;background:var(--cardbg);border:1.5px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.4)" : "#2e3b38"};${off ? "opacity:.45;" : ""}">
           <div class="between" style="gap:5px"><button data-a="speaker" data-v="${esc(e)}" style="flex:1;min-width:0;height:38px;text-align:left"><div class="ellipsis" style="font-weight:700;font-size:14px">${esc(x.name)}</div><div class="ellipsis" style="font-size:11.5px;color:${inG ? "#a9c7c2" : "#8e8e93"}">${sub}</div></button>
             ${isM ? "" : `<button data-a="sgroup" data-v="${esc(e)}" class="btn" aria-label="${inG ? "Fjern fra gruppen" : "Spil med"}" style="height:34px;border-radius:17px;padding:0 8px;flex:none;font-size:12px;white-space:nowrap;${inG ? "background:#8b9f96;border-color:#8b9f96;color:#111" : ""}">${inG ? "✓ Med" : "Tilføj"}</button>`}</div>
           <div class="between" style="margin-top:8px"><button data-a="smute" data-v="${esc(e)}" class="btn" aria-label="Lydløs" style="${rnd}${muted ? "background:#9a676c;border-color:#9a676c;color:#fff" : ""}">${muted ? "🔇" : I.vol(14)}</button>
@@ -3697,7 +3694,7 @@
       };
       return `<div style="position:absolute;left:0;top:540px;width:1248px;height:108px;display:flex;gap:9px;overflow-x:auto">
         ${spk.map(tile).join("")}
-        ${spk.length > 1 ? `<div style="flex:0 0 204px;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;background:#25231b;border:1.5px solid rgba(201,184,102,.45)">
+        ${spk.length > 1 ? `<div style="flex:0 0 204px;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;background:var(--cardbg);border:1.5px solid rgba(201,184,102,.45)">
           <button data-a="svolsame" class="btn" style="width:100%;height:38px;padding:0;border-radius:19px;font-size:13.5px;white-space:nowrap;${same ? "background:#3a3626;border-color:#6b6238;color:#dedcc3" : "background:#c9b866;border-color:#c9b866;color:#2a2410"}">${same ? "✓ Ens lydstyrke" : "Ens lydstyrke"} · ${this._volSame()}%</button>
           <div class="row" style="gap:6px;margin-top:8px"><button data-a="${allIn ? "sgnone" : "sgall"}" class="btn" style="flex:1;height:38px;padding:0;border-radius:19px;font-size:13px;white-space:nowrap">${allIn ? "Opdel" : "Hele huset"}</button><button data-a="svolallstep" data-v="-5" class="btn" aria-label="Alle lavere" style="${rnd}font-size:20px">−</button><button data-a="svolallstep" data-v="5" class="btn" aria-label="Alle højere" style="${rnd}font-size:20px">+</button></div></div>` : ""}
       </div>`;
@@ -3768,7 +3765,7 @@
       const logo = (o, sz) => {
         if (safeUrl(o.logo)) return `<img src="${esc(o.logo)}" style="width:${sz}px;height:${sz}px;object-fit:contain;flex:none">`;
         if (FLAG[o.n]) return `<span style="font-size:${Math.round(sz * 0.8)}px;line-height:${sz}px;width:${sz}px;text-align:center;flex:none">${FLAG[o.n]}</span>`;
-        return `<span style="width:${sz}px;height:${sz}px;border-radius:50%;background:#2a2a2e;display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(sz * 0.36)}px;font-weight:700;color:#c7c7cc;flex:none">${esc(String(o.n || "?").slice(0, 3).toUpperCase())}</span>`;
+        return `<span style="width:${sz}px;height:${sz}px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(sz * 0.36)}px;font-weight:700;color:#c7c7cc;flex:none">${esc(String(o.n || "?").slice(0, 3).toUpperCase())}</span>`;
       };
       const dartFav = (D.top20 || []).some(isFav);
       const evFav = (e) => isFav(e.home.n) || isFav(e.away.n) || (e.sport === "dart" && dartFav);
@@ -3867,7 +3864,7 @@
       const on = (e) => val(e) === "on";
       const btn = (label, d, primary, dis) => `<button data-a="svc" data-d='${esc(JSON.stringify(d))}' class="btn${primary ? " primary" : ""}${/Stop|Sluk|Pause/.test(label) ? " c-down" : /Start|Tænd|▶/.test(label) ? " c-up" : ""}" style="flex:1;height:46px;font-size:14px;${dis ? "opacity:.4;pointer-events:none" : ""}">${label}</button>`;
       const tog = (e, label) => (st(e) ? `<button data-a="toggle" data-e="${esc(e)}" class="btn ${on(e) ? "c-up sel" : ""}" style="flex:1;height:40px;font-size:13px">${label}</button>` : "");
-      const bar = (pct, col) => `<div style="height:8px;border-radius:5px;background:#2a2a2e;overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct))}%;background:${col || "var(--accent)"}"></div></div>`;
+      const bar = (pct, col) => `<div style="height:8px;border-radius:5px;background:var(--card2);overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct))}%;background:${col || "var(--accent)"}"></div></div>`;
       const kv = (k, v) => `<div class="tile" style="padding:10px 12px"><div class="k">${k}</div><div class="v" style="font-size:17px">${v}</div></div>`;
       const ago = (t) => {
         const d = new Date(t);
@@ -3995,7 +3992,7 @@
       const ok = (e) => e && !["unavailable", "unknown"].includes(val(e));
       const unit = (e) => this.a(e, "unit_of_measurement");
       const key = (e) => `${ents[e]?.translation_key || ""} ${e}`.toLowerCase();
-      const bar = (pct, col) => `<div style="height:7px;border-radius:5px;background:#2a2a2e;overflow:hidden;margin-top:5px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct || 0))}%;background:${col || "var(--accent)"}"></div></div>`;
+      const bar = (pct, col) => `<div style="height:7px;border-radius:5px;background:var(--card2);overflow:hidden;margin-top:5px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct || 0))}%;background:${col || "var(--accent)"}"></div></div>`;
       const dot = (ok) => `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ok === true ? "#8db596" : ok === false ? "#b9737b" : "#6b6b70"};margin-right:7px;flex:none"></span>`;
       const kv = (k, v) => `<div class="tile" style="padding:8px 11px"><div class="k" style="font-size:11.5px">${k}</div><div class="v" style="font-size:16px;margin-top:2px">${v}</div></div>`;
       const r0 = (x, d = 0) => (x == null ? "–" : x.toLocaleString("da-DK", { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -4187,7 +4184,7 @@
               const nm = st.attributes.friendly_name || st.entity_id;
               const pic = st.attributes.entity_picture;
               return `<div style="text-align:center;width:70px;opacity:${home ? 1 : 0.5}">
-                <div style="width:52px;height:52px;margin:0 auto;border-radius:50%;border:2px solid ${home ? "#8db596" : "#48484d"};background:#2a2a2e center/cover ${pic ? `url('${esc(pic)}')` : ""};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px">${pic ? "" : esc(nm[0] || "?")}</div>
+                <div style="width:52px;height:52px;margin:0 auto;border-radius:50%;border:2px solid ${home ? "#8db596" : "#48484d"};background:var(--card2) center/cover ${pic ? `url('${esc(pic)}')` : ""};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px">${pic ? "" : esc(nm[0] || "?")}</div>
                 <div class="ellipsis" style="font-size:13px;font-weight:600;margin-top:4px">${esc(nm.split(" ")[0])}</div>
                 <div style="font-size:11.5px;color:${home ? "#8db596" : "#8e8e93"}">${home ? "Hjemme" : st.state === "not_home" ? "Ude" : esc(st.state)}</div></div>`;
             })
@@ -4332,7 +4329,7 @@
               const tel = String(q.phone || "").replace(/\D/g, "");
               const telTxt = tel.length === 8 ? tel.replace(/(\d{2})(?=\d)/g, "$1 ") : q.phone || "";
               return `<div class="row sep" style="gap:12px;padding:8px 0;align-items:flex-start">
-                <div style="width:36px;height:36px;border-radius:50%;background:#2e2e33;display:flex;align-items:center;justify-content:center;font-weight:700;color:#dedcc3;flex:none">${esc((q.first[0] || "") + (q.last[0] || ""))}</div>
+                <div style="width:36px;height:36px;border-radius:50%;background:#2b3835;display:flex;align-items:center;justify-content:center;font-weight:700;color:#dedcc3;flex:none">${esc((q.first[0] || "") + (q.last[0] || ""))}</div>
                 <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:15px">${esc(q.first)} ${esc(q.last)}</div>
                 <div class="muted ellipsis" style="font-size:12.5px">${b ? `🎂 ${b.d}. ${MONTHS[b.m]}${a != null && a < 120 ? ` · ${a} år` : ""}` : "Fødselsdag ukendt"}</div>
                 ${tel || q.email ? `<div class="ellipsis" style="font-size:12.5px;color:#bfc4c0;margin-top:1px">${tel ? `<a href="tel:${esc(tel)}" style="color:inherit;text-decoration:none">☎ ${esc(telTxt)}</a>` : ""}${tel && q.email ? " · " : ""}${q.email ? `<a href="mailto:${esc(q.email)}" style="color:inherit;text-decoration:none">${esc(q.email)}</a>` : ""}</div>` : ""}</div></div>`;
@@ -4394,7 +4391,7 @@
         const day = today ? "I dag" : sameDay(ev.start, addDays(now, 1)) ? "I morgen" : `${cap(DAYS[ev.start.getDay()])} ${ev.start.getDate()}. ${MON3[ev.start.getMonth()]}`;
         evTxt = `${day} · ${ev.allDay ? "hele dagen" : hhmm(ev.start)}`;
       }
-      const card = (icon, title, sub) => `<div style="flex:1;height:80px;border-radius:16px;background:#121213;border:1px solid #242426;display:flex;align-items:center;gap:16px;padding:0 20px">
+      const card = (icon, title, sub) => `<div style="flex:1;height:80px;border-radius:16px;background:#141b1a;border:1px solid #2e3b38;display:flex;align-items:center;gap:16px;padding:0 20px">
         ${icon}<div style="min-width:0"><div class="ellipsis" style="font-size:19px;font-weight:600">${title}</div><div class="ellipsis" style="font-size:14px;color:#8e8e93">${sub}</div></div></div>`;
       const evDate = ev ? (ev.start <= now ? now : ev.start) : null;
       return `<div class="saver" style="opacity:${night ? 0.35 : 1}"><div style="position:absolute;inset:0;transform:translate(${dx}px,${dy}px);transition:transform 2s ease">
@@ -4695,7 +4692,7 @@
           const pct = on && st.attributes.brightness != null ? Math.round((st.attributes.brightness / 255) * 100) : null;
           const nm = st.attributes.friendly_name || id;
           return `<div class="row sep" style="gap:10px;padding:9px 0">
-            <button type="button" data-a="toggle" data-e="${esc(id)}" style="width:44px;height:44px;border-radius:50%;background:${on ? "#c9b866" : "#2a2a2e"};color:${on ? "#2a2410" : "#8e8e93"};display:flex;align-items:center;justify-content:center">${this._isApLed(id) ? `<svg width="26" height="26" viewBox="-12 -12 24 24">${DIODE}</svg>` : I.lights(20)}</button>
+            <button type="button" data-a="toggle" data-e="${esc(id)}" style="width:44px;height:44px;border-radius:50%;background:${on ? "#c9b866" : "#1b2523"};color:${on ? "#2a2410" : "#8e8e93"};display:flex;align-items:center;justify-content:center">${this._isApLed(id) ? `<svg width="26" height="26" viewBox="-12 -12 24 24">${DIODE}</svg>` : I.lights(20)}</button>
             <div style="flex:1;min-width:0"><div class="ellipsis" style="font-weight:600;font-size:15px">${esc(nm)}</div><div class="muted" style="font-size:12.5px">${on ? (pct != null ? pct + " %" : "Tændt") : st.state === "unavailable" ? "Ikke forbundet" : "Slukket"}</div></div>
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="-25" class="btn c-down" style="width:46px">−</button>
             <button type="button" data-a="dim" data-e="${esc(id)}" data-v="25" class="btn c-up" style="width:46px">+</button></div>`;
@@ -4713,7 +4710,7 @@
       const planRows = plans.length
         ? plans.map((p) => `<div class="row sep" style="gap:10px;padding:8px 0"><span style="flex:1;font-size:14px;${p.on ? "" : "opacity:.5"}">${esc(p.name)}</span><button type="button" data-a="toggle" data-e="${esc(p.entity)}" class="pill ${p.on ? "accent" : ""}" style="border:0">${p.on ? "Aktiv" : "Pause"}</button><button type="button" data-a="wizplan_del" data-v="${esc(p.id)}" style="color:#b9737b;font-size:20px;width:30px">×</button></div>`).join("")
         : `<div class="muted" style="font-size:13px;padding:4px 0 6px">Ingen planer endnu.</div>`;
-      const dayBox = WDAYS.map(([k, n]) => `<label style="display:flex;align-items:center;gap:4px;font-size:13px;padding:6px 8px;border-radius:9px;background:#2a2a2e"><input type="checkbox" name="d" value="${k}" checked style="accent-color:#6d8883;margin:0;width:16px;height:16px;padding:0">${n}</label>`).join("");
+      const dayBox = WDAYS.map(([k, n]) => `<label style="display:flex;align-items:center;gap:4px;font-size:13px;padding:6px 8px;border-radius:9px;background:var(--card2)"><input type="checkbox" name="d" value="${k}" checked style="accent-color:#6d8883;margin:0;width:16px;height:16px;padding:0">${n}</label>`).join("");
       const planForm = `        <form data-f="wizplan" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
           <div class="row" style="gap:8px"><input type="time" name="t" value="07:00" required style="width:130px;margin:0"><select name="m" style="flex:1;margin:0">${moods.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select><button type="submit" class="btn primary" style="width:96px;height:44px">Gem</button></div>
           <div class="row" style="gap:6px;flex-wrap:wrap">${dayBox}</div>
@@ -5222,7 +5219,7 @@
         const kel = [[2200, "Lys"], [2700, "Varm"], [3500, "Hvid"], [4500, "Neutral"], [6000, "Kold"]].filter(([v]) => v >= kmin - 100 && v <= kmax + 100);
         side = `<div class="between"><span class="lbl">${esc(inRoom(pos[lid] || [-9, -9])?.name || areaOf(lid) || "Lampe")}</span><button type="button" data-a="lamp_x" class="muted" style="font-size:20px">×</button></div>
           <div style="font-size:19px;font-weight:700;margin-top:2px" class="ellipsis">${esc(st.attributes.friendly_name || lid)}</div>
-          <div style="display:flex;justify-content:center;margin:14px 0 6px"><button type="button" data-a="toggle" data-e="${esc(lid)}" style="width:118px;height:118px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${lon ? "radial-gradient(circle,#2b3d39 55%,#45605a 56%,#45605a 60%,transparent 61%),radial-gradient(circle,rgba(241,217,138,.55),transparent 70%)" : "radial-gradient(circle,#26262a 55%,#3a3a3f 56%,#3a3a3f 60%,transparent 61%)"};color:${lon ? "#f1d98a" : "#8e8e93"}"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button></div>
+          <div style="display:flex;justify-content:center;margin:14px 0 6px"><button type="button" data-a="toggle" data-e="${esc(lid)}" style="width:118px;height:118px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${lon ? "radial-gradient(circle,#2b3d39 55%,#45605a 56%,#45605a 60%,transparent 61%),radial-gradient(circle,rgba(241,217,138,.55),transparent 70%)" : "radial-gradient(circle,#1b2523 55%,#3a3a3f 56%,#3a3a3f 60%,transparent 61%)"};color:${lon ? "#f1d98a" : "#8e8e93"}"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button></div>
           <div class="muted" style="text-align:center;font-size:13px">${lon ? `Tændt · ${b} %` : st.state === "unavailable" ? "Ikke forbundet" : "Slukket"}</div>
           ${dimmable ? `<div class="row" style="gap:8px;margin-top:14px;align-items:center"><span style="color:#8e8e93">☾</span><input type="range" min="1" max="100" value="${b || 50}" data-ch="lbri" data-e="${esc(lid)}" style="flex:1;accent-color:#c9b866;margin:0"><span style="color:#c9b866">☀</span></div>` : ""}
           ${ct ? `<div class="row" style="gap:5px;margin-top:12px">${kel.map(([v, n], i) => `<button type="button" data-a="lct" data-e="${esc(lid)}" data-v="${v}" class="btn" style="flex:1;height:36px;font-size:11.5px;padding:0;${tempBtn(1 - i / Math.max(1, kel.length - 1), lon && k && Math.abs(k - v) < 300)}">${n}</button>`).join("")}</div>` : ""}
@@ -5236,7 +5233,7 @@
           ${list.length ? `<div class="row" style="gap:8px;margin-top:10px"><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_on", x: { entity_id: list } }))}' class="btn c-up" style="flex:1;height:42px">Tænd alle</button><button type="button" data-a="svc" data-d='${esc(JSON.stringify({ d: "light", s: "turn_off", x: { entity_id: list } }))}' class="btn c-down" style="flex:1;height:42px">Sluk alle</button></div>${list.map(rowOf).join("")}` : `<div class="muted" style="font-size:13px;margin-top:10px">Ingen lamper i rummet endnu.</div>`}`;
       } else side = `<div class="muted" style="font-size:13px;line-height:1.5">Tryk på en lampe for at tænde eller slukke. Den bliver valgt, så du kan dæmpe og skifte lysfarve her. Tryk på et rum for at zoome ind og styre hele rummet. Du kan også knibe og trække i tegningen.</div>`;
       return `
-        <div class="card" style="left:0;top:0;width:916px;height:648px;padding:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 40%,${night ? "#152024" : "#1b2a2b"},#101617)">
+        <div class="card" style="left:0;top:0;width:916px;height:648px;padding:0;overflow:hidden;background:var(--cardbg)">
           <div class="between" style="position:absolute;left:18px;right:18px;top:14px;z-index:2"><span class="lbl" data-katte>Lys i huset${edit ? ` <span style="text-transform:none;letter-spacing:0;color:#c9b866">· vælg en lampe, og tryk hvor den sidder</span>` : ""}</span>
             <span class="row" style="gap:6px">${wst ? `<span class="row muted" style="gap:4px;font-size:12.5px;margin-right:6px">${wIcon(cond, 20, night)} ${nf(wst.attributes.temperature, 0)}° ${esc(COND[cond] || cond)}</span>` : ""}${edit && Object.keys(saved).length ? `<button type="button" data-a="lamp_reset" class="pill" style="cursor:pointer">Nulstil placering</button>` : ""}<button type="button" data-a="lamp_edit" class="pill ${edit ? "accent" : ""}" style="cursor:pointer;border:0">${edit ? "✓ Færdig" : "✥ Flyt lamper"}</button></span></div>
           <div id="fsview" style="position:absolute;left:16px;top:46px;width:${W}px;height:${H}px;overflow:hidden;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none"><div id="fsworld" style="position:absolute;inset:0;transform-origin:0 0"><i id="fsenv"></i><i id="fsmid"></i>
@@ -5289,7 +5286,7 @@
       };
       const row = (it) => {
         const nm = baseName(it.summary), q = qtyOf(it), c = col(itemCat(nm)), done = it.status === "completed";
-        const sb = "width:32px;height:32px;border-radius:16px;background:#2a2a2e;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;flex:none";
+        const sb = "width:32px;height:32px;border-radius:16px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;flex:none";
         return `<div class="row sep" style="gap:8px;padding:7px 0;${done ? "opacity:.45" : ""}">
             <button type="button" data-a="todo_toggle" data-v="${esc(it.uid)}" class="row" style="gap:10px;flex:1;min-width:0;text-align:left;${done ? "text-decoration:line-through" : ""}">
               <span style="width:24px;height:24px;border-radius:7px;border:2px solid ${c};display:flex;align-items:center;justify-content:center;color:${c};flex:none">${done ? I.check(14) : ""}</span>
@@ -5327,7 +5324,7 @@
       if (!sg.length) return `<div class="muted" style="margin-top:10px">Ingen forslag</div>`;
       return `<div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px">${sg
         .map(
-          (x) => `<button type="button" data-a="todo_add" data-v="${esc(x.title)}" class="row" style="gap:8px;padding:8px;border-radius:10px;background:#26262a;text-align:left;font-size:13px">
+          (x) => `<button type="button" data-a="todo_add" data-v="${esc(x.title)}" class="row" style="gap:8px;padding:8px;border-radius:10px;background:var(--card2);text-align:left;font-size:13px">
           ${safeUrl(x.img) ? `<img src="${esc(x.img)}" style="width:34px;height:34px;object-fit:contain;border-radius:6px;background:#fff">` : ""}
           <span style="flex:1">${esc(x.title)}${x.price != null ? `<br><span class="muted">${nf(x.price, 2)} kr</span>` : ""}</span>${I.plus(14)}</button>`
         )
