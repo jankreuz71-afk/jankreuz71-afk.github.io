@@ -141,12 +141,15 @@
   .fsm { position:absolute; inset:0; display:flex; gap:8px; font-family:inherit; color:#fff; }
   .fsm .mem { flex:1; min-width:0; position:relative; overflow:hidden; border:0; padding:0; border-radius:16px; background:#1c1c1e; font:inherit; color:inherit; text-align:left; cursor:pointer; touch-action:manipulation; }
   .fsm .mem:focus-visible { outline:2px solid #c9b866; outline-offset:2px; }
-  .fsm .pic { position:absolute; inset:0; background:#1c1c1e; }
+  /* Kun på forsiden: billederne dæmpes og tones mod skærmens grågrønne. I fuld skærm vises de ægte farver. */
+  .fsm .pic { position:absolute; inset:0; background:#1c1c1e; isolation:isolate; }
+  .fsm .pic img { filter:saturate(.6) contrast(.94) brightness(.88); }
+  .fsm .pic::before { content:""; position:absolute; inset:0; z-index:1; background:#6d8883; mix-blend-mode:color; opacity:.42; }
   .fsm .pic canvas { position:absolute; inset:-6%; width:112%; height:112%; filter:brightness(.5) saturate(1.15); }
   .fsm .pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 35%; }
   .fsm .pic canvas + img { object-fit:contain; }
-  .fsm .pic::after { content:""; position:absolute; inset:0; background:linear-gradient(transparent 45%, rgba(0,0,0,.8)); }
-  .fsm .when { position:absolute; left:13px; right:10px; bottom:10px; z-index:1; text-shadow:0 1px 6px rgba(0,0,0,.7); }
+  .fsm .pic::after { content:""; position:absolute; inset:0; z-index:1; background:linear-gradient(transparent 45%, rgba(0,0,0,.8)); }
+  .fsm .when { position:absolute; left:13px; right:10px; bottom:10px; z-index:2; text-shadow:0 1px 6px rgba(0,0,0,.7); }
   .fsm .when small { display:block; font-size:12.5px; font-weight:600; color:#e3d58c; }
   .fsm .when b { display:block; font-size:16px; font-weight:600; line-height:1.25; white-space:nowrap; }
   .fsm .none { flex:1; display:flex; align-items:center; justify-content:center; border-radius:16px; background:#1c1c1e; font-size:14px; color:#a7a7ad; }
