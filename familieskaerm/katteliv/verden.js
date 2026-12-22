@@ -11,7 +11,7 @@ export default (K) => {
     ["sofa_hjørne", 24.1, 4.35, 0.42, "Opholdsstue", "sov blød sofa"], ["chaiselong", 25.75, 4.75, 0.42, "Opholdsstue", "sov blød sofa kig"], ["sofa_syd", 23.4, 5.6, 0.42, "Opholdsstue", "sov blød sofa"], ["ryglæn", 24.3, 3.86, 0.8, "Opholdsstue", "sov høj sofa"],
     ["daybed_ude", 23.4, 8.5, 0.42, "Udestue", "sov blød kig"], ["daybed_ude2", 24.1, 8.5, 0.42, "Udestue", "sov blød kig"], ["udebord", 22.3, 10.02, 0.74, "Udestue", "bord kig"], ["udebord_øst", 24.3, 10.02, 0.74, "Udestue", "bord kig"], ["daikin", 26.0, 10.02, 0.6, "Udestue", "varm"], ["oliventræ", 25.35, 11.45, 0.3, "Udestue", "forbudt"],
     ["køkkenø_nord", 15.78, 5.5, 0.9, "Alrum", "bord forbudt"], ["køkkenø_syd", 15.78, 7.6, 0.9, "Alrum", "bord forbudt kig"], ["køkkenbord", 13.52, 7.5, 0.9, "Alrum", "bord forbudt"], ["køkkenvask", 15.78, 6.75, 0.9, "Alrum", "vand forbudt"], ["højskab", 13.5, 5.45, 1.25, "Alrum", "høj sov"], ["ovnskab", 13.5, 8.8, 1.25, "Alrum", "høj"],
-    ["spisebord", 17.42, 7.1, 0.74, "Alrum", "bord forbudt"], ["spisebord_syd", 17.42, 8.1, 0.74, "Alrum", "bord forbudt kig"], ["stol_vest", 16.7, 7.47, 0.45, "Alrum", "stol"], ["stol_øst", 18.14, 7.47, 0.45, "Alrum", "stol"], ["stol_vest_n", 16.7, 6.77, 0.45, "Alrum", "stol"], ["stol_øst_n", 18.14, 6.77, 0.45, "Alrum", "stol"],
+    ["spisebord", 17.92, 6.3, 0.74, "Alrum", "bord forbudt"], ["spisebord_syd", 17.92, 7.3, 0.74, "Alrum", "bord forbudt kig"], ["stol_vest", 17.2, 6.67, 0.45, "Alrum", "stol"], ["stol_øst", 18.64, 6.67, 0.45, "Alrum", "stol"], ["stol_vest_n", 17.2, 5.97, 0.45, "Alrum", "stol"], ["stol_øst_n", 18.64, 5.97, 0.45, "Alrum", "stol"],
     ["bryggersbord", 10.35, 7.0, 0.9, "Bryggers", "bord høj"], ["bryggersskab", 8.05, 5.7, 1.25, "Bryggers", "høj sov"],
     ["bænk_bad", 20.0, 2.97, 0.45, "Bad 1", "varm sov"], ["håndvask", 19.39, 1.2, 0.85, "Bad 1", "vand vask"], ["toilet", 20.86, 0.65, 0.45, "Bad 1", "vand"], ["håndvask_2", 12.69, 6.3, 0.85, "Bad 2", "vand vask"],
     ["jolle", 3.5, 1.35, 0.98, "Garage", "båd sov"], ["jolle_stævn", 1.75, 1.35, 0.98, "Garage", "båd kig"], ["jolle_agter", 4.7, 1.35, 0.98, "Garage", "båd"], ["jolle_midt", 2.7, 1.35, 0.98, "Garage", "båd"],
@@ -21,6 +21,8 @@ export default (K) => {
     ["skraldespand", 6.86, 13.66, 1.05, "ude", "affald"], ["havemøbler", 11.9, 9.2, 0.95, "ude", "blød sov kig"], ["havebord", 16.05, 13.55, 0.72, "ude", "bord sol"], ["rød_bænk", 17.35, -1.32, 0.44, "ude", "bænk"],
     ["motorhjelm", -1.7, 1.3, 0.86, "ude", "tesla varm"], ["tesla_tag", -3.6, 1.3, 1.5, "ude", "tesla høj kig"], ["bil2_hjelm", -1.35, 4.7, 0.86, "ude", "bil varm"], ["bil2_tag", -2.8, 4.7, 1.45, "ude", "bil høj"],
   ].map(([id, x, y, z, rum, m]) => ({ id, x, y, z, rum, m: m.split(" "), plads: true }));
+
+  K.BORD = { x: 17.92, y: 6.7, z: 0.74 }; // midten af spisebordet (HOUSE3D.furniture i familieskaerm.js)
 
   // Udendørs forhindringer: [x0, y0, x1, y1, højde]. Svarer til tegningen i SCENE.drawEnv
   const UDE = [

@@ -17,7 +17,7 @@ export default (K) => {
     }
     get verden() { return this.liv.verden; }
     get sover() { return SOVER.has(this.krop.navn) && this.krop.mål.øje < 0.15; }
-    get måUde() { const h = this.liv.hus.nu.katte?.[this.nr]; return h === true || (h !== false && this.def.voksen); } // killingen bliver altid inde, medmindre huset ved bedre
+    get måUde() { const h = this.liv.hus.nu.katte?.[this.nr]; return h === true || (h !== false && (this.def.voksen || this.liv.cfg?.kitten_out !== false)); } // huset ved bedst. Ellers må alle komme ud
     get skalUde() { return this.liv.hus.nu.katte?.[this.nr] === true; }
     get næse() { return 0.27 * this.S * this.def.størrelse; } // fra midten af kroppen til snuden
     get rum() { return this.verden.rumNavn(this); }

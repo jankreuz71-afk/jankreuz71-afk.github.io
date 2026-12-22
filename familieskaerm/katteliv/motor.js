@@ -5,7 +5,7 @@ export default (K) => {
   // --- kataloget
   K.KATALOG = new Map();
   // K.aktivitet(id, navn, kategori, sjældenhed 1-5, muligheder, function* (s, a, b, c) { ... })
-  //   n: antal katte (1) · hvem: [id] der må føre an · med: [id] som skal være de næste roller · ude: foregår ude (killingen kan ikke være med)
+  //   n: antal katte (1) · hvem: [id] der må føre an · med: [id] som skal være de næste roller · ude: foregår ude (kun katte, der må komme ud)
   //   hvis: (l) => bool · vægt: (l, kat) => tal · cd: hviletid i minutter · spek: stort optrin, kun ét ad gangen · før: gør klar, når testpanelet tvinger den i gang · ved: "hændelse" der udløser den · p: chance for at reagere
   //   kun: kun som følge af noget andet · hem: hemmelig, til den er set · blid: må afbrydes · virk: ændringer i drifterne
   K.aktivitet = (id, navn, kat, sj, o, gen) => { if (K.KATALOG.has(id)) console.warn("Katteliv: to aktiviteter hedder", id); K.KATALOG.set(id, { id, navn, kat, sj, n: 1, ...o, gen, cd: o.cd ?? [0, 4, 15, 180, 3 * 1440, 30 * 1440][sj], blid: o.blid ?? /søvn|pleje|nysgerrig/.test(kat), spek: o.spek ?? sj >= 4 }); };
@@ -41,7 +41,7 @@ export default (K) => {
       const p = vægtet(l, (p) => (1 + (k.def.yndling.includes(p.id) ? 1.6 : 0) + (k.vaner[p.id] || 0) * 1.5) / (1 + afst(p, k) * (nær || 0.07)) * (k.sidstePlads === p.id ? 0.35 : 1) * (this.g.dark > 0.5 && p.m.includes("varm") ? 1.4 : 1)); if (p) k.plan = p; return p;
     }
     gulv(rum = null, luft = 2, k = this.kat) { // en god gulvplads i et rum. Uden rum vælges et i nærheden
-      const v = this.v; rum = rum || (this.akt.ude ? null : vægtet(["Alrum", "Opholdsstue", "Udestue", "Værelse 10", "Værelse 20", "Soveværelse", "Bryggers", "Kontor"].filter((r) => v.rum.some((q) => q.name === r)), (r) => { const q = v.rum.find((q) => q.name === r); return (q.w * q.h * (/Alrum|Opholds/.test(r) ? 1.5 : 0.7)) / (4 + Math.hypot(q.x + q.w / 2 - k.x, q.y + q.h / 2 - k.y)); }));
+      const v = this.v; rum = rum || (this.akt.ude ? null : vægtet(["Alrum", "Opholdsstue", "Udestue", "Værelse 10", "Værelse 20", "Soveværelse", "Bryggers", "Kontor", "Garage"].filter((r) => v.rum.some((q) => q.name === r)), (r) => { const q = v.rum.find((q) => q.name === r); return (q.w * q.h * (/Alrum|Opholds/.test(r) ? 1.5 : 0.7)) / (4 + Math.hypot(q.x + q.w / 2 - k.x, q.y + q.h / 2 - k.y)); }));
       let b = null; for (let i = 0; i < 24; i++) { const p = rum ? v.gulv(rum) : v.tilfældig(v.zoner[vælg(this.liv.udeZoner)]); if (!p) continue; b = b || p; if (v.nav.luft(p.x, p.y) >= luft && this.fri(p, k)) return { ...p, rum }; } return { ...(b || { x: k.x, y: k.y, z: 0 }), rum };
     }
     ved(p, r = 0.8, k = this.kat) { // frit gulv omtrent r meter fra p

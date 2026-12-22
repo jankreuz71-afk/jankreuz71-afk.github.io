@@ -9,6 +9,7 @@ export default (K) => {
     off: [], // kategorier, der er slået fra, fx ["absurd"]
     presence: [], // entiteter, der ved om en kat er ude eller inde, i samme rækkefølge som names
     on_saver: true, // en af kattene sover på pauseskærmen
+    kitten_out: true, // killingen må også komme ud. false = den bliver inde
     bow: 0.35, // hvor stor en del af tiden killingen har sløjfe i håret. 0 = aldrig
     kitten_born: null, // killingens fødselsdag, fx "2026-09-01". Den vokser lidt hver måned
     signals: {}, // faste entiteter, fx { vacuum: "vacuum.x", tv: ["media_player.x"] }. Ellers findes de selv

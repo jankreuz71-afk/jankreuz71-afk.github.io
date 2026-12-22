@@ -1,4 +1,4 @@
-// Udelivet: haven, terrassen, hegnet og indkørslen. Kun for de to store katte.
+// Udelivet: haven, terrassen, hegnet og indkørslen. For alle tre katte, medmindre cats.kitten_out er false.
 export default (K) => {
   const { rnd, chance, vælg, afst } = K, A0 = K.aktivitet, A = (id, n, sj, o, g) => A0(id, n, "ude", sj, { ude: true, ...o }, g), Z = (s, z) => s.v.tilfældig(s.v.zoner[z]), dag = (l) => !l.hus.nu.nat, varm = (l) => !l.mærker.has("koldt") && !l.mærker.has("vinter");
 
