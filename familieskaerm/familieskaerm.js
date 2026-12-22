@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.63";
+  const VERSION = "0.64";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -960,6 +960,35 @@
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const dayDiff = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / 86400000);
+  // Lokal tid med tidszone, som Home Assistants kalender-API vil have den
+  const isoTz = (x) => { const o = -x.getTimezoneOffset(); return `${ymd(x)}T${pad(x.getHours())}:${pad(x.getMinutes())}:00${o >= 0 ? "+" : "-"}${pad(Math.floor(Math.abs(o) / 60))}:${pad(Math.abs(o) % 60)}`; };
+  // Gentagelsesregler (RRULE)
+  const WD = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+  const rruleParts = (r) => Object.fromEntries(String(r || "").replace(/^RRULE:/i, "").split(";").filter(Boolean).map((x) => x.split("=")));
+  const rruleText = (r) => {
+    const p = rruleParts(r), n = +(p.INTERVAL || 1), by = p.BYDAY || "";
+    if (p.FREQ === "WEEKLY" && by === "MO,TU,WE,TH,FR" && n === 1) return "alle hverdage";
+    const u = { DAILY: ["hver dag", "dag"], WEEKLY: ["hver uge", "uge"], MONTHLY: ["hver måned", "måned"], YEARLY: ["hvert år", "år"] }[p.FREQ];
+    return !u ? "fast" : n === 1 ? u[0] : `${p.FREQ === "YEARLY" ? "hvert" : "hver"} ${n}. ${u[1]}`;
+  };
+  // Samme regel, men startende på en ny dag (en ugentlig mandagsaftale, der flyttes til tirsdag, skal følge med)
+  const rruleMove = (r, from, to, until) => {
+    const p = rruleParts(r), diff = dayDiff(from, to);
+    delete p.COUNT;
+    delete p.UNTIL;
+    if (diff && p.BYDAY) {
+      if (/\d/.test(p.BYDAY)) {
+        const n = Math.ceil(to.getDate() / 7);
+        p.BYDAY = `${n >= 5 || p.BYDAY.startsWith("-") && to.getDate() + 7 > new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate() ? -1 : n}${WD[to.getDay()]}`;
+      } else p.BYDAY = p.BYDAY.split(",").map((d) => WD[(((WD.indexOf(d) + diff) % 7) + 7) % 7]).join(",");
+    }
+    if (diff && p.BYMONTHDAY) p.BYMONTHDAY = to.getDate();
+    if (diff && p.BYMONTH) p.BYMONTH = to.getMonth() + 1;
+    if (until) p.UNTIL = until;
+    return Object.entries(p).map((x) => x.join("=")).join(";");
+  };
   // Danske helligdage og mærkedage (påske efter den gregorianske regel)
   const dkHolidays = (y) => {
     const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
@@ -1485,7 +1514,8 @@
   .dialog input, .dialog select { width:100%; height:44px; border-radius:10px; border:1px solid #3a3a3f; background:#26262a; color:#fff; padding:0 12px; font:inherit; font-size:15px; margin-bottom:10px; }
   .dialog .row { gap:10px; }
   .mcell > * { flex:none; }
-  .dialog input[type=radio]:checked + .who { background:color-mix(in srgb, var(--c) 30%, transparent); }
+  form.dialog:has([name=allday]:checked) .times { display:none; }
+  .dialog input:checked + .who { background:color-mix(in srgb, var(--c) 30%, transparent); }
   .primary { background:var(--accent); color:#fff; border-color:var(--accent); }
   .primary svg { color:#fff; }
 
@@ -1591,6 +1621,8 @@
       });
       this.shadowRoot.addEventListener("change", (e) => {
         const t = e.target;
+        if (t?.dataset?.prev && t.form?.dataset.f === "evedit") this._editFollow(t);
+        if (t?.name === "scope" || t?.name === "cal") { const b = t.form?.querySelector('[data-a="evdel"]'); if (b) { delete b.dataset.ask; b.textContent = "🗑 Slet"; } }
         if (t?.dataset?.ch === "lbri") this.call("light", "turn_on", { entity_id: t.dataset.e, brightness_pct: +t.value });
       });
       this.shadowRoot.addEventListener("submit", (e) => {
@@ -1686,7 +1718,7 @@
             const allDay = !!e.start?.date;
             const s = allDay ? new Date(e.start.date + "T00:00:00") : new Date(e.start.dateTime);
             const en = allDay ? new Date(e.end.date + "T00:00:00") : new Date(e.end.dateTime);
-            out.push({ title: e.summary || "", start: s, end: en, allDay, cal, who: mem.name, color: mem.color || "#6d8883", where: e.location || "", uid: e.uid, rid: e.recurrence_id, desc: e.description || "" });
+            out.push({ title: e.summary || "", start: s, end: en, allDay, cal, who: mem.name, color: mem.color || "#6d8883", where: e.location || "", uid: e.uid, rid: e.recurrence_id, rrule: e.rrule, desc: e.description || "" });
           }
         } catch (err) {
           console.warn("Familieskærm: kalender", cal, err);
@@ -2267,9 +2299,12 @@
     _renderOverlay(now) {
       const ov = this.shadowRoot.getElementById("ov");
       const toasts = [...ov.querySelectorAll(".toast")];
+      // En åben aftale-formular tegnes ikke om, når Home Assistant sender nyt – ellers forsvinder det indtastede
+      if (!this.saver && ["event", "evedit"].includes(this.ui.dialog) && ov.querySelector(`form[data-f="${this.ui.dialog}"]`)) return;
       let html = "";
       if (this.saver) html = this.vSaver(now);
       else if (this.ui.dialog === "event") html = this.vEventDialog();
+      else if (this.ui.dialog === "evedit") html = this.vEditDialog();
       else if (this.ui.dialog === "shift") html = this.vShiftDialog();
       else if (this.ui.dialog === "timesheet") html = this.vTimesheet();
       else if (this.ui.dialog === "shopping") html = this.vShopping();
@@ -2899,7 +2934,7 @@
       const evOn = (d) => evs.filter((e) => e.start < addDays(d, 1) && e.end > d && !(e.allDay && e.end <= d));
       const sd = this.ui.calDay;
       const H0 = C.day_start ?? 7, H1 = C.day_end ?? 22;
-      const chip = (e, fs = 12, two) => `<div class="evchip" style="${two ? "white-space:normal;max-height:32px;line-height:14.5px;" : ""}font-size:${fs}px;border-color:${esc(e.color)};padding:1px 5px;margin-top:3px">${e.allDay ? "" : hhmm(e.start) + " "}${evT(e)}</div>`;
+      const chip = (e, fs = 12, two, tap) => `<div class="evchip" ${tap ? this._evTap(e) : ""} style="${two ? "white-space:normal;max-height:32px;line-height:14.5px;" : ""}font-size:${fs}px;border-color:${esc(e.color)};padding:1px 5px;margin-top:3px">${e.allDay ? "" : hhmm(e.start) + " "}${evT(e)}</div>`;
 
       // ---- titel + navigation
       // "Uge" = de 7 dage fra den valgte dag (på en væg er det mere nyttigt end man–søn)
@@ -2934,7 +2969,7 @@
       const head = `<div class="between" style="height:36px"><div class="row" style="gap:12px;align-items:baseline;min-width:0;padding-left:${inset}px"><span class="caltitle" style="font-size:${view === "plan" ? 28 : 23}px;line-height:36px">${title}</span><span class="ellipsis" style="font-size:15px;color:#e9e3cf;text-shadow:0 1px 6px rgba(0,0,0,.5)">${moodTxt || (view === "week" ? [] : ["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"])[(sd || now).getMonth()] || ""}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px"><span class="muted" style="margin-right:auto;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for at skrive en aftale · tryk på datoen for at se dagen</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:128px"><span class="muted" style="margin-right:auto;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for at skrive en aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🧒"} Timer · ${esc(c.name)}</button>`).join("")}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -2945,7 +2980,7 @@
         days.forEach((d, i) => {
           const ad = evOn(d).filter((e) => e.allDay);
           maxAll = Math.max(maxAll, Math.min(ad.length, 2));
-          allDayRow += `<div style="position:absolute;left:${i * colW}%;width:${colW}%;padding:0 3px">${ad.slice(0, 2).map((e) => chip(e, 11.5)).join("")}${ad.length > 2 ? `<div class="muted" style="font-size:11px">+${ad.length - 2}</div>` : ""}</div>`;
+          allDayRow += `<div style="position:absolute;left:${i * colW}%;width:${colW}%;padding:0 3px">${ad.slice(0, 2).map((e) => chip(e, 11.5, false, true)).join("")}${ad.length > 2 ? `<div class="muted" style="font-size:11px">+${ad.length - 2}</div>` : ""}</div>`;
           const timed = evOn(d).filter((e) => !e.allDay);
           // simple kolonne-fordeling ved overlap
           const lanes = [];
@@ -2961,7 +2996,7 @@
             if (e0 <= H0 || s0 >= H1) return;
             const top = (s0 - H0) * ph, h = Math.max(20, (e0 - s0) * ph - 2);
             const w = colW / nl;
-            body += `<button data-a="calday" data-v="${startOfDay(d).getTime()}" style="position:absolute;top:${top}px;left:calc(${i * colW + e._lane * w}% + 2px);width:calc(${w}% - 4px);height:${h}px;background:rgba(22,26,27,.9);border-left:3px solid ${esc(e.color)};border-radius:7px;padding:3px 6px;text-align:left;overflow:hidden">
+            body += `<button ${this._evTap(e)} style="position:absolute;top:${top}px;left:calc(${i * colW + e._lane * w}% + 2px);width:calc(${w}% - 4px);height:${h}px;background:rgba(22,26,27,.9);border-left:3px solid ${esc(e.color)};border-radius:7px;padding:3px 6px;text-align:left;overflow:hidden">
               <div class="ellipsis" style="font-size:12.5px;font-weight:600">${evT(e)}</div>${h > 34 ? `<div class="muted" style="font-size:11px">${hhmm(e.start)}–${hhmm(e.end)}${days.length === 1 && e.where ? " · " + esc(e.where) : ""}</div>` : ""}${days.length === 1 && h > 50 ? `<div style="font-size:11px;color:${esc(e.color)}">${esc(e.who)}</div>` : ""}</button>`;
           });
         });
@@ -3004,7 +3039,7 @@
       // ---- højre kolonne
       const dayEvs = evOn(sd);
       const coming = evs.filter((e) => e.start >= addDays(startOfDay(sd), 1)).slice(0, 6);
-      const evRow = (e) => `<div style="margin-top:8px;border-radius:10px;background:${esc(e.color)}22;padding:8px 12px;border-left:3px solid ${esc(e.color)}"><div class="between"><span class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</span><span style="font-size:11.5px;color:${esc(e.color)};flex:none;margin-left:8px">${esc(e.who || "")}</span></div><div class="muted" style="font-size:12.5px">${e.allDay ? "Hele dagen" : `${hhmm(e.start)}–${hhmm(e.end)}`}${e.where ? " · " + esc(e.where) : ""}</div></div>`;
+      const evRow = (e) => `<div ${this._evTap(e)} style="cursor:pointer;margin-top:8px;border-radius:10px;background:${esc(e.color)}22;padding:8px 12px;border-left:3px solid ${esc(e.color)}"><div class="between"><span class="ellipsis" style="font-weight:600;font-size:14.5px">${evT(e)}</span><span style="font-size:11.5px;color:${esc(e.color)};flex:none;margin-left:8px">${esc(e.who || "")}</span></div><div class="muted" style="font-size:12.5px">${e.allDay ? "Hele dagen" : `${hhmm(e.start)}–${hhmm(e.end)}`}${e.where ? " · " + esc(e.where) : ""}</div></div>`;
       return `
       <div class="card" style="left:0;top:0;width:877px;height:648px">${head}${main}</div>
       <div class="card" style="left:885px;top:0;width:363px;height:648px">
@@ -3014,7 +3049,7 @@
         <div class="lbl" style="margin-top:14px">Kommende</div>
         <div style="margin-top:2px">${coming
           .map(
-            (e) => `<div class="row sep" style="gap:12px;padding:6px 0"><div style="width:34px;text-align:center;line-height:1.05;border-left:3px solid ${esc(e.color)}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10.5px">${MON3[e.start.getMonth()]}</div></div>
+            (e) => `<div ${this._evTap(e)} class="row sep" style="cursor:pointer;gap:12px;padding:6px 0"><div style="width:34px;text-align:center;line-height:1.05;border-left:3px solid ${esc(e.color)}"><div style="font-weight:700;font-size:16px">${e.start.getDate()}</div><div class="muted" style="font-size:10.5px">${MON3[e.start.getMonth()]}</div></div>
           <div class="ellipsis" style="flex:1;font-weight:600;font-size:14px">${evT(e)}</div><div class="muted" style="font-size:12px">${e.allDay ? "" : hhmm(e.start)}</div></div>`
           )
           .join("")}</div>
@@ -3279,6 +3314,12 @@
       t += `<ellipse cx="${x < sunX ? 8 : -8}" cy="-72" rx="12" ry="6" fill="#fffbe6" opacity=".35"/>`;
       return t + "</g>";
     }
+    // Gør en aftale trykbar: data-a="evopen" åbner den til rettelse
+    _evTap(e) {
+      const key = `${e.cal}|${e.uid || e.title}|${e.start.getTime()}`;
+      (this._evs ||= {})[key] = e;
+      return `data-a="evopen" data-v="${esc(key)}"`;
+    }
     vPlan(now, head, evOn, half, lastD) {
       const C = this.cfg.calendar;
       const sd = this.ui.calDay;
@@ -3320,7 +3361,7 @@
       const chipP = (col, html, cls = "", attr = "") => `<span class="evchip${cls}" ${attr} style="border-color:${esc(col)};line-height:${RH - 4}px">${html}</span>`;
       const pill = (e, d, col) => {
         const imp = /!/.test(e.title);
-        return chipP(col, txt(e, d), imp ? " imp" : "");
+        return chipP(col, txt(e, d), imp ? " imp" : "", this._evTap(e));
       };
       let body = "";
       let weekJob = [], weekDiff = [];
@@ -3349,7 +3390,7 @@
             const label = (e) => {
               if (e.allDay && (e.end - e.start) > 86400000 * 1.5) {
                 const last = addDays(e.end, -1);
-                return chipP(c.color, `${evT(e)} <span style="opacity:.8;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span>`);
+                return chipP(c.color, `${evT(e)} <span style="opacity:.8;font-weight:500">→ ${last.getDate()}. ${MON3[last.getMonth()]}</span>`, "", this._evTap(e));
               }
               if (c.hours && !e.allDay) {
                 const cont = e.start < d;
@@ -3363,7 +3404,7 @@
               const m = c.birthdays && /^(.*?)\s*\((?:f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.title);
               if (!m) return label(e);
               const love = /♥|bryllup/i.test(m[1]);
-              return chipP(c.color, `${love ? "" : flag}${esc(m[1])} ${d.getFullYear() - +m[2]}${love ? " år" : ""}`);
+              return chipP(c.color, `${love ? "" : flag}${esc(m[1])} ${d.getFullYear() - +m[2]}${love ? " år" : ""}`, "", this._evTap(e));
             });
             if (c.birthdays) items = bd.map((b) => chipP(c.color, `${flag}${esc(b.name)} ${d.getFullYear() - b.d.getFullYear()}`)).concat(items);
             let badge = "";
@@ -4367,10 +4408,9 @@
     // Gem faktisk mødt/gået på én vagt (kun denne forekomst); planlagt tid bevares i beskrivelsen
     async _saveShift(ev, ns, ne) {
       const pl = shiftPlan(ev);
-      const iso = (x) => { const o = -x.getTimezoneOffset(); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}:00${o >= 0 ? "+" : "-"}${pad(Math.floor(Math.abs(o) / 60))}:${pad(Math.abs(o) % 60)}`; };
       const rest = (ev.desc || "").replace(/Planlagt\s+\d{1,2}[.:]\d{2}\s*[–-]\s*\d{1,2}[.:]\d{2}\s*/i, "").trim();
       const desc = `Planlagt ${tShort(pl.ps)}–${tShort(pl.pe)}${rest ? "\n" + rest : ""}`;
-      const msg = { type: "calendar/event/update", entity_id: ev.cal, uid: ev.uid, event: { summary: ev.title, dtstart: iso(ns), dtend: iso(ne), description: desc } };
+      const msg = { type: "calendar/event/update", entity_id: ev.cal, uid: ev.uid, event: { summary: ev.title, dtstart: isoTz(ns), dtend: isoTz(ne), description: desc } };
       if (ev.rid) msg.recurrence_id = ev.rid;
       try {
         await this._hass.callWS(msg);
@@ -4395,6 +4435,7 @@
         <div class="row" style="gap:12px"><label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Mødt</div><input name="s" type="time" value="${hm(ev.start)}" required></label>
         <label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Gået</div><input name="e" type="time" value="${hm(ev.end)}" required></label></div>
         <div class="muted" style="font-size:12px;margin:4px 0 10px">Over- og undertid regnes ud fra den planlagte vagt og lægges ind i ugen og i timeoversigten.</div>
+        <button type="button" data-a="evfull" class="btn" style="width:100%;margin-bottom:8px">Ret dag, titel eller hele rækken af vagter</button>
         <div class="row" style="margin-top:6px;gap:8px"><button type="button" data-a="shiftdel" class="btn c-down" style="flex:1">${this.ui.shiftDelAsk ? "Ja, slet vagten" : "🗑 Slet vagt"}</button>${pl.edited ? `<button type="button" data-a="shiftreset" class="btn" style="flex:1">Som planlagt</button>` : ""}<button type="submit" class="btn primary" style="flex:1">Gem</button></div>
         ${this.ui.shiftDelAsk ? `<div class="muted" style="font-size:12.5px;margin-top:8px;color:#e6bcc0">Vagten fjernes kun denne dag (fx ved ferie eller sygdom). Tryk igen for at slette.</div>` : ""}
       </form></div>`;
@@ -4413,7 +4454,7 @@
           const evs = await this._hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(y0.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
           for (const e of evs || []) {
             if (e.start?.date) continue;
-            out.push({ title: e.summary || "", start: new Date(e.start.dateTime), end: new Date(e.end.dateTime), cal, uid: e.uid, rid: e.recurrence_id, desc: e.description || "" });
+            out.push({ title: e.summary || "", start: new Date(e.start.dateTime), end: new Date(e.end.dateTime), cal, uid: e.uid, rid: e.recurrence_id, rrule: e.rrule, desc: e.description || "" });
           }
         } catch (err) {}
       }
@@ -4474,6 +4515,104 @@
         <input name="where" placeholder="Sted (valgfrit)">
         <div class="row" style="margin-top:6px"><button type="button" data-a="close" class="btn" style="flex:1">Annuller</button><button type="submit" class="btn primary" style="flex:1">Opret</button></div>
       </form></div>`;
+    }
+
+    // Hvad må der gøres ved en aftale? 1 = opret, 2 = slet, 4 = ret (Home Assistants CalendarEntityFeature)
+    _calCan(cal, bit) {
+      const f = this.a(cal, "supported_features");
+      return f == null || !!(f & bit);
+    }
+    vEditDialog() {
+      const ev = this.ui.editEv;
+      if (!ev) return "";
+      const day = (d) => `${cap(DAYS[d.getDay()])} ${d.getDate()}. ${MONTHS[d.getMonth()]}`;
+      const x = `<button type="button" data-a="close" class="muted" style="font-size:22px;width:44px;height:44px;margin:-10px -12px 0 0">×</button>`;
+      if (ev.ro || ev.work || !ev.uid || !this._calCan(ev.cal, 4)) {
+        const why = ev.waste ? "Tømmedage hentes automatisk og kan ikke rettes her." : ev.work ? "Rejsedage hentes fra arbejdskalenderen i Outlook og skal rettes dér." : "Denne kalender kan kun læses her.";
+        return `<div class="overlay"><div class="dialog" style="width:460px"><div class="between"><h3>${evT(ev)}</h3>${x}</div>
+          <div style="font-size:15px">${day(ev.start)} · ${ev.allDay ? "hele dagen" : `${hhmm(ev.start)}–${hhmm(ev.end)}`}</div>
+          <div class="muted" style="font-size:13.5px;margin:10px 0 16px">${why}</div><button type="button" data-a="close" class="btn" style="width:100%">Luk</button></div></div>`;
+      }
+      const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const last = ev.allDay ? addDays(ev.end, -1) : ev.end;
+      const mem = this._members().filter((p) => p.calendar === ev.cal || (this._calCan(p.calendar, 1) && this._calCan(ev.cal, 2)));
+      const pick = (name, val, on, html, col) => `<label style="cursor:pointer"><input type="radio" name="${name}" value="${esc(val)}" ${on ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px;border-radius:18px;border:1.5px solid ${esc(col)};font-size:14px;font-weight:600;--c:${esc(col)}">${html}</span></label>`;
+      const lbl = (t) => `<div class="muted" style="font-size:12.5px;margin-bottom:4px">${t}</div>`;
+      const birth = /\((?:f\.|født|gift)\s*\d{4}\)\s*$/i.test(ev.title);
+      return `<div class="overlay"><form class="dialog" data-f="evedit" style="width:560px">
+        <div class="between"><h3>Ret aftale</h3>${x}</div>
+        <input name="title" value="${esc(ev.title)}" placeholder="Hvad skal der ske?" required autocomplete="off">
+        ${birth ? `<div class="muted" style="font-size:12px;margin:-4px 0 10px">Behold årstallet i parentes, så regnes alderen ud.</div>` : ""}
+        ${lbl("Hvem")}<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">${mem.map((p) => pick("cal", p.calendar, p.calendar === ev.cal, `<i style="width:10px;height:10px;border-radius:50%;background:${esc(p.color)}"></i>${esc(p.name)}`, p.color)).join("")}</div>
+        <div class="row" style="align-items:flex-end"><label style="flex:1">${lbl("Fra dag")}<input name="date" type="date" value="${ymd(ev.start)}" data-prev="${ymd(ev.start)}" required></label>
+          <label style="flex:1">${lbl("Til dag")}<input name="dend" type="date" value="${ymd(last)}" required></label>
+          <label style="cursor:pointer;margin-bottom:10px"><input type="checkbox" name="allday" ${ev.allDay ? "checked" : ""} style="display:none"><span class="who" style="display:inline-flex;align-items:center;height:44px;padding:0 14px;border-radius:10px;border:1.5px solid #6d8883;font-size:14px;font-weight:600;--c:#6d8883">Hele dagen</span></label></div>
+        <div class="row times"><label style="flex:1">${lbl("Fra kl.")}<input name="time" type="time" value="${ev.allDay ? "09:00" : hm(ev.start)}" data-prev="${ev.allDay ? "09:00" : hm(ev.start)}"></label>
+          <label style="flex:1">${lbl("Til kl.")}<input name="tend" type="time" value="${ev.allDay ? "10:00" : hm(ev.end)}"></label></div>
+        <input name="where" value="${esc(ev.where || "")}" placeholder="Sted (valgfrit)" autocomplete="off">
+        ${ev.rrule ? `${lbl(`Aftalen gentages ${rruleText(ev.rrule)}. Hvad skal rettes eller slettes?`)}<div class="row" style="gap:8px;margin-bottom:12px">${pick("scope", "one", !birth, "Kun denne dag", "#c9b866")}${pick("scope", "all", birth, "Denne og alle kommende", "#c9b866")}</div>` : ""}
+        <div class="row" style="margin-top:6px">${this._calCan(ev.cal, 2) ? `<button type="button" data-a="evdel" class="btn c-down" style="flex:1">🗑 Slet</button>` : ""}<button type="submit" class="btn primary" style="flex:1.4">Gem</button></div>
+      </form></div>`;
+    }
+    // Til-dag og til-tid følger med, når starten flyttes, så aftalen beholder sin længde
+    _editFollow(t) {
+      const f = t.form, prev = t.dataset.prev;
+      if (!t.value || !prev) return;
+      if (t.name === "date") {
+        const n = dayDiff(new Date(prev + "T00:00"), new Date(t.value + "T00:00"));
+        if (f.dend.value) f.dend.value = ymd(addDays(new Date(f.dend.value + "T00:00"), n));
+      } else if (f.tend.value) {
+        const min = (x) => +x.slice(0, 2) * 60 + +x.slice(3, 5);
+        const m = (((min(f.tend.value) + min(t.value) - min(prev)) % 1440) + 1440) % 1440;
+        f.tend.value = `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+      }
+      t.dataset.prev = t.value;
+    }
+    // Forekomster i en gentaget aftale fra og med ev. Uden slutdato ses to år frem.
+    async _series(cal, from, rrule) {
+      const p = rruleParts(rrule), bounded = !!(p.COUNT || p.UNTIL);
+      const to = addDays(from, bounded ? 3660 : 800);
+      const evs = await this._hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(startOfDay(from).toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+      return { bounded, list: (evs || []).map((e) => ({ uid: e.uid, rid: e.recurrence_id, rrule: e.rrule, title: e.summary, start: new Date(e.start.date ? e.start.date + "T00:00:00" : e.start.dateTime) })) };
+    }
+    async _evDelete(ev, all) {
+      const del = (rid, range) => this._hass.callWS({ type: "calendar/event/delete", entity_id: ev.cal, uid: ev.uid, ...(rid ? { recurrence_id: rid } : {}), ...(range ? { recurrence_range: range } : {}) });
+      if (!all || !ev.rrule) return del(ev.rid);
+      // Dage, der er rettet enkeltvis, ligger for sig selv og skal også væk
+      const { list } = await this._series(ev.cal, ev.start, ev.rrule);
+      await del(ev.rid, "THISANDFUTURE");
+      for (const x of list) if (x.uid === ev.uid && !x.rrule && x.rid && x.start >= ev.start) await del(x.rid);
+    }
+    async _evSave(ev, n) {
+      const ws = (m) => this._hass.callWS(m);
+      const event = { summary: n.title, location: n.where, dtstart: n.allDay ? ymd(n.start) : isoTz(n.start), dtend: n.allDay ? ymd(n.end) : isoTz(n.end) };
+      if (ev.desc) event.description = ev.desc;
+      if (!n.all || !ev.rrule) {
+        if (n.cal === ev.cal) return ws({ type: "calendar/event/update", entity_id: ev.cal, uid: ev.uid, ...(ev.rid ? { recurrence_id: ev.rid } : {}), event });
+        // Ny person = anden kalender. Opret først, slet bagefter, så intet kan gå tabt.
+        await ws({ type: "calendar/event/create", entity_id: n.cal, event });
+        return this._evDelete(ev, false);
+      }
+      // "Denne og alle kommende": ny række fra denne dag, og den gamle stoppes dagen før.
+      // (HA's egen opdatering af en række overser ny varighed og genopliver slettede dage.)
+      const { bounded, list } = await this._series(ev.cal, ev.start, ev.rrule);
+      const old = list.filter((x) => x.uid === ev.uid && x.rrule && x.start >= ev.start);
+      const p = rruleParts(ev.rrule), monthly = /MONTHLY|YEARLY/.test(p.FREQ);
+      const diff = dayDiff(ev.start, n.start), mi = (d) => d.getFullYear() * 12 + d.getMonth(), mdiff = mi(n.start) - mi(ev.start);
+      // Den nye række slutter samme sted som den gamle (månedlige: samme måned)
+      const lastOld = old.length ? old[old.length - 1].start : ev.start;
+      const lastNew = monthly ? new Date(lastOld.getFullYear(), lastOld.getMonth() + mdiff + 1, 0) : addDays(lastOld, diff);
+      event.rrule = rruleMove(ev.rrule, ev.start, n.start, bounded ? ymd(lastNew).replace(/-/g, "") + (n.allDay ? "" : "T235959") : "");
+      const before = new Set((n.cal === ev.cal ? list : (await this._series(n.cal, n.start, ev.rrule)).list).map((x) => x.uid));
+      await ws({ type: "calendar/event/create", entity_id: n.cal, event });
+      await ws({ type: "calendar/event/delete", entity_id: ev.cal, uid: ev.uid, recurrence_id: ev.rid, recurrence_range: "THISANDFUTURE" });
+      // Dage, der var slettet eller rettet enkeltvis i den gamle række, må ikke dukke op igen
+      if ((monthly && ev.start.getDate() > 28 && !p.BYDAY) || (diff && /,/.test(p.BYDAY || ""))) return;
+      const key = monthly ? (d) => String(mi(d)) : ymd;
+      const keep = new Set(old.map((x) => monthly ? String(mi(x.start) + mdiff) : ymd(addDays(x.start, diff))));
+      for (const x of (await this._series(n.cal, n.start, ev.rrule)).list) {
+        if (x.rrule && !before.has(x.uid) && x.title === n.title && x.start < addDays(lastNew, 1) && !keep.has(key(x.start))) await ws({ type: "calendar/event/delete", entity_id: n.cal, uid: x.uid, recurrence_id: x.rid });
+      }
     }
 
     _moods() {
@@ -5456,7 +5595,41 @@
           this.ui.dialog = v; this.ui.newCal = null;
           if (v === "shopping") this._loadTodo().then(() => this._schedule());
           break;
+        case "evopen": {
+          const ev = (this._evs || {})[v];
+          if (!ev) break;
+          this.ui.editEv = ev;
+          this.ui.dialog = "evedit";
+          break;
+        }
+        case "evfull":
+          this.shadowRoot.activeElement?.blur?.();
+          this.ui.editEv = (this._shifts || {})[this.ui.shiftKey];
+          this.ui.dialog = "evedit";
+          break;
+        case "evdel": {
+          const ev = this.ui.editEv, form = el.closest("form");
+          const all = !!ev?.rrule && form.scope?.value === "all";
+          if (!el.dataset.ask) { // første tryk spørger, uden at tegne formularen om
+            el.dataset.ask = "1";
+            el.textContent = all ? "Ja, slet alle kommende" : "Ja, slet aftalen";
+            return;
+          }
+          form.querySelectorAll("button").forEach((b) => (b.disabled = true));
+          try {
+            await this._evDelete(ev, all);
+            this._toast(all ? "Aftalen og alle kommende er slettet" : "Aftalen er slettet");
+          } catch (err) {
+            this._toast("Kunne ikke slette: " + (err.message || err.code || "fejl"));
+          }
+          this.shadowRoot.activeElement?.blur?.();
+          this.ui.dialog = null;
+          await this._loadEvents();
+          if (this.ui.tsName) this._loadTimesheet();
+          break;
+        }
         case "close":
+          this.shadowRoot.activeElement?.blur?.();
           this.ui.dialog = null;
           break;
         case "sfav":
@@ -5625,10 +5798,9 @@
           const n = parseInt(fd.get("repn"), 10), u = fd.get("repuntil");
           if (n > 0) rep += `;COUNT=${n}`;
           else if (u) rep += `;UNTIL=${u.replace(/-/g, "")}${time ? "T235959" : ""}`;
-          const iso = (x) => { const o = -x.getTimezoneOffset(); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}:00${o >= 0 ? "+" : "-"}${pad(Math.floor(Math.abs(o) / 60))}:${pad(Math.abs(o) % 60)}`; };
           const ev = { summary: title, rrule: rep };
           if (data.location) ev.location = data.location;
-          if (time) { ev.dtstart = iso(new Date(data.start_date_time.replace(" ", "T"))); ev.dtend = iso(new Date(data.end_date_time.replace(" ", "T"))); }
+          if (time) { ev.dtstart = isoTz(new Date(data.start_date_time.replace(" ", "T"))); ev.dtend = isoTz(new Date(data.end_date_time.replace(" ", "T"))); }
           else { ev.dtstart = data.start_date; ev.dtend = data.end_date; }
           try {
             await this._hass.callWS({ type: "calendar/event/create", entity_id: data.entity_id, event: ev });
@@ -5638,6 +5810,30 @@
           }
         } else await this.call("calendar", "create_event", data);
         await this._loadEvents();
+      } else if (f === "evedit") {
+        const ev = this.ui.editEv, allDay = !!fd.get("allday");
+        const at = (d, t) => new Date(`${d}T${allDay ? "00:00" : t || "09:00"}`);
+        const start = at(fd.get("date"), fd.get("time"));
+        let end = at(fd.get("dend"), fd.get("tend") || fd.get("time"));
+        if (end < start && fd.get("dend") < fd.get("date")) end = at(fd.get("date"), fd.get("tend") || fd.get("time"));
+        if (allDay) end = addDays(end < start ? start : end, 1);
+        else if (end.getTime() === start.getTime()) end = new Date(start.getTime() + 3600000);
+        else if (end < start) end.setDate(end.getDate() + 1); // hen over midnat
+        const btns = form.querySelectorAll("button");
+        btns.forEach((b) => (b.disabled = true));
+        this.shadowRoot.activeElement?.blur?.();
+        try {
+          await this._evSave(ev, { title: fd.get("title").trim() || ev.title, where: (fd.get("where") || "").trim(), cal: fd.get("cal") || ev.cal, all: fd.get("scope") === "all", allDay, start, end });
+        } catch (err) {
+          btns.forEach((b) => (b.disabled = false));
+          this._toast("Kunne ikke gemme: " + (err.message || err.code || "fejl"));
+          await this._loadEvents();
+          return; // formularen bliver stående, så intet skal tastes igen
+        }
+        this.ui.dialog = null;
+        this._toast(`Gemt · ${DAYS[start.getDay()].slice(0, 3)} ${start.getDate()}. ${MON3[start.getMonth()]}${allDay ? "" : " kl. " + hhmm(start)}`);
+        await this._loadEvents();
+        if (this.ui.tsName) this._loadTimesheet();
       } else if (f === "shift") {
         const ev = (this._shifts || {})[this.ui.shiftKey];
         if (ev) {
