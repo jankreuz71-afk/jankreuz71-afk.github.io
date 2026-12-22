@@ -1,13 +1,13 @@
 // En kat på pauseskærmen: den ligger oven på felterne under uret og sover for det meste. Tegnes sparsomt, få billeder i sekundet.
 export default (K) => {
-  const { rnd, chance, vælg } = K, S = 2.1, PX = 92, W = 1184, H = 190;
+  const { rnd, chance, vælg } = K, S = 2.1, PX = 92, W = 1184, H = 210, BUND = 36; // BUND = plads under poterne til et hoved, der hænger ned
   const verden = { erUde: () => false, rumNavn: () => "pause", rumVed: () => null, nav: { fri: (x, y) => ({ x, y }), rute: (a, b) => [b] } };
 
   K.Pause = class {
-    constructor(liv) { this.liv = liv; const c = (this.c = document.createElement("canvas")); c.width = W * 2; c.height = H * 2; c.style.cssText = `position:absolute;left:48px;top:${617 - H + 16}px;width:${W}px;height:${H}px;pointer-events:none`; this.t = 0; }
+    constructor(liv) { this.liv = liv; const c = (this.c = document.createElement("canvas")); c.width = W * 2; c.height = H * 2; c.style.cssText = `position:absolute;left:48px;top:${617 - H + BUND + 2}px;width:${W}px;height:${H}px;pointer-events:none`; this.t = 0; }
     ny() {
-      const pr = { s: PX, s0: PX, P: 0.3, Q: 0.95, sn: 0, cs: 1, p: (x, y, z) => [x * PX, H - 14 + y * PX * 0.3 - z * PX * 0.95, y] }, T = (this.T = new K.Tegner()); T.c = this.c; T.x = this.c.getContext("2d"); Object.assign(T, { pr, s: PX, d: 2, V: [0, 0.95, 0.3], g: { W, H, pr }, masker: [] });
-      const liv = { g: { pr }, hus: { nu: {} }, spoler: false, verden, puf: () => {}, støv: () => {}, gabte: () => {} }, def = vælg(K.KATTE), k = (this.k = new K.Kat({ ...def }, liv, 0)); k.S = S; k.sløjfe = !!def.sløjfe && K.sløjfetid(this.liv.nu(), this.liv.cfg.bow); k.x = chance(0.5) ? -0.6 : W / PX + 0.6; k.y = 0; this.opg = new K.Opgave(this.manus(k)); this.nat = false; k.trin(0.01);
+      const pr = { s: PX, s0: PX, P: 0.3, Q: 0.95, sn: 0, cs: 1, p: (x, y, z) => [x * PX, H - BUND + y * PX * 0.3 - z * PX * 0.95, y] }, T = (this.T = new K.Tegner()); T.c = this.c; T.x = this.c.getContext("2d"); Object.assign(T, { pr, s: PX, d: 2, V: [0, 0.95, 0.3], g: { W, H, pr }, masker: [] });
+      const liv = { g: { pr }, hus: { nu: {} }, spoler: false, verden, puf: () => {}, støv: () => {}, gabte: () => {} }, def = vælg(K.KATTE), k = (this.k = new K.Kat({ ...def }, liv, 0)); k.S = S; k.sløjfe = !!def.sløjfe && K.sløjfetid(this.liv.nu(), this.liv.cfg.bow); k.tørklæde = K.tørklædetid(this.liv.tid(), this.liv.cfg.scarf); k.x = chance(0.5) ? -0.6 : W / PX + 0.6; k.y = 0; this.opg = new K.Opgave(this.manus(k)); this.nat = false; k.trin(0.01);
     }
     *manus(k) {
       const gå = function* (x) { yield* k.vend(x > k.x ? 0.15 : Math.PI - 0.15, 0.8); k._gangart("gå"); yield (dt) => k._skridt({ x, y: 0 }, "gå", dt) < 0.03; k.krop.fart = 0; k.sæt("stå"); yield 0.3; };
