@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.68";
+  const VERSION = "0.69";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1007,6 +1007,10 @@
   };
   const HOLI_RE = /jul|påske|pinse|nytår|helligtre|himmelfart|grundlov|langfredag|skærtorsdag|fastelavn|sankthans|bededag/i;
   const isHoliday = (e) => !!(e && e.allDay && (dkHolidays(e.start.getFullYear())[`${e.start.getMonth()}-${e.start.getDate()}`] || e.who === "Helligdage") && HOLI_RE.test(e.title || ""));
+  // Er aftalen kun helligdagens navn ("Juledag", "2. juledag")? "Julefrokost hos …" er en rigtig aftale.
+  const holiKey = (t) => String(t || "").toLowerCase().replace(/\bførste\b/g, "1").replace(/\banden\b/g, "2").replace(/\bkristi\b/g, "kr").replace(/himmelfartsdag/g, "himmelfart").replace(/hellig ?tre ?konger(s ?dag)?/g, "helligtrekonger").replace(/sankt ?hans(aften)?/g, "sankthans").replace(/[^a-zæøå0-9]/g, "").replace(/^1(?=jule|påske|pinse|nytår)/, "");
+  const isHoliName = (e, h) => !!(h && e.allDay && e.end - e.start < 86400000 * 1.5 && holiKey(e.title) === holiKey(h.n));
+  const holiIcon = (n) => (/jul/i.test(n) ? "🎄" : /nytår/i.test(n) ? "🎆" : /påske/i.test(n) ? "🐣" : "");
   // Månefase: symbol på den dag, hvor nymåne/halvmåne/fuldmåne indtræffer
   const moonOn = (d) => {
     const SYN = 29.530588853, ref = Date.UTC(2000, 0, 6, 18, 14);
@@ -3350,7 +3354,7 @@
       const from = half ? 16 : 1, to = half ? lastD : 15;
       const rows = to - from + 1;
       const RH = Math.floor(422 / rows);
-      const dayW = 200;
+      const dayW = 220;
       const allCols = (fam ? [fam] : []).concat(cols);
       const txt = (e, d) => {
         const multi = !e.allDay && !sameDay(e.start, addDays(e.end, e.end.getHours() || e.end.getMinutes() ? 0 : -1));
@@ -3374,7 +3378,7 @@
         const h = hol[`${d.getMonth()}-${d.getDate()}`];
         const red = dow === 0 || h?.red;
         const isT = sameDay(d, now);
-        const de = evOn(d);
+        const de = evOn(d).filter((e) => !isHoliName(e, h)); // helligdagen står allerede ved datoen
         const moon = moonOn(d);
         // job-timer pr. uge og person
         allCols.forEach((c, ci) => { if (c.hours) de.filter((e) => !e.allDay && c.from.includes(e.who) && sameDay(e.start, d)).forEach((e) => { weekJob[ci] = (weekJob[ci] || 0) + (e.end - e.start) / 3600000; weekDiff[ci] = (weekDiff[ci] || 0) + shiftDiff(e); }); });
@@ -3425,7 +3429,7 @@
             <span style="width:20px;font-size:13px;color:#b9b7aa">${dow === 1 ? isoWeek(d) : ""}</span>
             <span class="daychip" style="height:${RH - 3}px"><span style="width:26px;text-align:right;font-weight:700;font-size:18px;line-height:1;color:${red ? "#e59ab0" : "#f6f4ec"}">${isT ? `<span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#d8c36e;color:#16140c;align-items:center;justify-content:center;font-size:14.5px">${d.getDate()}</span>` : d.getDate()}</span>
             <span style="font-size:13px;font-weight:500;flex:none;color:${red ? "#e59ab0" : "#dcd8c8"};text-transform:uppercase;width:31px">${DAYS[dow].slice(0, 3)}</span>
-            <span class="holi">${h ? esc(h.n) : ""}</span></span>
+            <span class="holi">${h ? `${holiIcon(h.n) ? holiIcon(h.n) + " " : ""}${esc(h.n)}` : ""}</span></span>
             <span style="width:12px;flex:none;margin-left:auto;margin-right:4px;display:flex">${moonIcon(moon)}</span></div>
           ${cells}
           ${famLayer}
