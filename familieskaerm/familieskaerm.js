@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.69";
+  const VERSION = "0.70";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -382,6 +382,8 @@
     return { ps, pe, edited: true };
   };
   const shiftDiff = (e) => { const p = shiftPlan(e); return Math.round(((e.end - e.start) - (p.pe - p.ps)) / 60000); };
+  // Personalemøder i arbejdskalenderen: vises med eget ikon, men tæller som arbejdstid
+  const isMeeting = (e) => /møde/i.test(e.title || "");
   const fmtDiff = (m) => { if (!m) return "±0"; const a = Math.abs(m), h = Math.floor(a / 60), r = a % 60; return (m > 0 ? "+" : "−") + (h ? h + " t" + (r ? " " + r + " m" : "") : r + " m"); };
   const diffPill = (m, small) => m ? `<span style="display:inline-block;margin-left:6px;border-radius:9px;padding:0 6px;line-height:${small ? 16 : 18}px;font-size:${small ? 11 : 12}px;font-weight:700;background:${m > 0 ? "rgba(183,174,102,.22);color:#e3d68e;border:1px solid #b7ae66" : "rgba(111,146,163,.22);color:#a9c8d6;border:1px solid #6f92a3"}">${fmtDiff(m)}</span>` : "";
   // Odense Renovations piktogrammer (hvid figur på farvet felt)
@@ -1477,6 +1479,7 @@
   .holi { font-size:11.5px; color:#e9c3ce; white-space:nowrap; overflow:hidden; min-width:0; }
   .evchip.two.three { -webkit-line-clamp:3; font-size:11px; line-height:11px !important; padding-top:0; padding-bottom:0; }
   .holi.two { font-size:9.5px; letter-spacing:-.35px; line-height:10.5px; white-space:normal; }
+  .evchip.meet { background:rgba(46,74,84,.94); color:#d9eef4; }
   .evchip.imp { background:rgba(108,58,66,.92); }
   .lbl { font-size:11.5px; font-weight:600; letter-spacing:2.2px; color:#a7a7ad; text-transform:uppercase; }
   .lbl.accent { color:var(--accent); }
@@ -3402,7 +3405,7 @@
                 const cont = e.start < d;
                 const key = `${e.cal}|${e.uid || ""}|${e.start.getTime()}`;
                 (this._shifts = this._shifts || {})[key] = e;
-                return chipP(c.color, `${c.icon || "🧒"} ${cont ? "↳ " : tShort(e.start)}–${tShort(e.end)}`, "", `data-a="shift" data-v="${esc(key)}"`) + (cont ? "" : diffPill(shiftDiff(e), true));
+                return chipP(isMeeting(e) ? "#abd6df" : c.color, `${isMeeting(e) ? "👥" : c.icon || "🧒"} ${cont ? "↳ " : tShort(e.start)}–${tShort(e.end)}`, isMeeting(e) ? " meet" : "", `data-a="shift" data-v="${esc(key)}"`) + (cont ? "" : diffPill(shiftDiff(e), true));
               }
               return pill(e, d, c.color);
             };
@@ -4436,13 +4439,13 @@
       const hm = (x) => `${pad(x.getHours())}:${pad(x.getMinutes())}`;
       const m = shiftDiff(ev);
       return `<div class="overlay"><form class="dialog" data-f="shift" style="width:520px">
-        <div class="between"><h3>🧒 Vagt ${cap(DAYS[ev.start.getDay()])} ${ev.start.getDate()}. ${MONTHS[ev.start.getMonth()]}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
-        <div class="muted" style="font-size:14px;margin-bottom:12px">Planlagt <b style="color:#eee">${tShort(pl.ps)}–${tShort(pl.pe)}</b> · ${halfH((pl.pe - pl.ps) / 3600000)} t${pl.edited ? ` · rettet ${diffPill(m)}` : ""}</div>
+        <div class="between"><h3>${isMeeting(ev) ? "👥 Personalemøde" : "🧒 Vagt"} ${DAYS[ev.start.getDay()]} ${ev.start.getDate()}. ${MONTHS[ev.start.getMonth()]}</h3><button type="button" data-a="close" class="muted" style="font-size:22px">×</button></div>
+        <div class="muted" style="font-size:14px;margin-bottom:12px">Planlagt <b style="color:#eee">${tShort(pl.ps)}–${tShort(pl.pe)}</b> · ${halfH((pl.pe - pl.ps) / 3600000)} t${pl.edited ? ` · rettet ${diffPill(m)}` : ""}${isMeeting(ev) && ev.where ? ` · ${esc(ev.where)}` : ""}</div>
         <div class="row" style="gap:12px"><label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Mødt</div><input name="s" type="time" value="${hm(ev.start)}" required></label>
         <label style="flex:1"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Gået</div><input name="e" type="time" value="${hm(ev.end)}" required></label></div>
         <div class="muted" style="font-size:12px;margin:4px 0 10px">Over- og undertid regnes ud fra den planlagte vagt og lægges ind i ugen og i timeoversigten.</div>
         <button type="button" data-a="evfull" class="btn" style="width:100%;margin-bottom:8px">Ret dag, titel eller hele rækken af vagter</button>
-        <div class="row" style="margin-top:6px;gap:8px"><button type="button" data-a="shiftdel" class="btn c-down" style="flex:1">${this.ui.shiftDelAsk ? "Ja, slet vagten" : "🗑 Slet vagt"}</button>${pl.edited ? `<button type="button" data-a="shiftreset" class="btn" style="flex:1">Som planlagt</button>` : ""}<button type="submit" class="btn primary" style="flex:1">Gem</button></div>
+        <div class="row" style="margin-top:6px;gap:8px"><button type="button" data-a="shiftdel" class="btn c-down" style="flex:1">${this.ui.shiftDelAsk ? `Ja, slet ${isMeeting(ev) ? "mødet" : "vagten"}` : `🗑 Slet ${isMeeting(ev) ? "møde" : "vagt"}`}</button>${pl.edited ? `<button type="button" data-a="shiftreset" class="btn" style="flex:1">Som planlagt</button>` : ""}<button type="submit" class="btn primary" style="flex:1">Gem</button></div>
         ${this.ui.shiftDelAsk ? `<div class="muted" style="font-size:12.5px;margin-top:8px;color:#e6bcc0">Vagten fjernes kun denne dag (fx ved ferie eller sygdom). Tryk igen for at slette.</div>` : ""}
       </form></div>`;
     }
@@ -4482,6 +4485,7 @@
       const row = (label, t, bold) => `<div class="row sep" style="padding:8px 4px;font-size:14px;${bold ? "font-weight:700" : ""}"><span style="flex:1.3">${label}</span><span style="flex:1;text-align:right">${hcell(t.p)}</span><span style="flex:1;text-align:right">${hcell(t.f)}</span><span style="flex:1.2;text-align:right">${t.d ? diffPill(t.d) : `<span class="muted">±0</span>`}</span></div>`;
       const mTot = sum(inMonth);
       const ytd = sum(evs.filter((e) => e.start <= now));
+      const meets = inMonth.filter(isMeeting);
       const devs = inMonth.filter((e) => shiftDiff(e));
       return `<div class="overlay"><div class="dialog" style="width:760px;max-height:620px;overflow:auto">
         <div class="between"><h3>🧒 Timer · ${esc(this.ui.tsName || "")}</h3><div class="row" style="gap:6px"><button data-a="tsnav" data-v="-1" class="btn" style="width:40px;height:34px">‹</button><b style="min-width:130px;text-align:center">${cap(MONTHS[mo.getMonth()])} ${mo.getFullYear()}</b><button data-a="tsnav" data-v="1" class="btn" style="width:40px;height:34px">›</button><button data-a="close" class="muted" style="font-size:22px;margin-left:8px">×</button></div></div>
@@ -4493,6 +4497,7 @@
         <div class="row" style="padding:0 4px 6px;font-size:11.5px;letter-spacing:1px;color:#8e8e93"><span style="flex:1.3">UGE</span><span style="flex:1;text-align:right">PLANLAGT</span><span style="flex:1;text-align:right">FAKTISK</span><span style="flex:1.2;text-align:right">OVER / UNDER</span></div>
         ${Object.keys(weeks).map((w) => row(`Uge ${w}`, sum(weeks[w]))).join("")}
         ${row(cap(MONTHS[mo.getMonth()]) + " i alt", mTot, true)}
+        ${meets.length ? `<div class="row sep" style="padding:8px 4px;font-size:13.5px;color:#abd6df"><span style="flex:1.3">👥 Heraf personalemøder</span><span style="flex:1;text-align:right">${hcell(sum(meets).p)}</span><span style="flex:1;text-align:right">${hcell(sum(meets).f)}</span><span style="flex:1.2"></span></div>` : ""}
         <div class="lbl" style="margin-top:16px">Rettede vagter</div>
         ${devs.length ? devs.map((e) => { const p = shiftPlan(e); return `<div class="row sep" style="padding:7px 4px;font-size:13.5px"><span style="flex:1.3">${cap(DAYS[e.start.getDay()]).slice(0, 3)} ${e.start.getDate()}/${e.start.getMonth() + 1}</span><span style="flex:2" class="muted">planlagt ${tShort(p.ps)}–${tShort(p.pe)} · mødt ${tShort(e.start)}–${tShort(e.end)}</span><span style="flex:1.2;text-align:right">${diffPill(shiftDiff(e))}</span></div>`; }).join("") : `<div class="muted" style="font-size:13.5px;margin-top:6px">Ingen rettelser i ${MONTHS[mo.getMonth()]} endnu. Tryk på en vagt i kalenderen for at rette mødt/gået.</div>`}`}
       </div></div>`;
