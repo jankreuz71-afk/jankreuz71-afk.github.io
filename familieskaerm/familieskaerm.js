@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.80";
+  const VERSION = "0.81";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -73,7 +73,8 @@
       price: "sensor.energi_data_service", // Energi Data Service (MTrab)
       eloverblik_hour_prefix: "sensor.eloverblik_energy_", // + "0_1" ... "23_24"
       eloverblik_total: "sensor.eloverblik_energy_total",
-      year_total: "sensor.el_forbrug_aar", // fx utility_meter (yearly)
+      eloverblik_statistic: "sensor.eloverblik_energy_statistic", // langtidsstatistik time for time (forbrugsfilteret)
+      year_total: "sensor.el_forbrug_aar", // bruges kun, hvis statistikken mangler
     },
 
     // Solceller. Standard = Forecast.Solar (gratis, kræver ingen hardware: et estimat ud fra
@@ -1754,7 +1755,7 @@
 
     async _loadSlow() {
       this._loadPhotos();
-      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadElHist(), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
+      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadUse().then(() => this._loadElHist()), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
       this._schedule();
     }
 
@@ -1858,7 +1859,42 @@
       } catch (err) {}
     }
 
+    // Forbrug fra Eloverbliks statistik i HA: alle døgn hentes på én gang, timerne først når et døgn vises
+    async _loadUse() {
+      const id = this.cfg.power.eloverblik_statistic;
+      if (!id) return;
+      try {
+        const r = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(2015, 0, 1).toISOString(), statistic_ids: [id], period: "day", types: ["change"] });
+        const days = (r[id] || []).filter((x) => x.change != null).map((x) => ({ t: startOfDay(new Date(x.start)), v: x.change }));
+        if (!days.length) return;
+        const hours = this.data.use?.hours || {};
+        for (const k in hours) if (!hours[k].length) delete hours[k]; // prøv igen, hvis hentningen fejlede
+        this.data.use = { days, first: days[0].t, last: days[days.length - 1].t, hours };
+        await this._loadUseHours(this.data.use.last);
+      } catch (err) {
+        console.warn("Familieskærm: forbrugsstatistik", err);
+      }
+    }
+
+    async _loadUseHours(day) {
+      const U = this.data.use, k = day.toDateString();
+      if (U.hours[k]) return;
+      const id = this.cfg.power.eloverblik_statistic, pid = this.cfg.power.price;
+      U.hours[k] = [];
+      U.busy = k;
+      try {
+        const r = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: day.toISOString(), end_time: addDays(day, 1).toISOString(), statistic_ids: pid ? [id, pid] : [id], period: "hour", types: ["change", "state"] });
+        const price = new Map((r[pid] || []).map((x) => [+new Date(x.start), x.state]));
+        U.hours[k] = (r[id] || []).filter((x) => x.change != null).map((x) => ({ t: new Date(x.start), v: x.change, p: price.get(+new Date(x.start)) ?? null }));
+      } catch (err) {
+        console.warn("Familieskærm: timeforbrug", err);
+      }
+      if (U.busy === k) U.busy = null;
+      this._schedule();
+    }
+
     async _loadElHist() {
+      if (this.data.use) return; // priserne følger med timerne fra statistikken
       // Pris-historik for eloverblik-dagen (til farver og kr pr. time)
       const p = this.cfg.power.price;
       if (!p || !this._hass.states[p]) return;
@@ -2459,15 +2495,20 @@
       return best;
     }
 
-    // Glidende farve fra billig (grøn) over sand og kobber til dyr (rød). Er priserne næsten ens, holdes farverne på midten
+    // Glidende farve fra billig/lidt (mørkegrøn) over grøn og en smal gul overgang til dyr/meget (rød)
+    _scaleStops() {
+      return [[0, [52, 108, 80]], [0.28, [88, 146, 110]], [0.5, [136, 178, 134]], [0.54, [198, 172, 118]], [0.61, [194, 104, 94]], [1, [178, 72, 84]]];
+    }
     _priceColor(list) {
-      const stops = [[127, 174, 151], [168, 184, 140], [201, 178, 122], [196, 143, 116], [181, 101, 109]];
+      const stops = this._scaleStops();
       const lo = Math.min(...list), hi = Math.max(...list), mid = (lo + hi) / 2;
+      // Er værdierne næsten ens, holdes farverne på midten
       const span = Math.max(hi - lo, Math.abs(mid) * 0.25, 0.01);
-      return (v) => {
-        const x = Math.max(0, Math.min(1, 0.5 + (v - mid) / span)) * (stops.length - 1);
-        const i = Math.min(stops.length - 2, Math.floor(x)), f = x - i;
-        return `rgb(${stops[i].map((c, k) => Math.round(c + (stops[i + 1][k] - c) * f)).join(",")})`;
+      return (v, light = 0) => {
+        const x = Math.max(0, Math.min(1, 0.5 + (v - mid) / span));
+        const i = Math.max(1, stops.findIndex(([at]) => x <= at));
+        const [a0, c0] = stops[i - 1], [a1, c1] = stops[i], f = (x - a0) / (a1 - a0);
+        return `rgb(${c0.map((c, k) => { const m = c + (c1[k] - c) * f; return Math.round(m + (255 - m) * light); }).join(",")})`;
       };
     }
 
@@ -2959,6 +3000,7 @@
     }
 
     _elDate() {
+      if (this.data.use) return this.data.use.last;
       const md = this.a(this.cfg.power.eloverblik_total, "metering_date") || this.a(this.cfg.power.eloverblik_hour_prefix + "0_1", "metering_date");
       if (md) {
         const d = new Date(md);
@@ -2967,35 +3009,89 @@
       return addDays(startOfDay(new Date()), -2);
     }
 
+    // Søjlerne til den valgte opløsning. part = perioden er ikke fuldt dækket af data
+    _useRows() {
+      const U = this.data.use, per = this.ui.usePer || "hour";
+      const at = new Date(Math.min(U.last, Math.max(U.first, this.ui.useAt || U.last)));
+      const y = at.getFullYear();
+      if (per === "hour") {
+        const day = startOfDay(at), k = day.toDateString();
+        if (!U.hours[k]) this._loadUseHours(day);
+        const rows = U.hours[k].map((x) => ({ v: x.v, p: x.p, lab: pad(x.t.getHours()), tick: x.t.getHours() % 3 === 0 }));
+        return { per, at, rows, busy: U.busy === k, title: `${cap(DAYS[day.getDay()])} ${day.getDate()}. ${MON3[day.getMonth()]} ${y}`, unit: "time", prev: day > U.first, next: day < U.last };
+      }
+      const monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
+      const isoYear = (d) => addDays(monday(d), 3).getFullYear();
+      const P = {
+        day: { from: (d) => d, to: (d) => addDays(d, 1), in: (d) => d.getFullYear() === y && d.getMonth() === at.getMonth(), lab: (d) => d.getDate(), title: `${cap(MONTHS[at.getMonth()])} ${y}`, unit: "dag", span: (d) => d.getFullYear() * 12 + d.getMonth() },
+        week: { from: monday, to: (d) => addDays(d, 7), in: (d) => isoYear(d) === isoYear(at), lab: isoWeek, title: `Uger i ${isoYear(at)}`, unit: "uge", span: isoYear },
+        month: { from: (d) => new Date(d.getFullYear(), d.getMonth(), 1), to: (d) => new Date(d.getFullYear(), d.getMonth() + 1, 1), in: (d) => d.getFullYear() === y, lab: (d) => MON3[d.getMonth()], title: `Måneder i ${y}`, unit: "måned", span: (d) => d.getFullYear() },
+        year: { from: (d) => new Date(d.getFullYear(), 0, 1), to: (d) => new Date(d.getFullYear() + 1, 0, 1), in: () => true, lab: (d) => d.getFullYear(), title: "Alle år", unit: "år", span: () => 0 },
+      }[per];
+      const by = new Map();
+      for (const d of U.days) {
+        if (!P.in(d.t)) continue;
+        const k = +P.from(d.t);
+        by.set(k, (by.get(k) || 0) + d.v);
+      }
+      const rows = [...by].map(([k, v]) => {
+        const d = new Date(k);
+        return { v, t: d, lab: P.lab(d), tick: per !== "week" || isoWeek(d) % 4 === 1, part: d < U.first || P.to(d) > addDays(U.last, 1), go: { day: "hour", month: "day", year: "month" }[per] };
+      });
+      return { per, at, rows, title: P.title, unit: P.unit, prev: P.span(at) > P.span(U.first), next: P.span(at) < P.span(U.last) };
+    }
+
+    vUse() {
+      const U = this.data.use;
+      if (!U) return `<div class="between"><span class="lbl">Forbrug</span></div><div class="muted" style="font-size:13px;margin-top:14px">Venter på forbrugsdata fra Eloverblik (${esc(this.cfg.power.eloverblik_statistic || "")})</div>`;
+      const R = this._useRows(), rows = R.rows;
+      const seg = [["hour", "Time"], ["day", "Dag"], ["week", "Uge"], ["month", "Måned"], ["year", "År"]].map(([k, t]) => `<button data-a="useper" data-v="${k}" class="btn ${R.per === k ? "on" : ""}" style="height:36px;padding:0 13px;font-size:13.5px">${t}</button>`).join("");
+      const nav = (v, on, t, l) => `<button data-a="usenav" data-v="${v}" aria-label="${l}" class="btn" ${on ? "" : "disabled"} style="width:38px;height:36px;padding:0;font-size:18px;${on ? "" : "opacity:.3"}">${t}</button>`;
+      const sum = rows.reduce((a, b) => a + b.v, 0);
+      const full = rows.filter((x) => !x.part);
+      const kr = R.per === "hour" && rows.length && rows.every((x) => x.p != null) ? rows.reduce((a, b) => a + b.v * b.p, 0) : null;
+      const avg = R.per !== "hour" && full.length ? full.reduce((a, b) => a + b.v, 0) / full.length : null;
+      const L = U.last;
+      const grad = this._scaleStops().map(([at, c]) => `rgb(${c.join(",")}) ${at * 100}%`).join(",");
+      // En halv måned skal ikke ligne en sparemåned: ufærdige perioder tæller ikke med i farveskalaen
+      const color = this._priceColor((full.length ? full : rows).map((x) => x.v).concat(rows.length ? [] : [0]));
+      const max = Math.max(0.1, ...rows.map((x) => x.v)), w = 100 / (rows.length || 1);
+      const dec = R.per === "hour" || R.per === "day" ? 1 : 0;
+      const bars = rows.map((x, i) => {
+        const h = Math.max(6, (x.v / max) * 88), col = color(x.v);
+        return `<div ${x.go ? `data-a="usego" data-v="${x.go}" data-e="${+x.t}"` : ""} style="position:absolute;left:${i * w}%;width:${w}%;top:0;bottom:0;${x.go ? "cursor:pointer" : ""}">
+          <div style="position:absolute;left:50%;transform:translateX(-50%);width:86%;max-width:96px;bottom:18px;height:${h}px;box-sizing:border-box;border-radius:4px;background:${col};${x.part ? "opacity:.55;border:1.5px dashed #e8eeec" : ""}"></div>
+          <div style="position:absolute;left:-10px;right:-10px;bottom:${h + 20}px;text-align:center;font-size:${rows.length > 40 ? 10.5 : 12}px;font-weight:600;color:${color(x.v, 0.35)}">${nf(x.v, dec)}</div>
+          ${x.tick ? `<div style="position:absolute;left:-10px;right:-10px;bottom:0;text-align:center;font-size:11.5px;color:#8e8e93">${x.lab}</div>` : ""}</div>`;
+      }).join("");
+      return `<div class="between" style="gap:14px;white-space:nowrap">
+          <div class="row" style="gap:8px"><span class="lbl" style="margin-right:4px">Forbrug</span>${nav(-1, R.prev, "‹", "Tidligere")}<b style="min-width:172px;text-align:center;font-size:14.5px">${R.title}</b>${nav(1, R.next, "›", "Senere")}
+            ${R.next ? `<button data-a="usenav" data-v="0" class="btn" style="height:36px;padding:0 12px;font-size:13px">Seneste</button>` : ""}
+            <span style="font-size:14px;margin-left:8px"><b>${rows.length ? nf(sum, sum < 1000 ? 1 : 0) : "–"} kWh</b>${kr != null ? ` · <b style="color:#c9b866">${nf(kr, 0)} kr</b>` : ""}${avg != null ? `<span class="muted"> · gns. ${nf(avg, dec)} pr. ${R.unit}</span>` : ""}</span></div>
+          <div class="row" style="gap:6px">${seg}</div></div>
+        <div style="position:relative;height:126px;margin-top:6px">${bars || `<div class="muted" style="font-size:13px;padding-top:40px;text-align:center">${R.busy ? "Henter forbrug …" : "Ingen data for denne dag"}</div>`}</div>
+        <div class="between muted" style="font-size:11.5px;position:absolute;left:18px;right:18px;bottom:8px"><span>Eloverblik · data til og med ${DAYS[L.getDay()]} ${L.getDate()}. ${MON3[L.getMonth()]}${rows.some((x) => x.part) ? " · stiplet = ikke hele perioden" : ""}</span>
+          <span class="row" style="gap:7px">lavt<i style="width:110px;height:7px;border-radius:4px;background:linear-gradient(90deg,${grad})"></i>højt forbrug</span></div>`;
+    }
+
     pPower(now) {
       const P = this.cfg.power;
+      const U = this.data.use;
       const elDate = this._elDate();
-      const hours = Array.from({ length: 24 }, (_, i) => this.n(`${P.eloverblik_hour_prefix}${i}_${i + 1}`));
-      const total = this.n(P.eloverblik_total) ?? (hours.some((x) => x != null) ? hours.reduce((a, b) => a + (b || 0), 0) : null);
-      const prices = this.data.elHist || [];
+      const uh = U?.hours[U.last.toDateString()] || [];
+      const hours = uh.length ? uh.map((x) => x.v) : Array.from({ length: 24 }, (_, i) => this.n(`${P.eloverblik_hour_prefix}${i}_${i + 1}`));
+      const total = (U ? U.days[U.days.length - 1].v : this.n(P.eloverblik_total)) ?? (hours.some((x) => x != null) ? hours.reduce((a, b) => a + (b || 0), 0) : null);
+      const prices = uh.length ? uh.map((x) => x.p) : this.data.elHist || [];
       const kr = hours.map((k, i) => (k != null && prices[i] != null ? k * prices[i] : null));
       const krSum = kr.some((x) => x != null) ? kr.reduce((a, b) => a + (b || 0), 0) : null;
       let peak = -1, peakV = -1;
-      hours.forEach((v, i) => v != null && v > peakV && ((peakV = v), (peak = i)));
-      const year = this.n(P.year_total);
-      const doy = Math.max(1, Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400000));
+      hours.forEach((v, i) => v != null && v > peakV && ((peakV = v), (peak = uh.length ? uh[i].t.getHours() : i)));
+      // Året gøres op til og med det seneste døgn med data, så snittet ikke trækkes ned af de manglende dage
+      const yEnd = U ? U.last : now, yNo = yEnd.getFullYear();
+      const year = U ? U.days.filter((x) => x.t.getFullYear() === yNo).reduce((a, b) => a + b.v, 0) : this.n(P.year_total);
+      const doy = Math.max(1, Math.round((startOfDay(yEnd) - new Date(yNo, 0, 1)) / 86400000) + (U ? 1 : 0));
       const perDay = year != null ? year / doy : null;
-      const ps = prices.filter((x) => x != null);
-      const color = this._priceColor(ps.length ? ps : [0]);
-      const maxK = Math.max(0.1, ...hours.map((x) => x || 0));
-      const bw = 100 / 24;
       const dayTxt = `${cap(DAYS[elDate.getDay()])} ${elDate.getDate()}. ${MON3[elDate.getMonth()]}`;
-      let cons = `<div style="position:relative;height:150px;margin-top:10px">`;
-      hours.forEach((v, i) => {
-        if (v == null) return;
-        const p = prices[i];
-        const col = p == null ? "#4d5a56" : color(p);
-        const hh = Math.max(14, (v / maxK) * 110);
-        cons += `<div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:18px;height:${hh}px;background:${col};border-radius:4px"></div>
-          <div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:${hh + 22}px;text-align:center;font-size:12px;color:#bbb">${kr[i] != null ? nf(kr[i], kr[i] >= 2.95 ? 0 : 1) : nf(v, 1)}</div>`;
-        if (i % 3 === 0) cons += `<div style="position:absolute;left:${i * bw}%;width:${bw * 0.88}%;bottom:0;text-align:center;font-size:11.5px;color:#8e8e93">${pad(i)}</div>`;
-      });
-      cons += `</div>`;
       return `
       <div class="card" style="left:0;top:0;width:411px;height:229px">${this.vPrice(now)}</div>
       <div class="card" style="left:419px;top:0;width:411px;height:229px">
@@ -3007,7 +3103,7 @@
         ${this.vSolar()}
       </div>
       <div class="card" style="left:837px;top:0;width:411px;height:229px">
-        <div class="between"><span class="lbl">${now.getFullYear()} indtil nu</span><span class="muted" style="font-size:12.5px">kWh</span></div>
+        <div class="between"><span class="lbl">${yNo} indtil nu</span><span class="muted" style="font-size:12.5px">${U ? `til ${yEnd.getDate()}. ${MON3[yEnd.getMonth()]}` : "kWh"}</span></div>
         <div class="row" style="align-items:baseline;gap:8px;margin-top:10px"><span class="big" style="font-size:40px">${nf(year, 0)}</span><span class="muted" style="font-size:16px">kWh</span></div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px;margin-top:12px">
           <div class="tile"><div class="v" style="font-size:17px">${nf(perDay, 1)}</div><div class="k" style="font-size:11.5px">kWh pr. døgn</div></div>
@@ -3017,8 +3113,7 @@
       </div>
       <div class="card" style="left:0;top:238px;width:1248px;height:190px"><div class="lbl">Elpris · i dag og i morgen</div><div style="margin-top:18px">${this.vPriceBars(now, 120)}</div></div>
       <div class="card" style="left:0;top:437px;width:1248px;height:211px">
-        <div class="between"><span class="lbl">Forbrug pr. time · ${esc(dayTxt)}</span><span class="muted" style="font-size:12px">tal = kr for timen · højde = kWh · farve = elpris, fra billig (grøn) til dyr (rød)</span></div>
-        ${cons}
+        ${this.vUse()}
       </div>`;
     }
 
@@ -5846,6 +5941,20 @@
           this.data.vac = null;
           this.ui.dialog = "vacation";
           this._loadVacation();
+          break;
+        case "useper":
+          this.ui.usePer = v;
+          break;
+        case "usenav": {
+          const at = this._useRows().at, per = this.ui.usePer || "hour", n = +v;
+          // Måneds- og årsskift går via den 1., så fx 31. marts ikke springer februar over
+          const to = !n ? null : per === "hour" ? addDays(at, n) : per === "day" ? new Date(at.getFullYear(), at.getMonth() + n, 1) : new Date(addDays(at, per === "week" ? 3 - ((at.getDay() + 6) % 7) : 0).getFullYear() + n, 0, per === "week" ? 4 : 1);
+          this.ui.useAt = to && to < this.data.use.last ? to : null;
+          break;
+        }
+        case "usego": // tryk på en søjle: år → måneder → dage → timer
+          this.ui.usePer = v;
+          this.ui.useAt = new Date(Math.max(+ent, this.data.use.first));
           break;
         case "vacnav":
           this.ui.vacYear += +v;
