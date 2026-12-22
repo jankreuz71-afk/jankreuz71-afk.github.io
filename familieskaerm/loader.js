@@ -1,3 +1,6 @@
 // Familieskærm-loader: henter altid den nyeste familieskaerm.js (uden browser-cache),
 // så nye versioner vises ved næste genindlæsning af siden.
-await import(new URL("./familieskaerm.js?t=" + Date.now(), import.meta.url).href);
+const fresh = (file) => import(new URL(`./${file}?t=${Date.now()}`, import.meta.url).href);
+// Fotos er et tillæg: kan det ikke hentes, skal resten af skærmen stadig virke.
+await fresh("fotos.js").catch((e) => console.warn("Familieskærm: fotos.js", e));
+await fresh("familieskaerm.js");

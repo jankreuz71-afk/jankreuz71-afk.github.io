@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.60";
+  const VERSION = "0.61";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -305,6 +305,7 @@
     ["car", "Bil"],
     ["appl", "Apparater"],
     ["music", "Underholdning"],
+    ["photo", "Fotos"], // vises først, når SmugMug-integrationen svarer (se fotos.js)
   ];
   const SUBS = {
     cal: [["cal", "Kalender"], ["map", "Vænget"]],
@@ -751,6 +752,8 @@
         `<circle cx="12" cy="12" r="10" fill="currentColor"/><g fill="none" stroke="#141416" stroke-width="1.9" stroke-linecap="round"><path d="M6.6 9.2c3.8-1.1 7.6-.8 10.9.9"/><path d="M7.2 12.4c3.2-.9 6.3-.6 9 .8"/><path d="M7.8 15.4c2.6-.7 5-.5 7.2.6"/></g>`,
         s
       ),
+    photo: (s) =>
+      svg(`<path fill="currentColor" fill-rule="evenodd" d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4zM8.3 7.2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8zM5.5 17.3h13.2l-4.6-6.1-3.4 4.2-1.9-2z"/>`, s),
     ball: (s) =>
       svg(
         `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="m12 7.6 3.3 2.4-1.3 3.9h-4L8.7 10z"/><g stroke="currentColor" stroke-width="1.6"><path d="M12 7.6V3.4M15.3 10l3.9-1.3M14 13.9l2.4 3.4M10 13.9l-2.4 3.4M8.7 10 4.8 8.7"/></g>`,
@@ -1186,6 +1189,7 @@
       window.removeEventListener("resize", this._fit);
       clearInterval(this._tick);
       clearInterval(this._slow);
+      this._photos?.stop();
       (this._unsubs || []).forEach((u) => typeof u === "function" && u());
       this._unsubs = [];
       this._inited = false;
@@ -1263,7 +1267,17 @@
       this._slow = setInterval(() => this._loadSlow(), 10 * 60 * 1000);
     }
 
+    // Fotos (SmugMug): fanen dukker op, når integrationen familie_smugmug findes i Home Assistant
+    async _loadPhotos() {
+      if (!globalThis.FSPhotos) return;
+      this._photos ||= new globalThis.FSPhotos(this);
+      const had = this._photos.available;
+      await this._photos.refresh();
+      if (had !== this._photos.available) this._schedule();
+    }
+
     async _loadSlow() {
+      this._loadPhotos();
       await Promise.all([this._loadEvents(), this._loadTodo(), this._loadElHist(), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
       this._schedule();
     }
@@ -1581,7 +1595,11 @@
 
     _everyMinute() {
       const idle = (this.cfg.screensaver.idle_minutes || 5) * 60000;
-      if (this.cfg.screensaver.enabled && !this.saver && !this.ui.dialog && Date.now() - this.lastTouch > idle) this.saver = true;
+      if (this._photos?.frame) return; // fotorammen dækker skærmen
+      if (this.cfg.screensaver.enabled && !this.saver && !this.ui.dialog && Date.now() - this.lastTouch > idle) {
+        if (this._photos?.available && this._photos.settings.saver && this._photos.status.photos) return void this._photos.play({ saver: true });
+        this.saver = true;
+      }
       this._render();
     }
 
@@ -1836,9 +1854,9 @@
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
-        <nav>${PAGES.map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -1851,7 +1869,8 @@
       if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; bgEl = this._calBg(sd, now); }
       mainEl.classList.toggle("season", this.page === "cal");
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
-      mainEl.innerHTML = html;
+      if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
+      else mainEl.innerHTML = html;
       // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
       const oldBg = this.stage.querySelector(".seasonbg");
       if (oldBg && oldBg !== bgEl) oldBg.remove();
@@ -3539,6 +3558,9 @@
     }
 
     // UniFi: finder selv alt udstyr via entitetsregistret (UniFi Network Plus eller den indbyggede UniFi Network)
+    pPhoto() {
+      return `<div class="card" style="inset:0;display:flex;align-items:center;justify-content:center;color:#a7a7ad">Fotos er ikke sat op i Home Assistant endnu</div>`;
+    }
     pNet(now) {
       const N = this.cfg.network || {};
       const H = this._hass;
