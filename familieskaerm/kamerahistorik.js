@@ -21,6 +21,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const to = (n) => String(n).padStart(2, "0");
   const dag = (n) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n); };
+  const siden = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? "Lige nu" : m < 60 ? `${m} min siden` : `${Math.floor(m / 60)} t siden`; };
+  const vent = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const varighed = (s) => (s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}` : `${s} s`);
 
   // "12/22/26 03:48:20 1m 20s Object Detection - Animal, Person" → tidspunkt, længde og typer
@@ -50,6 +52,98 @@
   }
   const arloType = (o) => (/person/i.test(o || "") ? "person" : /animal/i.test(o || "") ? "dyr" : /vehicle/i.test(o || "") ? "bil" : "andet");
 
+  // ---- Find det øjeblik i en optagelse, hvor Protects lille billede er taget.
+  // Protect oplyser ikke tidspunktet, men billedet er et kvadratisk udsnit af optagelsen og kan derfor genkendes i den
+  const FØR = 5; // så mange sekunder før billedet starter afspilningen
+  const FB = 256; // bredde på de små gråtonebilleder, der sammenlignes
+  const lærred = document.createElement("canvas");
+  function gråt(kilde, b, h) {
+    lærred.width = b; lærred.height = h;
+    const g = lærred.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingQuality = "high";
+    g.drawImage(kilde, 0, 0, b, h);
+    const d = g.getImageData(0, 0, b, h).data, ud = new Float32Array(b * h);
+    for (let i = 0; i < ud.length; i++) ud[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    return ud;
+  }
+  // Ligheden (-1 til 1) mellem mønstret m (n×n) og feltet i billedet f ved x,y. Hvert spring'te punkt måles
+  function lighed(m, n, f, fb, x, y, spring) {
+    let a = 0, aa = 0, b = 0, bb = 0, ab = 0, k = 0;
+    for (let j = 0; j < n; j += spring)
+      for (let i = 0; i < n; i += spring) {
+        const u = m[j * n + i], v = f[(y + j) * fb + x + i];
+        a += u; aa += u * u; b += v; bb += v * v; ab += u * v; k++;
+      }
+    const q = Math.sqrt((aa - (a * a) / k) * (bb - (b * b) / k));
+    return q > 1 ? (ab - (a * b) / k) / q : 0;
+  }
+  // Spiller optagelsen hurtigt igennem uden for synet og gemmer små gråtonebilleder
+  async function skim(url, stop) {
+    const v = document.createElement("video");
+    if (!v.requestVideoFrameCallback) return null;
+    Object.assign(v, { muted: true, playsInline: true, preload: "auto", src: url });
+    v.setAttribute("playsinline", "");
+    v.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none";
+    document.body.append(v);
+    try {
+      return await new Promise((ok) => {
+        const ud = [];
+        let h = 0, sidst = Date.now();
+        const slut = (x) => { clearInterval(ur); ok(x); };
+        const ur = setInterval(() => { if (stop() || Date.now() - sidst > 6000) slut(null); }, 300);
+        const billede = (_, m) => {
+          sidst = Date.now();
+          h ||= Math.round((FB * v.videoHeight) / v.videoWidth);
+          if (!ud.length || m.mediaTime - ud[ud.length - 1].t > 0.18) ud.push({ t: m.mediaTime, f: gråt(v, FB, h) });
+          v.requestVideoFrameCallback(billede);
+        };
+        v.requestVideoFrameCallback(billede);
+        v.onended = () => slut(ud.length ? { h, ud } : null);
+        v.onerror = () => slut(null);
+        v.playbackRate = v.defaultPlaybackRate = 8;
+        v.play().catch(() => slut(null));
+      });
+    } finally { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); }
+  }
+  // → sekunder inde i optagelsen, eller null når billedet ikke kan genkendes
+  async function findBillede(url, mini, stop) {
+    const s = await skim(url, stop);
+    if (!s) return null;
+    const { h, ud } = s, mønstre = new Map();
+    const mønster = (n) => mønstre.get(n) || (mønstre.set(n, gråt(mini, n, n)), mønstre.get(n));
+    // 1) Groft, i halv størrelse og cirka ét billede i sekundet: hvor i billedet er udsnittet, og hvor stort er det?
+    const hb = FB / 2, hh = h >> 1;
+    let bedst = { l: 0 }, næste = 0;
+    for (const b of ud) {
+      if (b.t < næste) continue;
+      næste = b.t + 0.9;
+      const f = new Float32Array(hb * hh);
+      for (let y = 0; y < hh; y++) for (let x = 0; x < hb; x++) { const i = y * 2 * FB + x * 2; f[y * hb + x] = (b.f[i] + b.f[i + 1] + b.f[i + FB] + b.f[i + FB + 1]) / 4; }
+      for (let n = 14; n <= hh; n = Math.max(n + 1, Math.round(n * 1.1))) {
+        const m = mønster(n), trin = n > 28 ? 2 : 1, spring = n > 40 ? 3 : n > 20 ? 2 : 1;
+        for (let y = 0; y <= hh - n; y += trin) for (let x = 0; x <= hb - n; x += trin) { const l = lighed(m, n, f, hb, x, y, spring); if (l > bedst.l) bedst = { l, x, y, n, b }; }
+      }
+      await vent(0);
+      if (stop()) return null;
+      if (bedst.l > 0.95) break;
+    }
+    if (bedst.l < 0.5) return null;
+    // 2) Fint: ret udsnittet til i fuld størrelse
+    let fin = { l: 0 };
+    for (let n = bedst.n * 2 - 8; n <= bedst.n * 2 + 8; n++)
+      for (let y = bedst.y * 2 - 6; y <= bedst.y * 2 + 6; y++)
+        for (let x = bedst.x * 2 - 6; x <= bedst.x * 2 + 6; x++) {
+          if (n < 20 || x < 0 || y < 0 || x + n > FB || y + n > h) continue;
+          const l = lighed(mønster(n), n, bedst.b.f, FB, x, y, n > 60 ? 3 : 2);
+          if (l > fin.l) fin = { l, x, y, n };
+        }
+    if (!fin.l) return null;
+    // 3) Kameraet står stille, så udsnittet ligger samme sted hele vejen: find det billede, der ligner mest
+    let top = { l: 0 };
+    for (const b of ud) { const l = lighed(mønster(fin.n), fin.n, b.f, FB, fin.x, fin.y, 1); if (l > top.l) top = { l, t: b.t }; }
+    return top.l > 0.85 ? Math.round(top.t * 10) / 10 : null;
+  }
+
   const CSS = `
   .kh { position:absolute; inset:0 0 auto 0; height:648px; }
   .kh .card { padding:14px 18px; }
@@ -68,11 +162,13 @@
   .kh .t { margin-left:auto; font-size:12.5px; font-weight:600; text-align:right; }
   .kh .tom { padding:30px 14px; color:#a7a7ad; font-size:14.5px; line-height:1.5; text-align:center; }
   .kh .skærm { position:absolute; left:18px; right:18px; top:56px; bottom:18px; border-radius:12px; background:#0b0d0d; overflow:hidden; display:flex; align-items:center; justify-content:center; }
-  .khs { display:grid; grid-template-columns:repeat(4,1fr); grid-auto-rows:98px; gap:6px; height:202px; overflow:hidden; }
+  .khs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:102px; gap:6px; height:426px; overflow-y:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; border-radius:10px; }
+  .khs::-webkit-scrollbar { display:none; }
   .khs button { position:relative; border-radius:10px; overflow:hidden; background:#111; }
   .khs .m { display:block; height:100%; }
   .khs img { width:100%; height:100%; object-fit:contain; display:block; }
-  .khs .n { position:absolute; left:0; right:0; bottom:0; padding:10px 6px 4px; font-size:11px; font-weight:600; text-align:left; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:linear-gradient(transparent,rgba(0,0,0,.85)); }
+  .khs .n { position:absolute; left:0; right:0; bottom:0; padding:16px 7px 5px; font-size:10.5px; line-height:1.3; font-weight:500; text-align:left; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:linear-gradient(transparent,rgba(0,0,0,.85)); }
+  .khs .n b { display:block; font-size:12.5px; font-weight:700; }
   .khs .n i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:4px; }
   .khs .tom { grid-column:1/-1; padding:20px 0; color:#a7a7ad; font-size:13.5px; }
   .kh video { width:100%; height:100%; object-fit:contain; display:block; }`;
@@ -81,6 +177,8 @@
     constructor(host) {
       Object.assign(this, { host, dage: 0, type: "alle", kamera: "", vis: SIDE, valgt: null, poster: [], fejl: [], henter: false, tur: 0, hentet: 0, lyd: false });
       this.signeret = new Map();
+      this.tider = new Map(); // id → sekunder inde i optagelsen, hvor det lille billede er taget (null = ukendt)
+      try { this.tider = new Map(JSON.parse(localStorage.getItem("fs_kamera_tider") || "[]")); } catch (e) { /* starter forfra */ }
     }
     ws(besked) { return this.host._hass.callWS(besked); }
 
@@ -179,6 +277,7 @@
         this.småEl.innerHTML = `<style>${CSS}</style><div class="khs"><div class="tom">Henter billeder …</div></div>`;
       }
       if (this.småEl.parentNode !== parent) parent.replaceChildren(this.småEl);
+      this.småEl.querySelectorAll("[data-t]").forEach((b) => { const t = siden(+b.dataset.t); if (b.textContent !== t) b.textContent = t; });
       if (!this.småHenter && Date.now() - (this.småTid || 0) > 120000) this.hentSmå();
     }
     async hentSmå() {
@@ -187,24 +286,71 @@
       const nej = (e) => (console.warn("Familieskærm: små billeder", e), (fejl = true), []);
       const dele = await Promise.all([0, 1].flatMap((n) => [this.protect(dag(n)).catch(nej), ...this.kameraer.filter((c) => c.source === "Arlo").map((c) => this.arlo(c, dag(n)).catch(nej))]));
       Object.assign(this, { småHenter: false, småTid: Date.now() });
-      const alle = dele.flat().filter((p) => p.mini && p.tid > Date.now() - 864e5 && ["person", "dyr", "bil"].includes(p.typer[0])).sort((a, b) => b.tid - a.tid);
+      const alle = dele.flat().filter((p) => p.mini && p.tid > Date.now() - 864e5 && p.typer[0] !== "lyd").sort((a, b) => b.tid - a.tid);
       if (fejl && !alle.length && this.små.length) return; // behold de billeder, der allerede vises
       // Samme kamera og type inden for 10 minutter vises kun én gang
-      const set = [];
-      for (const p of alle) if (!set.some((q) => q.kamera === p.kamera && q.typer[0] === p.typer[0] && q.tid - p.tid < 6e5)) set.push(p);
-      // Mindst tre af hver type, hvis de findes, så mange personer ikke skubber kattene ud. Resten er de nyeste
-      const først = ["person", "dyr", "bil"].flatMap((t) => set.filter((p) => p.typer.includes(t)).slice(0, t === "bil" ? 1 : 3));
-      const valgte = [...new Set([...først, ...set])].slice(0, 8).sort((a, b) => b.tid - a.tid);
+      const tynd = (liste, ms) => liste.reduce((ud, p) => (ud.some((q) => q.kamera === p.kamera && q.typer[0] === p.typer[0] && q.tid - p.tid < ms) ? ud : [...ud, p]), []);
+      const kendte = tynd(alle.filter((p) => p.typer[0] !== "andet"), 6e5).slice(0, 48);
+      // Er der få personer og dyr, fyldes felterne op med anden bevægelse
+      const andet = kendte.length < 16 ? tynd(alle.filter((p) => p.typer[0] === "andet"), 18e5).slice(0, 16 - kendte.length) : [];
+      const valgte = [...kendte, ...andet].sort((a, b) => b.tid - a.tid);
       const boks = this.småEl.querySelector(".khs");
-      if (valgte.length && valgte.map((p) => p.id).join() === this.små.map((p) => p.id).join()) return;
+      if (valgte.length && valgte.map((p) => p.id).join() === this.små.map((p) => p.id).join()) return this.forbered();
+      valgte.forEach((p) => (p.lille = true));
       this.små = valgte;
       boks.innerHTML = valgte.length
         ? valgte.map((p) => {
             const t = new Date(p.tid);
-            return `<button data-a="camlog" data-v="${esc(p.kamera)}" data-p="${esc(p.id)}" aria-label="${esc(`${ENKELT[p.typer[0]]}, ${p.navn}`)}"><span class="m" data-m="${esc(p.id)}"></span><span class="n">${p.typer.map((x) => `<i style="background:${FARVE[x]}"></i>`).join("")}${to(t.getHours())}.${to(t.getMinutes())} ${esc(p.navn)}</span></button>`;
+            return `<button data-a="camlog" data-v="${esc(p.kamera)}" data-p="${esc(p.id)}" aria-label="${esc(`${ENKELT[p.typer[0]]}, ${p.navn}`)}"><span class="m" data-m="${esc(p.id)}"></span><span class="n"><b data-t="${p.tid}">${siden(p.tid)}</b>${p.typer.map((x) => `<i style="background:${FARVE[x]}"></i>`).join("")}${to(t.getHours())}.${to(t.getMinutes())} ${esc(p.navn)}</span></button>`;
           }).join("")
-        : `<div class="tom">${fejl ? "Billederne kunne ikke hentes. Der prøves igen om lidt" : "Ingen personer eller dyr det seneste døgn"}</div>`;
-      boks.querySelectorAll(".m").forEach((m) => this.miniature(m, valgte));
+        : `<div class="tom">${fejl ? "Billederne kunne ikke hentes. Der prøves igen om lidt" : "Ingen bevægelse det seneste døgn"}</div>`;
+      boks.scrollTop = 0;
+      this.småØje?.disconnect();
+      this.småØje = new IntersectionObserver((r) => r.forEach((x) => { if (x.isIntersecting) { this.småØje.unobserve(x.target); this.miniature(x.target, valgte); } }), { root: boks, rootMargin: "150px" });
+      boks.querySelectorAll(".m").forEach((m) => this.småØje.observe(m));
+      this.forbered();
+    }
+    // Finder øjeblikket på forhånd for de billeder, der er fremme på skærmen, så et tryk virker med det samme
+    async forbered() {
+      if (this.forbereder) return;
+      this.forbereder = true;
+      const fri = () => this.småEl.isConnected && !document.hidden;
+      for (const p of this.små.slice(0, 16)) {
+        await vent(1500);
+        if (!fri()) break;
+        if (!p.sign || this.tider.has(p.id)) continue;
+        let url;
+        try { url = await this.klip(p); await this.øjeblik(p, url, () => !fri()); } catch (e) { /* prøves igen næste gang */ }
+        if (url) URL.revokeObjectURL(url);
+      }
+      this.forbereder = false;
+    }
+    async øjeblik(p, url, stop) {
+      if (this.tider.has(p.id)) return this.tider.get(p.id);
+      const mini = new Image();
+      mini.src = (await this.ws({ type: "auth/sign_path", path: p.mini.split("?")[0], expires: 600 })).path;
+      await mini.decode();
+      const t = await findBillede(url, mini, stop);
+      if (stop()) return null;
+      this.tider.set(p.id, t);
+      if (this.tider.size > 150) this.tider.delete(this.tider.keys().next().value);
+      try { localStorage.setItem("fs_kamera_tider", JSON.stringify([...this.tider])); } catch (e) { /* huskes kun, til siden genindlæses */ }
+      return t;
+    }
+    // Henter Protect-optagelsen, så der kan springes i den. Fra de små billeder tages lidt med før hændelsen
+    async klip(p) {
+      let vej = (await this.ws({ type: "media_source/resolve_media", media_content_id: p.id })).url;
+      const dele = vej.split("?")[0].split("/"), n = dele.length;
+      if (p.lille && dele[n - 5] === "video") {
+        const iso = (t) => encodeURIComponent(new Date(t).toISOString().replace(/\.\d+Z$/, "+00:00"));
+        const fra = (p.fra ?? p.tid) - (FØR + 1) * 1000;
+        dele[n - 2] = iso(fra);
+        dele[n - 1] = iso(Math.min(fra + 180000, Math.max(p.til || 0, p.tid + p.sek * 1000) + 1000));
+        vej = (await this.ws({ type: "auth/sign_path", path: dele.join("/"), expires: 600 })).path;
+      } else if (p.sek > 180) return vej; // lange optagelser afspilles direkte
+      const svar = await fetch(vej);
+      if (!svar.ok) throw new Error(`Protect svarede ${svar.status}`);
+      return URL.createObjectURL(await svar.blob());
     }
 
     async miniature(m, fra = this.poster) {
@@ -240,11 +386,23 @@
       skærm.innerHTML = `<div class="tom">Henter optagelsen …</div>`;
       const fejl = () => { if (nr === this.spil) skærm.innerHTML = `<div class="tom">Optagelsen kunne ikke hentes. Den kan være slettet.</div>`; };
       try {
-        const url = p.url || (await this.ws({ type: "media_source/resolve_media", media_content_id: p.id })).url;
-        if (nr !== this.spil) return;
+        const url = p.url || (await this.klip(p));
+        const smid = () => url.startsWith("blob:") && URL.revokeObjectURL(url);
+        if (nr !== this.spil) return smid();
+        let start = 0;
+        if (p.lille && p.sign) {
+          if (!this.tider.has(p.id)) skærm.innerHTML = `<div class="tom">Finder øjeblikket på billedet …</div>`;
+          start = Math.max(0, ((await this.øjeblik(p, url, () => nr !== this.spil).catch(() => null)) || 0) - FØR);
+          if (nr !== this.spil) return smid();
+        }
         const v = document.createElement("video");
         Object.assign(v, { controls: true, playsInline: true, autoplay: true, muted: true, src: url });
         v.setAttribute("playsinline", "");
+        if (start) v.addEventListener("loadedmetadata", () => { v.currentTime = start; }, { once: true });
+        this.smid?.();
+        this.smid = smid;
+        // Arlos nyeste kamera optager i et format (HEVC), som nogle computere kun afspiller lyden af
+        v.addEventListener("playing", () => { if (!v.videoWidth && nr === this.spil) titel.lastElementChild.textContent = "Kun lyd her: browseren kan ikke vise dette videoformat. Prøv på iPad'en"; }, { once: true });
         v.addEventListener("error", fejl);
         v.addEventListener("timeupdate", () => { if (v.isConnected) this.host.lastTouch = Date.now(); }); // pauseskærmen venter, mens der afspilles
         skærm.replaceChildren(v);

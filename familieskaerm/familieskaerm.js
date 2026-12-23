@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.97";
+  const VERSION = "0.98";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2580,7 +2580,7 @@
       }
       this._robotFill(mainEl);
       const snaps = mainEl.querySelector("[data-snaps]");
-      if (snaps) (this._camlog ||= new globalThis.FSKameraHistorik(this)).billeder(snaps, this._cams());
+      if (snaps && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).billeder(snaps, this._cams());
       if (this.page === "home" && this._photos?.available) mainEl.querySelector("[data-memories]")?.replaceWith(this._photos.memories());
       // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
       const oldBg = this.stage.querySelector(".seasonbg");
@@ -5035,6 +5035,14 @@
       const cams = this._cams();
       const big = this.ui.cam && cams.find((c) => c.entity === this.ui.cam);
       const ratio = (c) => this._camRatio?.[c.entity] || 16 / 9; // måles, når billedet er hentet
+      // Seneste bevægelse pr. kamera: sensor og kamera hører sammen, når de sidder på samme enhed
+      const hist = !!globalThis.FSKameraHistorik;
+      const dev = (e) => this._hass.entities?.[e]?.device_id;
+      const sensors = [...new Set([...(H.motion || []).map((m) => m.entity), ...Object.keys(this._hass.states).filter((e) => e.startsWith("binary_sensor.") && ["motion", "occupancy"].includes(this.a(e, "device_class")))])];
+      const moved = (c) => {
+        const st = sensors.filter((e) => dev(e) && dev(e) === dev(c.entity)).map((e) => this.s(e)).filter((x) => x && ["on", "off"].includes(x.state));
+        return st.some((x) => x.state === "on") ? "on" : st.map((x) => x.last_changed).sort().pop();
+      };
       const camImg = (c, w, h) => {
         const st = this.s(c.entity);
         const pic = st?.attributes?.entity_picture;
@@ -5042,10 +5050,12 @@
         const src = off ? "" : esc(pic.startsWith("data:") ? pic : pic + (pic.includes("?") ? "&" : "?") + "_=" + tick);
         // Passer billedet ikke helt til feltet, fyldes kanten med det samme billede sløret. Selve billedet vises helt
         const fill = Math.abs(w / h / ratio(c) - 1) > 0.02 ? `<img src="${src}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px) brightness(.55);transform:scale(1.15)">` : "";
-        return `<button data-a="cam" data-v="${esc(c.entity)}" style="position:relative;display:block;flex:none;width:${w}px;height:${h}px;border-radius:12px;overflow:hidden;background:#111">
+        const t = moved(c);
+        const log = hist && !big ? `<button data-a="camlog" data-v="${esc(c.entity)}" aria-label="Historik for ${esc(c.name)}" style="position:absolute;left:8px;top:7px;background:rgba(0,0,0,.6);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:600;color:#dfe9e6">${w > 250 ? "Historik" : ""}${t ? `${w > 250 ? " · " : ""}${t === "on" ? "nu" : ago(t).replace(w > 250 ? "" : " siden", "")}` : w > 250 ? "" : "Historik"} ›</button>` : "";
+        return `<div style="position:relative;flex:none"><button data-a="cam" data-v="${esc(c.entity)}" style="position:relative;display:block;flex:none;width:${w}px;height:${h}px;border-radius:12px;overflow:hidden;background:#111">
           ${off ? `<div class="muted" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px">Kamera offline</div>` : `${fill}<img src="${src}" data-cam="${esc(c.entity)}" alt="" style="position:relative;display:block;width:100%;height:100%;object-fit:contain">`}
           <span style="position:absolute;left:10px;bottom:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600">${esc(c.name)}</span>
-          ${c.source ? `<span style="position:absolute;right:10px;top:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;font-size:11.5px;color:${c.source === "Arlo" ? "#9fd3c7" : "#8fb8f0"}">${esc(c.source)}</span>` : ""}</button>`;
+          ${c.source ? `<span style="position:absolute;right:10px;top:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;font-size:11.5px;color:${c.source === "Arlo" ? "#9fd3c7" : "#8fb8f0"}">${esc(c.source)}</span>` : ""}</button>${log}</div>`;
       };
       let camHtml, camW = 789; // camW = billedblokkens bredde; kortet følger med, og højre side får resten
       if (!cams.length) camHtml = `<div class="muted" style="margin-top:14px;font-size:14px">Ingen kameraer endnu. Tilføj UniFi Protect og Arlo i Home Assistant – så dukker de op her af sig selv.</div>`;
@@ -5074,32 +5084,6 @@
             })
             .join("")
         : `<div class="muted" style="font-size:13.5px">Tilføj personer i Home Assistant, og knyt telefonerne fra UniFi til dem</div>`;
-      // bevægelse
-      // "Gårdsplads Motion Gårdsplads" og "G4 Stue Bevægelse" → kun stedets navn
-      const motName = (t) => {
-        const q = t.split(/\s*(?:motion|bevægelse)\s*/i).filter(Boolean);
-        return [...new Set(q)].join(" ") || t;
-      };
-      const motCfg = (H.motion || []).filter((m) => this.s(m.entity));
-      motCfg.push(
-        ...Object.keys(this._hass.states)
-          .filter((e) => e.startsWith("binary_sensor.") && ["motion", "occupancy"].includes(this.a(e, "device_class")) && !motCfg.some((m) => m.entity === e))
-          .map((e) => ({ entity: e, name: motName(this.a(e, "friendly_name") || e) }))
-      );
-      const mot = motCfg.map((m) => ({ ...m, st: this.s(m.entity) })).filter((m) => m.st).sort((a, b) => new Date(b.st.last_changed) - new Date(a.st.last_changed));
-      // Hver linje åbner kameraets egen historik. Sensor og kamera hører sammen, når de sidder på samme enhed
-      const hist = !!globalThis.FSKameraHistorik;
-      const dev = (e) => this._hass.entities?.[e]?.device_id;
-      const camOf = (m) => cams.find((c) => (dev(m.entity) && dev(c.entity) === dev(m.entity)) || c.name === m.name);
-      const line = (c, name, st) => `<button ${hist && c ? `data-a="camlog" data-v="${esc(c.entity)}"` : "disabled"} class="between" style="height:36px;padding:0 10px;border-radius:10px;background:rgba(0,0,0,.18);font-size:13px;gap:6px;min-width:0">
-          <span class="ellipsis" style="font-weight:600"><span style="color:${st?.state === "on" ? "#b9737b" : "#5a5a60"}">●</span> ${esc(name)}</span>
-          <span class="muted" style="flex:none;font-size:12px">${!st ? "" : st.state === "on" ? "nu" : ago(st.last_changed).replace(" siden", "")}${hist && c ? ` <b style="color:#8fb3ad">›</b>` : ""}</span></button>`;
-      const seen = new Set();
-      const lines = mot.map((m) => ({ m, c: camOf(m) })).filter(({ c }) => !c || (!seen.has(c.entity) && seen.add(c.entity))).map(({ m, c }) => line(c, c?.name || m.name, m.st));
-      lines.push(...cams.filter((c) => !seen.has(c.entity)).map((c) => line(c, c.name)));
-      const motHtml = lines.length
-        ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:8px">${lines.slice(0, 8).join("")}</div>`
-        : `<div class="muted" style="font-size:13.5px;margin-top:6px">Kommer fra UniFi Protect og Arlo</div>`;
       const dot = (col, t) => `<span style="margin-left:10px"><span style="color:${col}">●</span> ${t}</span>`;
       return `
       <div class="card" style="left:0;top:0;width:${camW + 38}px;height:648px">
@@ -5110,13 +5094,10 @@
         <div class="lbl">Hvem er hjemme</div>
         <div class="row" style="gap:10px;margin-top:12px;overflow:hidden">${pplHtml}</div>
       </div>
-      <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:${hist ? 226 : 490}px">
-        <div class="between"><span class="lbl">Seneste bevægelse</span>${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="" class="pill accent">Se historik</button>` : `<span class="muted" style="font-size:12.5px">Protect · Arlo</span>`}</div>
-        ${motHtml}
-      </div>
-      ${hist ? `<div class="card" style="left:${camW + 46}px;top:392px;width:${1202 - camW}px;height:256px">
-        <div class="between" style="margin-bottom:8px"><span class="lbl">Seneste døgn</span><span class="muted" style="font-size:12px">${dot("#abd6df", "Person")}${dot("#c9b866", "Dyr")}${dot("#8fb3ad", "Køretøj")}</span></div>
-        <div data-snaps></div></div>` : ""}`;
+      <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:490px">
+        <div class="between" style="height:22px;margin-bottom:8px"><span class="lbl">Seneste døgn</span><span class="muted" style="font-size:12px">${dot("#abd6df", "Person")}${dot("#c9b866", "Dyr")}${dot("#8fb3ad", "Køretøj")}${dot("#a7a7ad", "Andet")}</span></div>
+        <div data-snaps>${hist ? "" : `<span class="muted" style="font-size:13.5px">Billederne kunne ikke indlæses</span>`}</div>
+      </div>`;
     }
 
     pMap(now) {
