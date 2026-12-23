@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.02";
+  const VERSION = "1.03";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1018,6 +1018,11 @@
   const DAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
   const DAYS_SHORT = ["søn", "man", "tir", "ons", "tor", "fre", "lør"];
   const MONTHS = ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"];
+  // Søjler og målere på alle faner deler de samme dæmpede toner: lavt/godt, normalt, over middel, højt/kritisk
+  const TONE = { low: "#5b8a78", mid: "#73807a", over: "#93706d", high: "#aa5f67" };
+  const toneRgb = (k) => [1, 3, 5].map((i) => parseInt(TONE[k].slice(i, i + 2), 16));
+  // Lysere udgave til tal og tynde streger, så de kan læses på den mørke bund
+  const toneText = (k) => `rgb(${toneRgb(k).map((c) => Math.round(c + (255 - c) * 0.35)).join(",")})`;
   const MON3 = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -2700,9 +2705,9 @@
       return best;
     }
 
-    // Glidende farve fra billig/lidt (mørkegrøn) over grøn og en smal gul overgang til dyr/meget (rød)
+    // Dæmpet skala: det laveste er støvet grønt, det normale grågrønt, og kun det høje bliver rødbrunt
     _scaleStops() {
-      return [[0, [52, 108, 80]], [0.28, [88, 146, 110]], [0.5, [136, 178, 134]], [0.54, [198, 172, 118]], [0.61, [194, 104, 94]], [1, [178, 72, 84]]];
+      return [[0, toneRgb("low")], [0.25, [102, 124, 117]], [0.6, toneRgb("mid")], [0.75, toneRgb("over")], [1, toneRgb("high")]];
     }
     _priceColor(list) {
       const stops = this._scaleStops();
@@ -2754,7 +2759,7 @@
         if (high || marks.low.includes(i)) {
           // Mærket står over den højeste af søjlen og dens naboer, så det aldrig ligger oven i en søjle
           const y = Math.max(...[i - 1, i, i + 1].filter((j) => bars[j]).map((j) => barH(bars[j].p)));
-          html += `<div style="position:absolute;left:clamp(13px,${(i + 0.37) * w}%,calc(100% - 13px));bottom:${24 + y}px;transform:translateX(-50%);font-size:11.5px;line-height:14px;font-weight:700;z-index:1;color:${high ? "#e3a9a6" : "#a9d2bb"}">${nf(b.p, 2)}</div>`;
+          html += `<div style="position:absolute;left:clamp(13px,${(i + 0.37) * w}%,calc(100% - 13px));bottom:${24 + y}px;transform:translateX(-50%);font-size:11.5px;line-height:14px;font-weight:700;z-index:1;color:${color(b.p, 0.35)}">${nf(b.p, 2)}</div>`;
         }
         html += `<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:22px;height:${hh}px;background:${col};border-radius:4px"></div>`;
         if (b.t.getTime() === curH)
@@ -4435,7 +4440,7 @@
         ? `<div class="muted" style="margin-top:14px">Robotstøvsugeren blev ikke fundet.</div>`
         : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(VST[vState] || vState)}</div>
              <div class="muted" style="font-size:13px">${esc(SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div>${vMap ? `<div style="font-size:44px">🧹</div>` : mapBtn("vacuum")}</div>
-           ${!isNaN(batt) ? bar(batt, batt < 20 ? "#b9737b" : "#8db596") : ""}
+           ${!isNaN(batt) ? bar(batt, batt < 20 ? TONE.high : TONE.low) : ""}
            ${warn.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(185,115,123,.16);color:#e0a3aa;font-size:13px;font-weight:600">⚠ ${warn.map(esc).join(" · ")}</div>` : ""}
            ${vMap ? this._robotSlot("vacuum", warn.length ? 180 : 226) : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt")))))}${kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>`}
            <div class="lbl" style="margin:14px 0 8px">Tilstand</div>
@@ -4447,7 +4452,7 @@
                const h = parseFloat(val(e));
                if (isNaN(h)) return "";
                const pct = (h / max) * 100;
-               return `<div style="margin-top:6px"><div class="between" style="font-size:12.5px"><span>${n}</span><span class="muted">${Math.max(0, Math.round(h))} t tilbage</span></div>${bar(pct, pct < 15 ? "#b9737b" : pct < 35 ? "#c9b866" : "#6d8883")}</div>`;
+               return `<div style="margin-top:6px"><div class="between" style="font-size:12.5px"><span>${n}</span><span class="muted">${Math.max(0, Math.round(h))} t tilbage</span></div>${bar(pct, pct < 15 ? TONE.high : pct < 35 ? TONE.over : TONE.low)}</div>`;
              })
              .join("")}
            <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
@@ -4469,7 +4474,7 @@
              <div class="tile" style="font-size:13px;line-height:1.5">Navimow-integrationen er lagt klar i Marketplace. Installér den, genstart Home Assistant og log ind med din Navimow-konto – så dukker klipperen op her af sig selv.</div></div>`
         : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(MST[mState] || mState)}</div>
              <div class="muted" style="font-size:13px">${!isNaN(mBatt) ? `Batteri ${Math.round(mBatt)} %` : ""}${!season ? " · vintersæson" : ""}</div></div><div style="font-size:44px">🌱</div></div>
-           ${!isNaN(mBatt) ? bar(mBatt, mBatt < 20 ? "#b9737b" : "#8db596") : ""}
+           ${!isNaN(mBatt) ? bar(mBatt, mBatt < 20 ? TONE.high : TONE.low) : ""}
            ${this._robotsReady() ? this._robotSlot("mower", 390) : ""}
            <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
              ${mState === "mowing" ? btn("❚❚ Pause", { d: "lawn_mower", s: "pause", x: { entity_id: M } }, true) : btn("▶ Klip", { d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }, true)}
@@ -4830,7 +4835,7 @@
         if (!p) return "";
         const st = d.hot ? false : d.on;
         const line2 = d.kind === "ap"
-          ? (d.radios.length ? d.radios.map((r) => `<span style="display:inline-flex;align-items:center;gap:3px">${r.band.replace(" GHz", "")}<span style="display:inline-block;width:22px;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden"><span style="display:block;height:100%;width:${Math.min(100, r.v || 0)}%;background:${(r.v || 0) > 60 ? "#885359" : (r.v || 0) > 35 ? "#a6984f" : "#6d8883"}"></span></span></span>`).join(" ") : "")
+          ? (d.radios.length ? d.radios.map((r) => `<span style="display:inline-flex;align-items:center;gap:3px">${r.band.replace(" GHz", "")}<span style="display:inline-block;width:22px;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden"><span style="display:block;height:100%;width:${Math.min(100, r.v || 0)}%;background:${(r.v || 0) > 60 ? TONE.high : (r.v || 0) > 35 ? TONE.over : TONE.low}"></span></span></span>`).join(" ") : "")
           : d.kind === "sw" ? `${d.poe != null ? `⚡ ${r0(d.poe, 1)} W` : ""}${d.ports != null ? ` · ${Math.round(d.ports)} porte` : ""}`
           : `${d.cpu != null ? `CPU ${Math.round(d.cpu)} %` : ""}${d.mem != null ? ` · RAM ${Math.round(d.mem)} %` : ""}`;
         return `<div style="position:absolute;left:${(p.x - p.w / 2).toFixed(0)}px;top:${(p.y - NH / 2).toFixed(0)}px;width:${p.w}px;height:${NH}px;box-sizing:border-box;border-radius:12px;background:var(--card2);border:1px solid ${st === false ? "#885359" : "rgba(255,255,255,.08)"};padding:6px 9px;font-size:11px">
@@ -4938,17 +4943,17 @@
         }).filter((r) => r.tot >= 0.5).sort((a, b) => b.tot - a.tot) : [];
         const sum = rows.reduce((a, r) => a + r.tot, 0);
         const maxT = Math.max(1, ...rows.map((r) => r.tot));
-        const rankCol = (i) => (i === 0 ? "#b9737b" : i < 3 ? "#c9b866" : "#abd6df");
+        const rank = (i) => (i === 0 ? "high" : i < 3 ? "over" : "mid"), rankCol = (i) => TONE[rank(i)];
         const rangeStart = Date.now() - { h: 1, d: 24, w: 168, m: 720, y: 8760 }[rg] * 3600000;
         const since = PK?.first && PK.first > rangeStart + 3600000 ? new Date(PK.first) : null;
         clHtml = head + `<div class="row" style="gap:4px;margin:9px 0 6px">${Object.entries(RL).map(([k, t]) => chip("netpr", k, t, rg === k)).join("")}</div>
           <div class="muted" style="font-size:11.5px;margin-bottom:6px">${PK ? `I alt <b style="color:var(--text,#fff)">${gb(sum)}</b> · ${rows.length} enheder${since ? ` · målt siden ${since.toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}` : "Henter …"}</div>
           <div style="display:grid;gap:5px">${rows.slice(0, 9).map((r, i) => `<div class="tile" style="padding:6px 11px">
-            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:7px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:${rankCol(i)};color:#1b1b1d;font-size:10.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${i + 1}</span>${r.wired ? "🔌" : "📶"} ${esc(r.name)}</span><span style="flex:none;font-weight:700;color:${rankCol(i)}">${gb(r.tot)}</span></div>
+            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:7px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:${rankCol(i)};color:#fff;font-size:10.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${i + 1}</span>${r.wired ? "🔌" : "📶"} ${esc(r.name)}</span><span style="flex:none;font-weight:700;color:${toneText(rank(i))}">${gb(r.tot)}</span></div>
             <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden;display:flex"><div style="height:100%;width:${(100 * r.dn) / maxT}%;background:${rankCol(i)}"></div><div style="height:100%;width:${(100 * r.up) / maxT}%;background:${rankCol(i)};opacity:.45"></div></div>
             <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px"><span>↓ ${gb(r.dn)} · ↑ ${gb(r.up)}</span><span>top ${mb(r.peak)} Mbit/s</span><span>${sum ? Math.round((100 * r.tot) / sum) : 0} % af alt</span></div></div>`).join("")}${PK && !rows.length ? `<div class="muted" style="font-size:12.5px">Ingen målinger endnu i perioden – tallene kommer, efterhånden som HA samler statistik.</div>` : ""}</div>`;
       } else if (view === "top") {
-        const sig = (dbm) => { if (dbm == null) return ""; const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1; return `<span title="${dbm} dBm" style="display:inline-flex;gap:1px;align-items:flex-end;height:10px">${[1, 2, 3, 4].map((i) => `<span style="width:3px;height:${i * 2.5}px;border-radius:1px;background:${i <= n ? (n <= 1 ? "#885359" : n === 2 ? "#a6984f" : "#8fb3ad") : "rgba(255,255,255,.15)"}"></span>`).join("")}</span>`; };
+        const sig = (dbm) => { if (dbm == null) return ""; const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1; return `<span title="${dbm} dBm" style="display:inline-flex;gap:1px;align-items:flex-end;height:10px">${[1, 2, 3, 4].map((i) => `<span style="width:3px;height:${i * 2.5}px;border-radius:1px;background:${i <= n ? (n <= 1 ? TONE.high : n === 2 ? TONE.over : TONE.low) : "rgba(255,255,255,.15)"}"></span>`).join("")}</span>`; };
         const rate = (c) => (P.dn[c.mac] || 0) + (P.up[c.mac] || 0);
         const measured = Object.keys(P.dn).length > 0;
         // alle online enheder (+ top_clients for GB/signal), nøgle = mac i små bogstaver
@@ -4970,19 +4975,19 @@
           const m = Math.max(0.5, ...arr), w = 60, hh = 16;
           return `<svg width="${w}" height="${hh}" style="flex:none"><path d="${arr.map((v, i) => `${i ? "L" : "M"}${((i / (arr.length - 1)) * w).toFixed(1)},${(hh - 1 - (v / m) * (hh - 2)).toFixed(1)}`).join("")}" fill="none" stroke="${col}" stroke-width="1.4"/></svg>`;
         };
-        // farve efter trafik: rødbrun = meget, guld = en del, lyseblå = lidt, grå = stille
-        const lvl = (r) => (r >= 10 ? "#b9737b" : r >= 2 ? "#c9b866" : r >= 0.05 ? "#abd6df" : "#6b6b70");
+        // farve efter trafik: rødbrun = meget, dæmpet rødbrun = en del, grågrøn = lidt, grå = stille
+        const lvl = (r) => (r >= 10 ? "high" : r >= 2 ? "over" : r >= 0.05 ? "mid" : null);
         const row = (c) => {
           const cc = byMac[String(c.mac).toLowerCase()];
           const nm = cc?.name || c.name;
           const r = measured ? rate(c) : null;
-          const col = lvl(r || 0);
+          const tone = lvl(r || 0), col = TONE[tone] || "#6b6b70", txt = tone ? toneText(tone) : "#6b6b70";
           return `<div class="tile" style="padding:6px 11px">
-            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:${col};flex:none"></span>${c.is_wired ? "🔌" : "📶"} ${esc(nm)}</span>${spark(P.hist[c.mac], col)}<span style="flex:none;font-weight:700;min-width:74px;text-align:right;color:${col}">${mb(r)} <small class="muted" style="font-weight:500">Mbit/s</small></span></div>
+            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:${col};flex:none"></span>${c.is_wired ? "🔌" : "📶"} ${esc(nm)}</span>${spark(P.hist[c.mac], txt)}<span style="flex:none;font-weight:700;min-width:74px;text-align:right;color:${txt}">${mb(r)} <small class="muted" style="font-weight:500">Mbit/s</small></span></div>
             <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.max(2, (100 * (r || 0)) / maxR)}%;background:${col}"></div></div>
             <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px;align-items:center"><span>↓ ${mb(P.dn[c.mac] ?? null)} · ↑ ${mb(P.up[c.mac] ?? null)}</span>${c.total_bytes != null ? `<span>${(c.total_bytes / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB i alt</span>` : ""}${c.is_wired ? "" : `<span style="display:inline-flex;gap:4px;align-items:center">${sig(c.signal_dbm)} ${c.signal_dbm ?? ""} dBm</span>`}</div></div>`;
         };
-        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `I alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · ${bwOn ? `${pool.length} målt · sorteret efter de sidste minutter` : "hvert 30. sek."}` : "Måler … første tal om ca. 30 sek."}</span><span class="muted" style="display:flex;gap:7px">${[["#b9737b", "10+"], ["#c9b866", "2–10"], ["#abd6df", "<2"]].map(([c, t]) => `<span style="display:inline-flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:50%;background:${c}"></span>${t}</span>`).join("")}</span></div>
+        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `I alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · ${bwOn ? `${pool.length} målt · sorteret efter de sidste minutter` : "hvert 30. sek."}` : "Måler … første tal om ca. 30 sek."}</span><span class="muted" style="display:flex;gap:7px">${[[TONE.high, "10+"], [TONE.over, "2–10"], [TONE.mid, "<2"]].map(([c, t]) => `<span style="display:inline-flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:50%;background:${c}"></span>${t}</span>`).join("")}</span></div>
           <div style="display:grid;gap:5px">${(measured ? active : ranked.slice(0, 6)).slice(0, 8).map(row).join("")}${measured && !active.length ? `<div class="muted" style="font-size:12.5px">Ingen enheder bruger nettet lige nu</div>` : ""}</div>
           ${measured && quiet.length ? `<div class="muted" style="font-size:11.5px;margin-top:8px;line-height:1.5">Stille: ${quiet.slice(0, 12).map((c) => esc(byMac[String(c.mac).toLowerCase()]?.name || c.name)).join(" · ")}${quiet.length > 12 ? ` +${quiet.length - 12}` : ""}</div>` : ""}`;
       } else {
