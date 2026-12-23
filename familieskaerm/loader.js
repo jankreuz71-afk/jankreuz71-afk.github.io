@@ -7,4 +7,6 @@ await fresh("fotos.js").catch((e) => console.warn("Familieskærm: fotos.js", e))
 await fresh("katteliv/index.js").catch((e) => console.warn("Familieskærm: katteliv", e));
 // Live-kort over støvsuger og plæneklipper. Uden det ser fanen Apparater ud som før.
 await fresh("robotter.js").catch((e) => console.warn("Familieskærm: robotter.js", e));
+// Kamerahistorik er et tillæg. Uden det skjules undersiden Historik.
+await fresh("kamerahistorik.js").catch((e) => console.warn("Familieskærm: kamerahistorik.js", e));
 await fresh("familieskaerm.js");
