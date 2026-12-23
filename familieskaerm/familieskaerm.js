@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.12";
+  const VERSION = "1.13";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -5557,14 +5557,12 @@
           .map((r) => `<div style="display:flex;justify-content:${big ? "center" : "flex-start"};gap:10px">${r.items.map((t) => camImg(show[t.i], t.w, r.h)).join("")}</div>`)
           .join("")}</div>`;
       }
-      const dot = (col, t) => `<span style="margin-left:10px"><span style="color:${col}">●</span> ${t}</span>`;
       return `
       <div class="card" style="left:0;top:0;width:${camW + 38}px;height:648px">
         <div class="between"><span class="lbl">Kameraer</span>${big ? `<span class="row" style="gap:8px">${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="${esc(big.entity)}" class="pill accent">Historik</button>` : ""}<button data-a="cam" data-v="" class="pill">← Alle kameraer</button></span>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
         ${camHtml}
       </div>
       <div class="card" style="left:${camW + 46}px;top:0;width:${1202 - camW}px;height:648px">
-        <div class="between" style="height:22px;margin-bottom:8px"><span class="lbl">Seneste døgn</span><span class="muted" style="font-size:12px">${dot("#abd6df", "Person")}${dot("#c9b866", "Dyr")}${dot("#8fb3ad", "Køretøj")}${dot("#a7a7ad", "Andet")}</span></div>
         <div data-snaps>${hist ? "" : `<span class="muted" style="font-size:13.5px">Billederne kunne ikke indlæses</span>`}</div>
       </div>`;
     }

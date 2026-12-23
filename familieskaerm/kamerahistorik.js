@@ -16,13 +16,14 @@
   ];
   const ENKELT = { person: "Person", dyr: "Dyr", bil: "Køretøj", andet: "Bevægelse", lyd: "Lyd" };
   const FARVE = Object.fromEntries(TYPER.map(([k, , c]) => [k, c]));
-  const DAGE = 30; // så langt tilbage kan man bladre
+  const DAGE = 45; // så langt tilbage kan man bladre
   const SIDE = 60; // rækker ad gangen
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const to = (n) => String(n).padStart(2, "0");
   const dag = (n) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n); };
-  const siden = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? "Lige nu" : m < 60 ? `${m} min siden` : `${Math.floor(m / 60)} t siden`; };
+  const siden = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? "Lige nu" : m < 60 ? `${m} min siden` : m < 2880 ? `${Math.floor(m / 60)} t siden` : `${Math.floor(m / 1440)} dage siden`; };
   const vent = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const dagNavn = (n) => { const d = dag(n); return n === 0 ? "I dag" : n === 1 ? "I går" : ["Søn", "Man", "Tirs", "Ons", "Tors", "Fre", "Lør"][d.getDay()] + `dag ${d.getDate()}/${d.getMonth() + 1}`; };
   const varighed = (s) => (s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}` : `${s} s`);
 
   // "12/22/26 03:48:20 1m 20s Object Detection - Animal, Person" → tidspunkt, længde og typer
@@ -171,14 +172,20 @@
   .kh .t { margin-left:auto; font-size:12.5px; font-weight:600; text-align:right; }
   .kh .tom { padding:30px 14px; color:#a7a7ad; font-size:14.5px; line-height:1.5; text-align:center; }
   .kh .skærm { position:absolute; left:18px; right:18px; top:56px; bottom:18px; border-radius:12px; background:#0b0d0d; overflow:hidden; display:flex; align-items:center; justify-content:center; }
-  .khs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:92px; gap:6px; height:582px; overflow-y:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; border-radius:10px; }
+  .khs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:max-content; align-content:start; gap:6px; height:582px; overflow-y:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; border-radius:10px; }
   .khs::-webkit-scrollbar { display:none; }
-  .khs button { position:relative; border-radius:10px; overflow:hidden; background:#111; }
+  .khs button { height:92px; position:relative; border-radius:10px; overflow:hidden; background:#111; }
   .khs .m { display:block; height:100%; }
   .khs img { width:100%; height:100%; object-fit:contain; display:block; }
   .khs .n { position:absolute; left:0; right:0; bottom:0; padding:12px 6px 4px; font-size:8.5px; line-height:1.3; font-weight:500; text-align:left; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:linear-gradient(transparent,rgba(0,0,0,.85)); }
   .khs .n b { display:block; font-size:9.5px; font-weight:600; }
   .khs .n i { display:inline-block; width:5px; height:5px; border-radius:50%; margin-right:3px; vertical-align:1px; }
+  .khs .dag { grid-column:1/-1; align-self:end; padding:0 2px 4px; font-size:13px; font-weight:600; color:#d6d6da; }
+  .khs .dag i { font-style:normal; font-weight:400; color:#a7a7ad; margin-left:6px; }
+  .khv { display:flex; align-items:center; gap:4px; height:26px; margin-bottom:6px; }
+  .khv button { height:26px; padding:0 8px; border-radius:9px; font-size:12px; color:#a7a7ad; border:1px solid transparent; white-space:nowrap; }
+  .khv button.on { background:#2b3d39; border-color:#6d8883; color:#fff; }
+  .khv button i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; }
   .khs .tom { grid-column:1/-1; padding:20px 0; color:#a7a7ad; font-size:13.5px; }
   .kh video { width:100%; height:100%; object-fit:contain; display:block; }`;
 
@@ -204,8 +211,8 @@
     }
     // Åbn siden på et bestemt kamera, eventuelt med en bestemt optagelse (id fra de små billeder)
     vælg(kamera, id) {
-      const p = id && this.små?.find((x) => x.id === id);
-      const dage = p ? [0, 1, 2].find((n) => p.tid >= dag(n).getTime()) || 0 : 0;
+      const p = id && this.kendte?.get(id);
+      const dage = p ? Math.max(0, Math.min(DAGE, Math.round((dag(0) - new Date(p.tid).setHours(0, 0, 0, 0)) / 864e5))) : 0;
       Object.assign(this, { kamera: p?.kamera || kamera || "", type: "alle", dage, vis: SIDE, valgt: null, venter: p || null });
       if (this.root) this.afspil(null);
     }
@@ -271,54 +278,140 @@
 
     async arlo(c, dato) {
       const fra = dato.getTime(), til = new Date(dato.getFullYear(), dato.getMonth(), dato.getDate() + 1).getTime();
-      const r = await this.ws({ type: "aarlo_library", entity_id: c.entity, at_most: 1000 });
+      // Hele biblioteket kommer i ét svar, så det genbruges i et minut, når flere dage hentes
+      this.bibliotek ||= new Map();
+      let b = this.bibliotek.get(c.entity);
+      if (!b || Date.now() - b.fra > 60000) {
+        b = { fra: Date.now(), svar: this.ws({ type: "aarlo_library", entity_id: c.entity, at_most: 5000 }) };
+        this.bibliotek.set(c.entity, b);
+        b.svar.catch(() => this.bibliotek.delete(c.entity));
+      }
+      const r = await b.svar;
       return (r.videos || [])
         .filter((v) => v.created_at >= fra && v.created_at < til)
         .map((v) => ({ id: `${c.entity}:${v.created_at}`, tid: v.created_at, sek: Math.round(v.duration || 0), typer: [arloType(v.object)], kamera: c.entity, navn: c.name, mini: v.thumbnail, url: v.url }));
     }
 
-    // Små billeder fra det seneste døgn til siden Kameraer. Elementet genbruges, så billederne ikke blinker
+    // Videoklip på siden Kameraer: øverst et udvalg fra det seneste døgn og derunder alle klip, dag for dag.
+    // Ældre dage hentes, når der rulles ned. Elementet genbruges, så billederne ikke blinker
     billeder(parent, kameraer) {
       this.kameraer = kameraer;
       if (!this.små) {
-        this.små = [];
+        Object.assign(this, { små: [], kendte: new Map(), dagene: new Map(), slags: "", småTop: 0 });
         this.småEl = document.createElement("div");
-        this.småEl.innerHTML = `<style>${CSS}</style><div class="khs"><div class="tom">Henter billeder …</div></div>`;
+        this.småEl.innerHTML = `<style>${CSS}</style><div class="khv"></div><div class="khs"><div class="tom">Henter klip …</div></div>`;
+        this.boks = this.småEl.querySelector(".khs");
+        this.boks.addEventListener("scroll", () => { if (this.boks.isConnected) this.småTop = this.boks.scrollTop; }, { passive: true });
+        this.småEl.querySelector(".khv").addEventListener("click", (e) => {
+          const b = e.target.closest("[data-slags]");
+          if (!b) return;
+          this.slags = this.slags === b.dataset.slags ? "" : b.dataset.slags;
+          this.tegnSmå();
+        });
+        // Billeder hentes, når de nærmer sig, og slippes igen, når de er langt væk, så hukommelsen ikke fyldes
+        this.nær = new IntersectionObserver((r) => r.forEach(({ target: m, isIntersecting: ja }) => {
+          if (!this.boks.isConnected) return;
+          m.nær = ja;
+          if (!ja) m.replaceChildren();
+          else if (!m.firstChild) this.miniature(m, this.kendte);
+        }), { root: this.boks, rootMargin: "500px" });
+        this.bund = new IntersectionObserver((r) => { if (r.some((x) => x.isIntersecting)) this.næsteDag(); }, { root: this.boks, rootMargin: "700px" });
       }
-      if (this.småEl.parentNode !== parent) parent.replaceChildren(this.småEl);
-      this.småEl.querySelectorAll("[data-t]").forEach((b) => { const t = siden(+b.dataset.t); if (b.textContent !== t) b.textContent = t; });
+      if (this.småEl.parentNode !== parent) {
+        const top = this.småTop;
+        parent.replaceChildren(this.småEl);
+        if (top) { this.boks.scrollTop = top; this.boks._fsTop = this.boks.scrollTop; }
+      }
+      // Har ingen rørt skærmen i 5 minutter, vises de nyeste klip igen
+      if (this.småTop && Date.now() - (this.host.lastTouch || 0) > 3e5) { this.boks.scrollTop = this.småTop = 0; }
+      const minut = Math.floor(Date.now() / 60000);
+      if (minut !== this.minut) {
+        this.minut = minut;
+        this.boks.querySelectorAll("[data-t]").forEach((b) => { const t = siden(+b.dataset.t); if (b.textContent !== t) b.textContent = t; });
+      }
+      if (this.nyt && this.småTop < 40) this.tegnSmå(); // nye klip venter, til man er tilbage ved toppen
       if (!this.småHenter && Date.now() - (this.småTid || 0) > 120000) this.hentSmå();
       else if (this.små.length) this.forbered();
     }
+    // Alle klip fra dagen for n dage siden. Afsluttede dage hentes kun én gang
+    async hentDag(n, frisk) {
+      const nøgle = dag(n).getTime(), gemt = this.dagene.get(nøgle);
+      if (gemt && !frisk) return gemt;
+      let fejl = false;
+      const nej = (e) => (console.warn("Familieskærm: videoklip", e), (fejl = true), []);
+      const dele = await Promise.all([this.protect(dag(n)).catch(nej), ...this.kameraer.filter((c) => c.source === "Arlo").map((c) => this.arlo(c, dag(n)).catch(nej))]);
+      const klip = dele.flat().filter((p) => p.mini && p.typer[0] !== "lyd").sort((a, b) => b.tid - a.tid);
+      klip.forEach((p) => { p.lille = true; this.kendte.set(p.id, p); });
+      if (fejl) klip.fejl = true;
+      if (!fejl || !gemt) this.dagene.set(nøgle, klip);
+      if (fejl && !frisk) this.dagene.delete(nøgle);
+      return this.dagene.get(nøgle) || klip;
+    }
     async hentSmå() {
       this.småHenter = true;
-      let fejl = false;
-      const nej = (e) => (console.warn("Familieskærm: små billeder", e), (fejl = true), []);
-      const dele = await Promise.all([0, 1].flatMap((n) => [this.protect(dag(n)).catch(nej), ...this.kameraer.filter((c) => c.source === "Arlo").map((c) => this.arlo(c, dag(n)).catch(nej))]));
+      const [idag, igår] = await Promise.all([this.hentDag(0, true), this.hentDag(1, true)]);
       Object.assign(this, { småHenter: false, småTid: Date.now() });
-      const alle = dele.flat().filter((p) => p.mini && p.tid > Date.now() - 864e5 && p.typer[0] !== "lyd").sort((a, b) => b.tid - a.tid);
-      if (fejl && !alle.length && this.små.length) return; // behold de billeder, der allerede vises
-      // Samme kamera og type inden for 10 minutter vises kun én gang
+      const alle = [...idag, ...igår].filter((p) => p.tid > Date.now() - 864e5);
+      if (!alle.length && (idag.fejl || igår.fejl) && this.små.length) return; // behold de klip, der allerede vises
+      // Udvalget: samme kamera og type inden for 10 minutter vises kun én gang
       const tynd = (liste, ms) => liste.reduce((ud, p) => (ud.some((q) => q.kamera === p.kamera && q.typer[0] === p.typer[0] && q.tid - p.tid < ms) ? ud : [...ud, p]), []);
-      const kendte = tynd(alle.filter((p) => p.typer[0] !== "andet"), 6e5).slice(0, 48);
+      const kendte = tynd(alle.filter((p) => p.typer[0] !== "andet"), 6e5).slice(0, 24);
       // Er der få personer og dyr, fyldes felterne op med anden bevægelse
       const andet = kendte.length < 24 ? tynd(alle.filter((p) => p.typer[0] === "andet"), 18e5).slice(0, 24 - kendte.length) : [];
-      const valgte = [...kendte, ...andet].sort((a, b) => b.tid - a.tid);
-      const boks = this.småEl.querySelector(".khs");
-      if (valgte.length && valgte.map((p) => p.id).join() === this.små.map((p) => p.id).join()) return this.forbered();
-      valgte.forEach((p) => (p.lille = true));
-      this.små = valgte;
-      boks.innerHTML = valgte.length
-        ? valgte.map((p) => {
-            const t = new Date(p.tid);
-            return `<button data-a="camlog" data-v="${esc(p.kamera)}" data-p="${esc(p.id)}" aria-label="${esc(`${ENKELT[p.typer[0]]}, ${p.navn}`)}"><span class="m" data-m="${esc(p.id)}"></span><span class="n"><b data-t="${p.tid}">${siden(p.tid)}</b>${p.typer.map((x) => `<i style="background:${FARVE[x]}"></i>`).join("")}${to(t.getHours())}.${to(t.getMinutes())} ${esc(p.navn)}</span></button>`;
-          }).join("")
-        : `<div class="tom">${fejl ? "Billederne kunne ikke hentes. Der prøves igen om lidt" : "Ingen bevægelse det seneste døgn"}</div>`;
-      boks.scrollTop = 0;
-      this.småØje?.disconnect();
-      this.småØje = new IntersectionObserver((r) => r.forEach((x) => { if (x.isIntersecting) { this.småØje.unobserve(x.target); this.miniature(x.target, valgte); } }), { root: boks, rootMargin: "150px" });
-      boks.querySelectorAll(".m").forEach((m) => this.småØje.observe(m));
+      this.små = [...kendte, ...andet].sort((a, b) => b.tid - a.tid);
+      const nu = [...this.små, ...idag].map((p) => p.id).join();
+      if (nu !== this.vist) {
+        this.vist = nu;
+        if (this.småTop < 40) this.tegnSmå(); else this.nyt = true;
+      }
       this.forbered();
+    }
+    felter(klip) {
+      return klip.map((p) => {
+        const t = new Date(p.tid);
+        return `<button data-a="camlog" data-v="${esc(p.kamera)}" data-p="${esc(p.id)}" aria-label="${esc(`${ENKELT[p.typer[0]]}, ${p.navn}`)}"><span class="m" data-m="${esc(p.id)}"></span><span class="n"><b data-t="${p.tid}">${siden(p.tid)}</b>${p.typer.map((x) => `<i style="background:${FARVE[x]}"></i>`).join("")}${to(t.getHours())}.${to(t.getMinutes())} ${esc(p.navn)}</span></button>`;
+      }).join("");
+    }
+    tilføj(html) {
+      this.bund.disconnect();
+      this.boks.querySelector(".bund")?.remove();
+      const t = document.createElement("template");
+      t.innerHTML = html;
+      t.content.querySelectorAll(".m").forEach((m) => this.nær.observe(m));
+      this.boks.append(t.content);
+    }
+    // Bunden af listen: når den nærmer sig, hentes næste dag
+    sætBund() {
+      this.tilføj(`<div class="tom bund">Henter flere klip …</div>`);
+      this.bund.observe(this.boks.querySelector(".bund"));
+    }
+    tegnSmå() {
+      this.nyt = false;
+      this.liste = (this.liste || 0) + 1;
+      Object.assign(this, { næste: 0, tomme: 0, henterDag: false });
+      this.småEl.querySelector(".khv").innerHTML = `<span class="lbl" style="margin-right:auto">Videoklip</span>` +
+        [["person", "Person"], ["dyr", "Dyr"], ["bil", "Køretøj"], ["andet", "Andet"]].map(([k, t]) => `<button data-slags="${k}" class="${k === this.slags ? "on" : ""}" aria-pressed="${k === this.slags}"><i style="background:${FARVE[k]}"></i>${t}</button>`).join("");
+      this.nær.disconnect();
+      this.boks.replaceChildren();
+      this.boks.scrollTop = this.småTop = 0;
+      if (!this.slags) this.tilføj(this.felter(this.små));
+      this.sætBund();
+    }
+    async næsteDag() {
+      if (this.henterDag) return;
+      this.henterDag = true;
+      const liste = this.liste, n = this.næste;
+      const alle = await this.hentDag(n);
+      if (liste !== this.liste) return; // listen er tegnet om imens
+      this.henterDag = false;
+      if (alle.fejl && !alle.length) return this.tilføj(`<div class="tom bund">Klippene kunne ikke hentes. Prøv igen om lidt</div>`);
+      this.næste = n + 1;
+      this.tomme = alle.length ? 0 : this.tomme + 1;
+      const klip = this.slags ? alle.filter((p) => p.typer.includes(this.slags)) : alle;
+      if (klip.length) this.tilføj(`<div class="dag" style="padding-top:${this.boks.childElementCount > 1 ? 12 : 0}px">${this.slags ? "" : "Alle klip · "}${this.slags ? dagNavn(n) : dagNavn(n).toLowerCase()}<i>${klip.length}</i></div>${this.felter(klip)}`);
+      // Fem dage i træk uden klip betyder, at der ikke er gemt mere
+      if (this.tomme >= 5 || this.næste > DAGE) return this.tilføj(`<div class="tom bund" style="text-align:center">Der er ikke gemt ældre klip</div>`);
+      this.sætBund();
     }
     // Finder øjeblikket på forhånd for de billeder, der er fremme på skærmen, så et tryk virker med det samme
     async forbered() {
@@ -371,8 +464,8 @@
       return URL.createObjectURL(await svar.blob());
     }
 
-    async miniature(m, fra = this.poster) {
-      const p = fra.find((x) => x.id === m.dataset.m);
+    async miniature(m, kendte) {
+      const p = kendte ? kendte.get(m.dataset.m) : this.poster.find((x) => x.id === m.dataset.m);
       if (!p?.mini) return;
       try {
         let src = p.mini;
@@ -382,7 +475,7 @@
           else this.signeret.set(p.id, { src: (src = (await this.ws({ type: "auth/sign_path", path: p.mini, expires: 3600 })).path), fra: Date.now() });
         }
         const i = new Image();
-        i.onload = () => m.replaceChildren(i);
+        i.onload = () => { if (!kendte || m.nær) m.replaceChildren(i); };
         i.onerror = () => this.signeret.delete(p.id);
         i.src = src;
       } catch (e) { /* uden miniature vises feltet bare mørkt */ }
@@ -428,8 +521,7 @@
     }
 
     tegn(top) {
-      const d = dag(this.dage);
-      const navn = this.dage === 0 ? "I dag" : this.dage === 1 ? "I går" : ["Søn", "Man", "Tirs", "Ons", "Tors", "Fre", "Lør"][d.getDay()] + `dag ${d.getDate()}/${d.getMonth() + 1}`;
+      const navn = dagNavn(this.dage);
       const her = this.poster.filter((p) => !this.kamera || p.kamera === this.kamera);
       const passer = (p, t) => (t === "alle" ? !p.typer.includes("lyd") : p.typer.includes(t));
       const antal = (t) => (this.henter && !this.poster.length) || (t === "lyd" && !this.lyd) ? "" : `<i>${her.filter((p) => passer(p, t)).length}</i>`;
