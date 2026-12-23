@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.94.1";
+  const VERSION = "0.94.2";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4728,14 +4728,41 @@
         P.t = t;
         P.b = Object.fromEntries(tops.map((c) => [c.mac, { tx: c.tx_bytes || 0, rx: c.rx_bytes || 0 }]));
       }
+      // Bedre kilde: core-UniFi's båndbreddesensorer pr. enhed (client_bandwidth_rx/tx, MB/s) dækker ALLE enheder, ikke kun top 25
+      const BW = {};
+      Object.entries(this.hass.entities || {}).forEach(([e, r]) => {
+        if (r.platform !== "unifi" || !/client_bandwidth_(rx|tx)/.test(r.translation_key || "")) return;
+        const mac = String((this.hass.devices[r.device_id]?.connections || []).find((c) => c[0] === "mac")?.[1] || "").toLowerCase();
+        const v = num(e);
+        if (!mac || v == null) return;
+        (BW[mac] ||= {})[/_tx$/.test(r.translation_key) ? "dn" : "up"] = v * 8; // MB/s → Mbit/s; tx = til enheden
+      });
+      const bwOn = Object.keys(BW).length > 0;
+      if (bwOn) {
+        const sig = Object.entries(BW).map(([m, v]) => `${m}${v.dn}${v.up}`).join("|");
+        if (sig !== P.bwSig) {
+          P.bwSig = sig;
+          P.dn = {}; P.up = {};
+          Object.entries(BW).forEach(([m, v]) => {
+            P.dn[m] = v.dn || 0; P.up[m] = v.up || 0;
+            (P.hist[m] ||= []).push(P.dn[m] + P.up[m]);
+            if (P.hist[m].length > 30) P.hist[m].shift();
+          });
+        }
+      }
       if (view === "top") {
         const sig = (dbm) => { if (dbm == null) return ""; const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1; return `<span title="${dbm} dBm" style="display:inline-flex;gap:1px;align-items:flex-end;height:10px">${[1, 2, 3, 4].map((i) => `<span style="width:3px;height:${i * 2.5}px;border-radius:1px;background:${i <= n ? (n <= 1 ? "#885359" : n === 2 ? "#a6984f" : "#8fb3ad") : "rgba(255,255,255,.15)"}"></span>`).join("")}</span>`; };
         const rate = (c) => (P.dn[c.mac] || 0) + (P.up[c.mac] || 0);
         const measured = Object.keys(P.dn).length > 0;
-        const ranked = tops.slice().sort((a, b) => rate(b) - rate(a) || (b.total_bytes || 0) - (a.total_bytes || 0));
+        // alle online enheder (+ top_clients for GB/signal), nøgle = mac i små bogstaver
+        const topBy = Object.fromEntries(tops.map((c) => [String(c.mac).toLowerCase(), c]));
+        const pool = bwOn
+          ? online.map((c) => ({ ...(topBy[c.mac] || {}), mac: c.mac, name: c.name, is_wired: c.wired, total_bytes: topBy[c.mac]?.total_bytes }))
+          : tops.map((c) => ({ ...c, mac: String(c.mac).toLowerCase() }));
+        const ranked = pool.slice().sort((a, b) => rate(b) - rate(a) || (b.total_bytes || 0) - (a.total_bytes || 0));
         const active = ranked.filter((c) => rate(c) >= 0.05);
         const quiet = ranked.filter((c) => rate(c) < 0.05);
-        const sumNow = tops.reduce((s, c) => s + rate(c), 0);
+        const sumNow = pool.reduce((s, c) => s + rate(c), 0);
         const maxR = Math.max(1, ...ranked.map(rate));
         const spark = (arr, col = "#abd6df") => {
           if (!arr || arr.length < 2) return "";
@@ -4752,10 +4779,10 @@
           return `<div class="tile" style="padding:6px 11px">
             <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:${col};flex:none"></span>${c.is_wired ? "🔌" : "📶"} ${esc(nm)}</span>${spark(P.hist[c.mac], col)}<span style="flex:none;font-weight:700;min-width:74px;text-align:right;color:${col}">${mb(r)} <small class="muted" style="font-weight:500">Mbit/s</small></span></div>
             <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.max(2, (100 * (r || 0)) / maxR)}%;background:${col}"></div></div>
-            <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px;align-items:center"><span>↓ ${mb(P.dn[c.mac] ?? null)} · ↑ ${mb(P.up[c.mac] ?? null)}</span><span>${((c.total_bytes || 0) / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB i alt</span>${c.is_wired ? "" : `<span style="display:inline-flex;gap:4px;align-items:center">${sig(c.signal_dbm)} ${c.signal_dbm ?? ""} dBm</span>`}</div></div>`;
+            <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px;align-items:center"><span>↓ ${mb(P.dn[c.mac] ?? null)} · ↑ ${mb(P.up[c.mac] ?? null)}</span>${c.total_bytes != null ? `<span>${(c.total_bytes / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB i alt</span>` : ""}${c.is_wired ? "" : `<span style="display:inline-flex;gap:4px;align-items:center">${sig(c.signal_dbm)} ${c.signal_dbm ?? ""} dBm</span>`}</div></div>`;
         };
-        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `I alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · hvert 30. sek.` : "Måler … første tal om ca. 30 sek."}</span><span class="muted" style="display:flex;gap:7px">${[["#b9737b", "10+"], ["#c9b866", "2–10"], ["#abd6df", "<2"]].map(([c, t]) => `<span style="display:inline-flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:50%;background:${c}"></span>${t}</span>`).join("")}</span></div>
-          <div style="display:grid;gap:5px">${(measured ? active : ranked.slice(0, 6)).slice(0, 7).map(row).join("")}${measured && !active.length ? `<div class="muted" style="font-size:12.5px">Ingen enheder bruger nettet lige nu</div>` : ""}</div>
+        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `I alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · ${bwOn ? `${pool.length} enheder målt` : "hvert 30. sek."}` : "Måler … første tal om ca. 30 sek."}</span><span class="muted" style="display:flex;gap:7px">${[["#b9737b", "10+"], ["#c9b866", "2–10"], ["#abd6df", "<2"]].map(([c, t]) => `<span style="display:inline-flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:50%;background:${c}"></span>${t}</span>`).join("")}</span></div>
+          <div style="display:grid;gap:5px">${(measured ? active : ranked.slice(0, 6)).slice(0, 8).map(row).join("")}${measured && !active.length ? `<div class="muted" style="font-size:12.5px">Ingen enheder bruger nettet lige nu</div>` : ""}</div>
           ${measured && quiet.length ? `<div class="muted" style="font-size:11.5px;margin-top:8px;line-height:1.5">Stille: ${quiet.slice(0, 12).map((c) => esc(byMac[String(c.mac).toLowerCase()]?.name || c.name)).join(" · ")}${quiet.length > 12 ? ` +${quiet.length - 12}` : ""}</div>` : ""}`;
       } else {
         const gSel = this.ui.netGroup || "";
