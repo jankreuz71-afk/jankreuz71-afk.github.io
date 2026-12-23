@@ -16,7 +16,7 @@ cats:
   activity: 1        # 0.3 søvnige til 2 fuld fart
   fun: 1             # hvor tit der sker noget sjældent
   off: []            # slags, der er slået fra, fx [absurd]
-  on_saver: true     # kattene fra kalenderen går, sidder og sover på pauseskærmen
+  on_saver: false    # true: kattene fra kalenderen går, sidder og sover på pauseskærmen
   kitten_out: true   # må killingen komme ud i haven? false = den bliver inde
   bow: 0.35          # hvor stor en del af tiden killingen har sløjfe i håret. 0 = aldrig
   scarf: true        # halstørklæder i december, januar og februar. false = aldrig

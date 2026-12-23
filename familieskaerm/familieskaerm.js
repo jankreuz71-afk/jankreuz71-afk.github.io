@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.05";
+  const VERSION = "1.07";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2376,7 +2376,7 @@
       let c = {};
       try { c = JSON.parse(localStorage.getItem("fs_car_last") || "{}") || {}; } catch (e) {}
       if (!c._v) {
-        // Fra før v1.05: falsk "open" fra bagklap og frunk kan være gemt, og tidspunktet var genstarten af Home Assistant
+        // Fra før v1.07: falsk "open" fra bagklap og frunk kan være gemt, og tidspunktet var genstarten af Home Assistant
         for (const k of ["trunk", "frunk"]) delete c[this.ce(k)];
         c._v = 2;
         c._seen = ["lock", "cable", "climate"].map((k) => c[this.ce(k)]?.t).filter(Boolean).sort().pop() || null;
@@ -6050,7 +6050,7 @@
     }
     // Kattene fra kalenderen dukker op bag felterne på pauseskærmen
     _catPause() {
-      const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver === false) return;
+      const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver !== true) return; // fravalgt af familien; cats.on_saver: true henter dem frem igen
       try { K.hent(this, c).pause.attach(el, el.style.opacity < 1); } catch (e) { console.error("Katteliv:", e); }
     }
     _catStart() {
