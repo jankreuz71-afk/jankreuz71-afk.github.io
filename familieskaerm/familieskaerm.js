@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.92";
+  const VERSION = "0.92.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4408,6 +4408,9 @@
           ${act("⌂ Hjem", kind === "vacuum" ? "return_to_base" : "dock", "")}</div></div></div></div>`;
     }
 
+    pPhoto() {
+      return `<div class="card" style="inset:0;display:flex;align-items:center;justify-content:center;color:#a7a7ad">Fotos er ikke sat op i Home Assistant endnu</div>`;
+    }
     // Historik til Netværk-graferne. kind "h" = recorder-historik, "s" = langtidsstatistik (time-middel). Hentes højst hvert 5. minut.
     async _loadNetSeries(key, ids, hours, kind) {
       this.data.netHist ||= {};
@@ -4764,6 +4767,20 @@
       }
       const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
       return card(0, "Internet", esc(gw ? gw.model : "UniFi"), gwHtml) + card(418, "Netværkskort", `${nOk} af ${infra.length} online`, midHtml) + card(836, "Enheder på netværket", "UniFi", clHtml);
+    }
+
+    // Alle kameraer: de opsatte og dem, Home Assistant selv har fundet
+    _cams() {
+      const H = this.cfg.house || {};
+      const cams = (H.cameras || []).filter((c) => this.s(c.entity));
+      // Kameraer fra UniFi Protect og Arlo, der ikke står i opsætningen, kommer med af sig selv
+      cams.push(
+        ...Object.keys(this._hass.states)
+          .filter((e) => e.startsWith("camera.") && !/_(medium|low)_resolution|_package|_insecure/.test(e) && !cams.some((c) => c.entity === e))
+          .map((e) => ({ entity: e, name: (this.a(e, "friendly_name") || e).replace(/ (High|Medium) Resolution Channel$/i, ""), source: /arlo/.test(e + (this._hass.entities?.[e]?.platform || "")) ? "Arlo" : "Protect" }))
+      );
+      cams.sort((a, b) => (b.source === "Arlo") - (a.source === "Arlo")); // Arlo øverst
+      return cams;
     }
 
     pHouse(now) {
