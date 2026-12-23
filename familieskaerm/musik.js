@@ -213,8 +213,8 @@
         const t = e.target;
         if (t.dataset?.keep !== undefined) t._top = t.scrollTop;
         if (t === this.k.body) this._spy();
-        if (t === this.qEl) this._qTouched = Date.now();
       }, true);
+      for (const n of ["pointerdown", "wheel"]) this.qEl.addEventListener(n, () => { this._qTouched = Date.now(); }, { passive: true });
       el.addEventListener("error", (e) => {
         if (e.target.tagName !== "IMG") return;
         const p = e.target.parentNode;
@@ -369,10 +369,9 @@
         ? this.queue.map((x, i) => `<div class="q${i === cur ? " cur" : ""}"><button data-m="qplay" data-v="${i}"><i>${i === cur ? "♪" : i + 1}</i><span class="tt"><b>${esc(x.media_title || "Ukendt")}</b><small>${esc(x.media_artist || "")}</small></span></button><button class="x" data-m="qdel" data-v="${i}" aria-label="Fjern ${esc(x.media_title)} fra køen">${I.close(15)}</button></div>`).join("")
         : `<div class="msg" style="padding:6px 8px">Køen er tom. Tryk på en sang til højre.</div>`;
       // Følg sangen, men ikke mens nogen selv ruller i køen
-      if (Date.now() - (this._qTouched || 0) > 15000 || !this.qEl._top) {
+      if (Date.now() - (this._qTouched || 0) > 15000) {
         this.qEl.scrollTop = Math.max(0, cur * 44 - 44);
         this.qEl._top = this.qEl.scrollTop;
-        requestAnimationFrame(() => { this._qTouched = 0; });
       }
     }
 
