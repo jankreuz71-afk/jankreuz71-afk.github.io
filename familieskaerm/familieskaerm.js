@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.03";
+  const VERSION = "1.04";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4467,11 +4467,18 @@
       const home = val(A.mower_tracker);
       const month = now.getMonth();
       const season = month >= 3 && month <= 9;
+      // Slukket om vinteren: Navimow bliver ved med at melde den sidste tilstand, så netværket afgør, om klipperen er tændt
+      const asleep = !season && home !== "home" && !["mowing", "returning", "paused", "error"].includes(mState);
       const mowHtml = !st(M)
         ? `<div style="margin-top:10px"><div style="font-size:24px;font-weight:700">Ikke koblet på endnu</div>
              <div class="muted" style="font-size:13px;margin-top:4px">${home ? `På hjemmenetværket: <b style="color:${home === "home" ? "#8db596" : "#c9b866"}">${home === "home" ? "ja" : "nej (vinterpause?)"}</b>` : ""}</div>
              <div style="font-size:60px;text-align:center;margin:26px 0 10px">🌱</div>
              <div class="tile" style="font-size:13px;line-height:1.5">Navimow-integrationen er lagt klar i Marketplace. Installér den, genstart Home Assistant og log ind med din Navimow-konto – så dukker klipperen op her af sig selv.</div></div>`
+        : asleep
+        ? `<div style="position:absolute;inset:60px 24px 40px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
+             <div style="font-size:84px;line-height:1.2">❄️</div>
+             <div style="font-size:30px;font-weight:700;margin-top:14px">I vinterhi</div>
+             <div class="muted" style="font-size:14px;margin-top:6px;line-height:1.5">Kort og knapper kommer igen,<br>når klipperen tændes.</div></div>`
         : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(MST[mState] || mState)}</div>
              <div class="muted" style="font-size:13px">${!isNaN(mBatt) ? `Batteri ${Math.round(mBatt)} %` : ""}${!season ? " · vintersæson" : ""}</div></div><div style="font-size:44px">🌱</div></div>
            ${!isNaN(mBatt) ? bar(mBatt, mBatt < 20 ? TONE.high : TONE.low) : ""}
