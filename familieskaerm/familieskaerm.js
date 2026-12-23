@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.94.3";
+  const VERSION = "0.95";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4433,6 +4433,32 @@
       this._schedule();
     }
 
+    // Største forbrugere over en periode: HA's statistik for UniFi's båndbreddesensorer (middel MB/s pr. 5 min/time/dag/måned) → GB pr. enhed
+    async _loadNetPeak(range, ids) {
+      const R = { h: [1, "5minute"], d: [24, "hour"], w: [168, "hour"], m: [720, "day"], y: [8760, "month"] }[range] || [24, "hour"];
+      this.data.netPeak ||= {};
+      (this._netPeakBusy ||= {})[range] = true;
+      const out = {};
+      let first = null;
+      try {
+        const r = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(Date.now() - R[0] * 3600000).toISOString(), statistic_ids: ids, period: R[1], types: ["mean", "max"] });
+        ids.forEach((id) => {
+          let mbytes = 0, peak = 0;
+          (r[id] || []).forEach((x) => {
+            const t0 = typeof x.start === "number" ? x.start : Date.parse(x.start);
+            const t1 = typeof x.end === "number" ? x.end : Date.parse(x.end);
+            if (x.mean != null) mbytes += x.mean * Math.max(0, (t1 - t0) / 1000);
+            peak = Math.max(peak, x.max ?? x.mean ?? 0);
+            if (first == null || t0 < first) first = t0;
+          });
+          out[id] = { mb: mbytes, peak: peak * 8 };
+        });
+      } catch (err) {}
+      this.data.netPeak[range] = { at: Date.now(), d: out, first };
+      this._netPeakBusy[range] = false;
+      this._schedule();
+    }
+
     // Log over enheder der kommer på og går af netværket (HA's logbog, seneste døgn). Hentes højst hvert 2. minut.
     async _loadNetLog(ids) {
       this._netLogBusy = true;
@@ -4701,7 +4727,7 @@
           <span class="muted" style="font-size:12.5px;min-width:60px;text-align:center">${pg + 1} / ${pages}</span>
           <button data-a="netpg" data-v="${pg + 1}" class="btn" style="flex:1;height:36px;${pg >= pages - 1 ? "opacity:.35;pointer-events:none" : ""}">›</button></div>` : "");
       const head = `<div class="between" style="margin-top:8px"><div><span style="font-size:28px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
-          <div class="row" style="gap:5px">${chip("netv", "top", "⚡ Trafik lige nu", view === "top")}${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}</div></div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
+          <div class="row" style="gap:5px">${chip("netv", "top", "⚡ Trafik nu", view === "top")}${Object.values(this.hass.entities || {}).some((r) => r.platform === "unifi" && r.translation_key === "client_bandwidth_tx") ? chip("netv", "peak", "📈 Største", view === "peak") : ""}${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}</div></div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
       let clHtml;
       // Live trafik pr. enhed: UniFi's top_clients (op til 25, opdateres hvert 30. sek.) → Mbit/s ud fra ændringen i bytes
       const topE = cs(/top_clients/);
@@ -4729,10 +4755,11 @@
         P.b = Object.fromEntries(tops.map((c) => [c.mac, { tx: c.tx_bytes || 0, rx: c.rx_bytes || 0 }]));
       }
       // Bedre kilde: core-UniFi's båndbreddesensorer pr. enhed (client_bandwidth_rx/tx, MB/s) dækker ALLE enheder, ikke kun top 25
-      const BW = {};
+      const BW = {}, BWE = {};
       Object.entries(this.hass.entities || {}).forEach(([e, r]) => {
         if (r.platform !== "unifi" || !/client_bandwidth_(rx|tx)/.test(r.translation_key || "")) return;
         const mac = String((this.hass.devices[r.device_id]?.connections || []).find((c) => c[0] === "mac")?.[1] || "").toLowerCase();
+        if (mac) (BWE[mac] ||= {})[/_tx$/.test(r.translation_key) ? "tx" : "rx"] = e;
         const v = num(e);
         if (!mac || v == null) return;
         (BW[mac] ||= {})[/_tx$/.test(r.translation_key) ? "dn" : "up"] = v * 8; // MB/s → Mbit/s; tx = til enheden
@@ -4756,7 +4783,30 @@
           });
         }
       }
-      if (view === "top") {
+      if (view === "peak") {
+        const rg = this.ui.netPeakRange || "d";
+        const ids = Object.values(BWE).flatMap((x) => [x.rx, x.tx]).filter(Boolean);
+        const PK = this.data.netPeak?.[rg];
+        if ((!PK || Date.now() - PK.at > (rg === "h" ? 120000 : 600000)) && !this._netPeakBusy?.[rg]) this._loadNetPeak(rg, ids);
+        const RL = { h: "Time", d: "Dag", w: "Uge", m: "Måned", y: "År" };
+        const gb = (m) => (m == null ? "–" : m >= 1000 ? `${(m / 1000).toLocaleString("da-DK", { maximumFractionDigits: m >= 10000 ? 0 : 1 })} GB` : `${Math.round(m).toLocaleString("da-DK")} MB`);
+        const nameOf = (mac) => byMac[mac]?.name || this.hass.states[BWE[mac]?.tx || BWE[mac]?.rx]?.attributes.friendly_name?.replace(/ (RX|TX)$/, "") || mac;
+        const rows = PK ? Object.entries(BWE).map(([mac, x]) => {
+          const dn = PK.d[x.tx]?.mb || 0, up = PK.d[x.rx]?.mb || 0;
+          return { mac, name: nameOf(mac), dn, up, tot: dn + up, peak: Math.max(PK.d[x.tx]?.peak || 0, 0) + Math.max(PK.d[x.rx]?.peak || 0, 0), wired: byMac[mac]?.wired };
+        }).filter((r) => r.tot >= 0.5).sort((a, b) => b.tot - a.tot) : [];
+        const sum = rows.reduce((a, r) => a + r.tot, 0);
+        const maxT = Math.max(1, ...rows.map((r) => r.tot));
+        const rankCol = (i) => (i === 0 ? "#b9737b" : i < 3 ? "#c9b866" : "#abd6df");
+        const rangeStart = Date.now() - { h: 1, d: 24, w: 168, m: 720, y: 8760 }[rg] * 3600000;
+        const since = PK?.first && PK.first > rangeStart + 3600000 ? new Date(PK.first) : null;
+        clHtml = head + `<div class="row" style="gap:4px;margin:9px 0 6px">${Object.entries(RL).map(([k, t]) => chip("netpr", k, t, rg === k)).join("")}</div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:6px">${PK ? `I alt <b style="color:var(--text,#fff)">${gb(sum)}</b> · ${rows.length} enheder${since ? ` · målt siden ${since.toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}` : "Henter …"}</div>
+          <div style="display:grid;gap:5px">${rows.slice(0, 9).map((r, i) => `<div class="tile" style="padding:6px 11px">
+            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:7px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:${rankCol(i)};color:#1b1b1d;font-size:10.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${i + 1}</span>${r.wired ? "🔌" : "📶"} ${esc(r.name)}</span><span style="flex:none;font-weight:700;color:${rankCol(i)}">${gb(r.tot)}</span></div>
+            <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden;display:flex"><div style="height:100%;width:${(100 * r.dn) / maxT}%;background:${rankCol(i)}"></div><div style="height:100%;width:${(100 * r.up) / maxT}%;background:${rankCol(i)};opacity:.45"></div></div>
+            <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px"><span>↓ ${gb(r.dn)} · ↑ ${gb(r.up)}</span><span>top ${mb(r.peak)} Mbit/s</span><span>${sum ? Math.round((100 * r.tot) / sum) : 0} % af alt</span></div></div>`).join("")}${PK && !rows.length ? `<div class="muted" style="font-size:12.5px">Ingen målinger endnu i perioden – tallene kommer, efterhånden som HA samler statistik.</div>` : ""}</div>`;
+      } else if (view === "top") {
         const sig = (dbm) => { if (dbm == null) return ""; const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1; return `<span title="${dbm} dBm" style="display:inline-flex;gap:1px;align-items:flex-end;height:10px">${[1, 2, 3, 4].map((i) => `<span style="width:3px;height:${i * 2.5}px;border-radius:1px;background:${i <= n ? (n <= 1 ? "#885359" : n === 2 ? "#a6984f" : "#8fb3ad") : "rgba(255,255,255,.15)"}"></span>`).join("")}</span>`; };
         const rate = (c) => (P.dn[c.mac] || 0) + (P.up[c.mac] || 0);
         const measured = Object.keys(P.dn).length > 0;
@@ -6594,6 +6644,9 @@
         case "netv":
           this.ui.netView = v;
           this.ui.netPage = 0;
+          break;
+        case "netpr":
+          this.ui.netPeakRange = v || "d";
           break;
         case "netr":
           this.ui.netRange = parseInt(v, 10) || 24;
