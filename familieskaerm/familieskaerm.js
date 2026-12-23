@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.08";
+  const VERSION = "1.09";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2031,9 +2031,35 @@
             U.open = n(last) < 23 && n(last) < n(addDays(last, -1)); // det seneste døgn er ikke slut endnu
           }
         }
+        if (kind === "water") U.dish = await this._loadDishRuns(addDays(last, -6), addDays(last, 1));
         this.data[key] = U; // først nu, så skærmen ikke viser en halvt hentet serie
       } catch (err) {
         console.warn("Familieskærm: forbrugsstatistik", err);
+      }
+    }
+
+    // Opvaske i perioden fra Home Connect. HA gemmer kun ca. 10 døgns historik, så tallet er pr. dækket døgn
+    async _loadDishRuns(from, to) {
+      const P = this.cfg.appliances?.dishwasher, op = `sensor.${P}_operation_state`, pr = `select.${P}_active_program`;
+      if (!P || !this._hass.states[op]) return null;
+      try {
+        const r = await this._hass.callWS({ type: "history/history_during_period", start_time: from.toISOString(), end_time: to.toISOString(), entity_ids: [op, pr], minimal_response: true, no_attributes: true });
+        const at = (x) => (x.lu ?? x.lc) * 1000, S = r[op] || [], progs = r[pr] || [];
+        if (!S.length) return null;
+        let running = S[0].s === "run", n = 0, l = 0;
+        for (const x of S.slice(1)) {
+          if (x.s === "run" && !running) {
+            running = true;
+            n++;
+            const prog = progs.filter((y) => at(y) <= at(x) + 120000 && /program_/.test(y.s)).pop()?.s || "";
+            l += /eco_50/.test(prog) ? 9.5 : /pre_rinse/.test(prog) ? 4 : 13; // liter: eco fra databladet, de andre er typiske tal
+          } else if (/^(finished|ready|inactive|aborting)$/.test(x.s)) running = false;
+        }
+        const days = Math.max(1, (to - Math.max(from, at(S[0]))) / 86400000);
+        return { n, days: Math.round(days), perDay: l / days };
+      } catch (err) {
+        console.warn("Familieskærm: opvaske", err);
+        return null;
       }
     }
 
@@ -3646,6 +3672,43 @@
           <span class="row" style="gap:7px">lavt<i style="width:110px;height:7px;border-radius:4px;background:linear-gradient(90deg,${grad})"></i>højt forbrug</span></div>`;
     }
 
+    // Hvor stor en del af vandet der højst er varmt: fjernvarmen i juni-august går næsten kun til varmt vand.
+    // 10 -> 55 grader, blandet til 38 grader ved hanen. Tab i beholder og rør gør det rigtige tal lavere
+    _hotShare() {
+      const W = this.data[this._useKey("water")], Q = this.data[this._useKey("heat")];
+      if (!W || !Q) return null;
+      for (let y = W.last.getFullYear(); y >= W.last.getFullYear() - 1; y--) {
+        const a = new Date(y, 5, 1), b = new Date(y, 8, 1);
+        const sum = (U) => (U.first <= a && U.last >= addDays(b, -1) ? U.days.filter((x) => x.t >= a && x.t < b).reduce((t, x) => t + x.v, 0) : 0);
+        const w = sum(W), q = sum(Q);
+        if (w > 0 && q > 0) return { share: Math.min(0.5, ((q / (1.163 * 45)) * (45 / 28)) / w) };
+      }
+      return null;
+    }
+
+    // Hvad bruger vandet? Kun det samlede tal er målt; hver del er mærket med, hvor sikker den er
+    vWaterSplit() {
+      const U = this.data[this._useKey("water")];
+      const from = addDays(U.last, -6), week = U.days.filter((x) => x.t >= from);
+      if (!week.length) return "";
+      const total = (week.reduce((a, b) => a + b.v, 0) * 1000) / 7;
+      const hot = this._hotShare(), dish = U.dish;
+      const bath = total * (hot?.share ?? 0.45), toilet = total * 0.29, laundry = total * 0.13, wash = Math.min(dish?.perDay || 0, total * 0.2);
+      const parts = [
+        { t: "Bad og varmt vand", v: bath, c: "#6d8883", tag: hot ? "Beregnet" : "Anslået", n: hot ? "Højst, ud fra sommervarmen" : "Typisk dansk andel" },
+        { t: "Toilet", v: toilet, c: "#abd6df", tag: "Anslået", n: "Typisk dansk andel" },
+        { t: "Tøjvask", v: laundry, c: "#885359", tag: "Anslået", n: "Typisk dansk andel" },
+        ...(dish ? [{ t: "Opvaskemaskine", v: wash, c: "#a6984f", tag: "Beregnet", n: `${dish.n} ${dish.n === 1 ? "vask" : "vaske"} på ${dish.days} døgn` }] : []),
+        { t: dish ? "Køkken og resten" : "Opvask, køkken og resten", v: Math.max(0, total - bath - toilet - laundry - wash), c: "#737b70", tag: "Resten", n: "Det, der er tilbage" },
+      ];
+      return `<div class="between"><span class="lbl">Hvad bruger vandet?</span><span class="muted" style="font-size:12.5px">Målt: <b style="color:#fff">${nf(total, 0)} liter pr. døgn</b> · seneste 7 døgn · fordelingen er ikke målt</span></div>
+        <div style="display:flex;gap:3px;height:16px;margin-top:11px;border-radius:6px;overflow:hidden">${parts.map((x) => `<i style="flex:${Math.max(x.v, 0.1)} 1 0;min-width:5px;background:${x.c}"></i>`).join("")}</div>
+        <div style="display:grid;grid-template-columns:repeat(${parts.length},1fr);gap:18px;margin-top:12px">${parts.map((x) => `<div>
+          <div class="row" style="gap:8px;font-size:13.5px;white-space:nowrap"><i style="width:10px;height:10px;border-radius:3px;background:${x.c};flex:none"></i><b>${x.t}</b></div>
+          <div style="font-size:14px;margin-top:4px;white-space:nowrap">ca. ${nf(x.v, 0)} liter<span class="muted"> · ${nf((x.v / total) * 100, 0)} %</span></div>
+          <div class="muted" style="font-size:12px;margin-top:3px;white-space:nowrap">${x.tag} · ${x.n}</div></div>`).join("")}</div>`;
+    }
+
     // Fjernvarme og vand: nøgletal øverst og samme filter som strømmen nedenunder
     pMeter(kind) {
       const U = this.data[this._useKey(kind)], water = kind === "water";
@@ -3683,7 +3746,8 @@
       ${card(1, cap(MONTHS[m0]), upto, big(mo.v), unit, `${perDay(mo)}${krTxt(mo.kr)}`)}
       ${card(2, `${D.t.getFullYear()} indtil nu`, upto, big(yr.v), unit, `${perDay(yr)}${krTxt(yr.kr)}`)}
       ${!water && ret != null ? card(3, "Returtemperatur", fwd != null ? `Fremløb ${nf(fwd, 0)}°` : "", nf(ret, 0), "°C", "Jo lavere, jo bedre udnyttes varmen") : card(3, `${cap(MONTHS[m0])} ${y0}`, upto, ly?.n ? big(ly.v) : "–", ly?.n ? unit : "", yd == null ? "Ingen tal fra sidste år" : yd === 0 ? "Det samme i år" : `${Math.abs(yd)} % ${yd > 0 ? "mere" : "mindre"} i år`)}
-      <div class="card" style="left:0;top:159px;width:1248px;height:489px">${this.vUse(kind, 396)}</div>
+      <div class="card" style="left:0;top:159px;width:1248px;height:${water ? 326 : 489}px">${this.vUse(kind, water ? 233 : 396)}</div>
+      ${water ? `<div class="card" style="left:0;top:494px;width:1248px;height:154px">${this.vWaterSplit()}</div>` : ""}
       `;
     }
 
