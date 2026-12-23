@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.92.3";
+  const VERSION = "0.93";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -148,8 +148,8 @@
     // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
     lights: { label: "Lys", entities: [], pos_by_name: { "ap gang": [11.05, 4.2] } }, // pos_by_name: navn (del af) → [x, y] i meter; AP Gang sidder i åbningen bryggers/gang
 
-    // Siden "Hjem": kameraer (UniFi Protect / Arlo), hvem er hjemme (UniFi Network + person),
-    // hvidevarer (Siemens Home Connect) og seneste bevægelse. Alt gratis, lokale integrationer.
+    // Siden "Hjem": kameraer (UniFi Protect / Arlo), hvem er hjemme (UniFi Network + person)
+    // og seneste bevægelse. Alt gratis, lokale integrationer.
     house: {
       cameras: [
         // UniFi Protect (indbygget) og Arlo (HACS: hass-aarlo). TJEK: navnene kommer fra integrationerne
@@ -159,12 +159,6 @@
         { name: "Carport", entity: "camera.aarlo_carport", source: "Arlo" },
       ],
       people: [], // tom = alle person.* (UniFi Network sporer telefonerne)
-      appliances: [
-        // Home Connect. TJEK: entity-id'er afhænger af apparatets navn i Home Connect-appen
-        { name: "Opvaskemaskine", state: "sensor.opvaskemaskine_operation_state", finish: "sensor.opvaskemaskine_program_finish_time", progress: "sensor.opvaskemaskine_program_progress", door: "binary_sensor.opvaskemaskine_door" },
-        { name: "Vaskemaskine", state: "sensor.vaskemaskine_operation_state", finish: "sensor.vaskemaskine_program_finish_time", progress: "sensor.vaskemaskine_program_progress", door: "binary_sensor.vaskemaskine_door" },
-        { name: "Ovn", state: "sensor.ovn_operation_state", finish: "sensor.ovn_program_finish_time", progress: "sensor.ovn_program_progress", door: "binary_sensor.ovn_door" },
-      ],
       motion: [
         // UniFi Protect bevægelse/personer + dørklokke. TJEK
         { name: "Indkørsel", entity: "binary_sensor.indkorsel_motion" },
@@ -4859,24 +4853,6 @@
             })
             .join("")
         : `<div class="muted" style="font-size:13.5px">Tilføj personer i Home Assistant, og knyt telefonerne fra UniFi til dem</div>`;
-      // apparater
-      const OP = { run: "Kører", running: "Kører", finished: "Færdig", ready: "Klar", inactive: "Slukket", off: "Slukket", delayedstart: "Udskudt start", pause: "Pause", actionrequired: "Kræver handling", error: "Fejl", aborting: "Afbryder" };
-      const apps = (H.appliances || []).filter((a) => this.s(a.state));
-      const appHtml = apps.length
-        ? apps
-            .map((a) => {
-              const raw = String(this.v(a.state) || "").toLowerCase().replace(/^.*\./, "").replace(/[_ ]/g, "");
-              const txt = OP[raw] || this.v(a.state);
-              const run = raw === "run" || raw === "running";
-              const fin = this.v(a.finish);
-              const fd = fin && !isNaN(new Date(fin)) ? new Date(fin) : null;
-              const prog = this.n(a.progress);
-              const col = run ? "#c9b866" : raw === "finished" ? "#8db596" : raw === "error" || raw === "actionrequired" ? "#b9737b" : "#8e8e93";
-              return `<div class="sep" style="padding:9px 0"><div class="between"><b style="font-size:14.5px">${esc(a.name)}</b><span style="font-size:13px;font-weight:600;color:${col}">${esc(txt)}${run && fd ? ` · færdig ${hhmm(fd)}` : ""}</span></div>
-                ${run && prog != null ? `<div class="bar" style="margin-top:7px"><i style="width:${Math.max(3, Math.min(100, prog))}%"></i></div>` : ""}</div>`;
-            })
-            .join("")
-        : `<div class="muted" style="font-size:13.5px;margin-top:6px">Tilføj Home Connect for at se opvasker, vaskemaskine og ovn</div>`;
       // bevægelse
       // "Gårdsplads Motion Gårdsplads" og "G4 Stue Bevægelse" → kun stedets navn
       const motName = (t) => {
@@ -4892,7 +4868,7 @@
       const mot = motCfg.map((m) => ({ ...m, st: this.s(m.entity) })).filter((m) => m.st).sort((a, b) => new Date(b.st.last_changed) - new Date(a.st.last_changed));
       const motHtml = mot.length
         ? mot
-            .slice(0, 4)
+            .slice(0, 10)
             .map((m) => `<div class="between sep" style="padding:8px 0;font-size:14px"><span><span style="color:${m.st.state === "on" ? "#b9737b" : "#5a5a60"}">●</span> ${esc(m.name)}</span><span class="muted">${m.st.state === "on" ? "bevægelse nu" : ago(m.st.last_changed)}</span></div>`)
             .join("")
         : `<div class="muted" style="font-size:13.5px;margin-top:6px">Kommer fra UniFi Protect og Arlo</div>`;
@@ -4905,13 +4881,9 @@
         <div class="lbl">Hvem er hjemme</div>
         <div class="row" style="gap:10px;margin-top:12px;overflow:hidden">${pplHtml}</div>
       </div>
-      <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:236px">
+      <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:490px">
         <div class="between"><span class="lbl">Seneste bevægelse</span>${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="" class="pill accent">Se historik</button>` : `<span class="muted" style="font-size:12.5px">Protect · Arlo</span>`}</div>
         <div style="margin-top:4px">${motHtml}</div>
-      </div>
-      <div class="card" style="left:${camW + 46}px;top:402px;width:${1202 - camW}px;height:246px">
-        <div class="between"><span class="lbl">Hvidevarer</span><span class="muted" style="font-size:12.5px">Home Connect</span></div>
-        <div style="margin-top:4px">${appHtml}</div>
       </div>`;
     }
 
