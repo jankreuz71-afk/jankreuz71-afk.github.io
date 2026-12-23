@@ -171,14 +171,14 @@
   .kh .t { margin-left:auto; font-size:12.5px; font-weight:600; text-align:right; }
   .kh .tom { padding:30px 14px; color:#a7a7ad; font-size:14.5px; line-height:1.5; text-align:center; }
   .kh .skærm { position:absolute; left:18px; right:18px; top:56px; bottom:18px; border-radius:12px; background:#0b0d0d; overflow:hidden; display:flex; align-items:center; justify-content:center; }
-  .khs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:102px; gap:6px; height:426px; overflow-y:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; border-radius:10px; }
+  .khs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:92px; gap:6px; height:582px; overflow-y:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; border-radius:10px; }
   .khs::-webkit-scrollbar { display:none; }
   .khs button { position:relative; border-radius:10px; overflow:hidden; background:#111; }
   .khs .m { display:block; height:100%; }
   .khs img { width:100%; height:100%; object-fit:contain; display:block; }
-  .khs .n { position:absolute; left:0; right:0; bottom:0; padding:16px 7px 5px; font-size:10.5px; line-height:1.3; font-weight:500; text-align:left; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:linear-gradient(transparent,rgba(0,0,0,.85)); }
-  .khs .n b { display:block; font-size:12.5px; font-weight:700; }
-  .khs .n i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:4px; }
+  .khs .n { position:absolute; left:0; right:0; bottom:0; padding:12px 6px 4px; font-size:8.5px; line-height:1.3; font-weight:500; text-align:left; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:linear-gradient(transparent,rgba(0,0,0,.85)); }
+  .khs .n b { display:block; font-size:9.5px; font-weight:600; }
+  .khs .n i { display:inline-block; width:5px; height:5px; border-radius:50%; margin-right:3px; vertical-align:1px; }
   .khs .tom { grid-column:1/-1; padding:20px 0; color:#a7a7ad; font-size:13.5px; }
   .kh video { width:100%; height:100%; object-fit:contain; display:block; }`;
 
@@ -302,7 +302,7 @@
       const tynd = (liste, ms) => liste.reduce((ud, p) => (ud.some((q) => q.kamera === p.kamera && q.typer[0] === p.typer[0] && q.tid - p.tid < ms) ? ud : [...ud, p]), []);
       const kendte = tynd(alle.filter((p) => p.typer[0] !== "andet"), 6e5).slice(0, 48);
       // Er der få personer og dyr, fyldes felterne op med anden bevægelse
-      const andet = kendte.length < 16 ? tynd(alle.filter((p) => p.typer[0] === "andet"), 18e5).slice(0, 16 - kendte.length) : [];
+      const andet = kendte.length < 24 ? tynd(alle.filter((p) => p.typer[0] === "andet"), 18e5).slice(0, 24 - kendte.length) : [];
       const valgte = [...kendte, ...andet].sort((a, b) => b.tid - a.tid);
       const boks = this.småEl.querySelector(".khs");
       if (valgte.length && valgte.map((p) => p.id).join() === this.små.map((p) => p.id).join()) return this.forbered();
@@ -325,7 +325,7 @@
       if (this.forbereder) return;
       this.forbereder = true;
       const fri = () => this.småEl.isConnected && !document.hidden;
-      for (const p of this.små.slice(0, 16)) {
+      for (const p of this.små.slice(0, 24)) {
         if (!p.sign || this.tider.has(p.id)) continue;
         await vent(1500);
         if (!fri()) break;

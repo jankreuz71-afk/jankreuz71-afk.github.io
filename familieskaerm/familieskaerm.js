@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.11";
+  const VERSION = "1.12";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -149,7 +149,7 @@
     // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
     lights: { label: "Lys", entities: [], pos_by_name: { "ap gang": [11.05, 4.2] } }, // pos_by_name: navn (del af) → [x, y] i meter; AP Gang sidder i åbningen bryggers/gang
 
-    // Siden "Hjem": kameraer (UniFi Protect / Arlo), hvem er hjemme (UniFi Network + person)
+    // Siden "Hjem": kameraer (UniFi Protect / Arlo)
     // og seneste bevægelse. Alt gratis, lokale integrationer.
     house: {
       cameras: [
@@ -159,7 +159,6 @@
         { name: "Hoveddør", entity: "camera.aarlo_hoveddor", source: "Arlo" },
         { name: "Carport", entity: "camera.aarlo_carport", source: "Arlo" },
       ],
-      people: [], // tom = alle person.* (UniFi Network sporer telefonerne)
       motion: [
         // UniFi Protect bevægelse/personer + dørklokke. TJEK
         { name: "Indkørsel", entity: "binary_sensor.indkorsel_motion" },
@@ -5558,32 +5557,13 @@
           .map((r) => `<div style="display:flex;justify-content:${big ? "center" : "flex-start"};gap:10px">${r.items.map((t) => camImg(show[t.i], t.w, r.h)).join("")}</div>`)
           .join("")}</div>`;
       }
-      // personer
-      const ppl = (H.people && H.people.length ? H.people : Object.keys(this._hass.states).filter((k) => k.startsWith("person.") && !this._hass.entities?.[k]?.labels?.includes("skjul_pa_familieskaerm"))).map((id) => this.s(id)).filter(Boolean);
-      const pplHtml = ppl.length
-        ? ppl
-            .map((st) => {
-              const home = st.state === "home";
-              const nm = st.attributes.friendly_name || st.entity_id;
-              const pic = st.attributes.entity_picture;
-              return `<div style="text-align:center;width:70px;opacity:${home ? 1 : 0.5}">
-                <div style="width:52px;height:52px;margin:0 auto;border-radius:50%;border:2px solid ${home ? "#8db596" : "#48484d"};background:var(--card2) center/cover ${pic ? `url('${esc(pic)}')` : ""};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px">${pic ? "" : esc(nm[0] || "?")}</div>
-                <div class="ellipsis" style="font-size:13px;font-weight:600;margin-top:4px">${esc(nm.split(" ")[0])}</div>
-                <div style="font-size:11.5px;color:${home ? "#8db596" : "#8e8e93"}">${home ? "Hjemme" : st.state === "not_home" ? "Ude" : esc(st.state)}</div></div>`;
-            })
-            .join("")
-        : `<div class="muted" style="font-size:13.5px">Tilføj personer i Home Assistant, og knyt telefonerne fra UniFi til dem</div>`;
       const dot = (col, t) => `<span style="margin-left:10px"><span style="color:${col}">●</span> ${t}</span>`;
       return `
       <div class="card" style="left:0;top:0;width:${camW + 38}px;height:648px">
         <div class="between"><span class="lbl">Kameraer</span>${big ? `<span class="row" style="gap:8px">${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="${esc(big.entity)}" class="pill accent">Historik</button>` : ""}<button data-a="cam" data-v="" class="pill">← Alle kameraer</button></span>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
         ${camHtml}
       </div>
-      <div class="card" style="left:${camW + 46}px;top:0;width:${1202 - camW}px;height:150px">
-        <div class="lbl">Hvem er hjemme</div>
-        <div class="row" style="gap:10px;margin-top:12px;overflow:hidden">${pplHtml}</div>
-      </div>
-      <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:490px">
+      <div class="card" style="left:${camW + 46}px;top:0;width:${1202 - camW}px;height:648px">
         <div class="between" style="height:22px;margin-bottom:8px"><span class="lbl">Seneste døgn</span><span class="muted" style="font-size:12px">${dot("#abd6df", "Person")}${dot("#c9b866", "Dyr")}${dot("#8fb3ad", "Køretøj")}${dot("#a7a7ad", "Andet")}</span></div>
         <div data-snaps>${hist ? "" : `<span class="muted" style="font-size:13.5px">Billederne kunne ikke indlæses</span>`}</div>
       </div>`;
