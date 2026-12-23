@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.90";
+  const VERSION = "0.91";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).

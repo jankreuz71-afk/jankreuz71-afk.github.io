@@ -36,6 +36,18 @@
       typer = [...new Set(navne.split(",").map((n) => (/person|face/i.test(n) ? "person" : /animal/i.test(n) ? "dyr" : /package/i.test(n) ? "andet" : "bil")))];
     return { tid: new Date(dato.getFullYear(), dato.getMonth(), dato.getDate(), time, +m[2], +m[3]).getTime(), sek, typer };
   }
+  // Protect gemmer ofte samme hændelse to gange: som bevægelse og som genkendt person, dyr eller køretøj.
+  // De slås sammen til én med den genkendte type, og den længste optagelse beholdes
+  function saml(poster) {
+    const kendte = poster.filter((p) => !["andet", "lyd"].includes(p.typer[0])).map((p) => ({ ...p, fra: p.tid, til: p.tid + p.sek * 1000 }));
+    const rest = poster.filter((p) => ["andet", "lyd"].includes(p.typer[0])).filter((p) => {
+      if (p.typer[0] === "lyd") return true;
+      const k = kendte.find((x) => x.kamera === p.kamera && x.fra < p.tid + p.sek * 1000 && x.til > p.tid);
+      if (k && p.sek > k.sek) Object.assign(k, { id: p.id, tid: p.tid, sek: p.sek });
+      return !k;
+    });
+    return [...new Map([...kendte, ...rest].map((p) => [p.id, p])).values()];
+  }
   const arloType = (o) => (/person/i.test(o || "") ? "person" : /animal/i.test(o || "") ? "dyr" : /vehicle/i.test(o || "") ? "bil" : "andet");
 
   const CSS = `
@@ -136,7 +148,7 @@
           });
         })
       );
-      return dele.flat().filter(Boolean);
+      return saml(dele.flat().filter(Boolean));
     }
 
     async arlo(c, dato) {
