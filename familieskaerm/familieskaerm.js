@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.99";
+  const VERSION = "1.00";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -5257,7 +5257,7 @@
       return `<div class="saver" style="opacity:${night ? 0.35 : 1}"><div style="position:absolute;inset:0;transform:translate(${dx}px,${dy}px);transition:transform 2s ease">
         <div class="row" style="position:absolute;left:48px;top:40px;gap:14px">${logo}<div><div style="font-size:13px;color:#a7a7ad">${esc(this.cfg.title)}</div><div style="font-size:20px;font-weight:700;line-height:1.1">${greet}</div></div></div>
         <div style="position:absolute;left:0;right:0;top:222px;text-align:center">
-          <div style="font-size:190px;font-weight:300;letter-spacing:-4px;line-height:1;color:#f4f4f6">${pad(h)}<span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#c9b866;margin:0 4px 6px"></span>${pad(now.getMinutes())}</div>
+          <div style="font-size:190px;font-weight:300;letter-spacing:-4px;line-height:1;color:#f4f4f6">${pad(h)}<span data-prik="" style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#c9b866;margin:0 4px 6px"></span>${pad(now.getMinutes())}</div>
           <div style="font-size:24px;color:#a7a7ad;margin-top:30px">${cap(DAYS[now.getDay()])} ${now.getDate()}. ${MONTHS[now.getMonth()]}</div></div>
         <div style="position:absolute;left:48px;right:48px;top:617px;display:flex;gap:12px">
           ${st ? card(wIcon(st.state, 44), `${nf(st.attributes.temperature, 0)}° ${esc(COND[st.state] || st.state)}`, `${esc(this.cfg.weather.location)} lige nu`) : ""}
@@ -5916,7 +5916,7 @@
       if (!K || c.enabled === false || !this._scGeo) return this._catStart();
       try { K.hent(this, c).attach(this._scGeo); } catch (e) { console.error("Katteliv:", e); this._catStart(); }
     }
-    // En af kattene ligger og sover oven på felterne på pauseskærmen
+    // Kattene fra kalenderen dukker op bag felterne på pauseskærmen
     _catPause() {
       const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver === false) return;
       try { K.hent(this, c).pause.attach(el, el.style.opacity < 1); } catch (e) { console.error("Katteliv:", e); }
