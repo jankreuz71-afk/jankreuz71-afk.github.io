@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.95.1";
+  const VERSION = "0.96";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -223,18 +223,54 @@
         { id: 5135, rounds: 3 }, // HTH Go Ligaen (herrer): næste 3 runder
         { id: 4980, rounds: 0 }, // EHF Champions League: næste kamp
       ],
-      // Faste kampe uden gratis datakilde (håndboldlandsholdet ved VM 2027, gruppe G i Kiel)
-      fixtures: [
-        { team: "Danmark håndbold", date: "2027-01-15T20:30:00+01:00", home: "Danmark", away: "USA", comp: "VM 2027" },
-        { team: "Danmark håndbold", date: "2027-01-17T20:30:00+01:00", home: "Angola", away: "Danmark", comp: "VM 2027" },
-        { team: "Danmark håndbold", date: "2027-01-19T20:30:00+01:00", home: "Danmark", away: "Slovenien", comp: "VM 2027" },
-      ],
+      // Egne faste kampe: { team, date, home, away, comp, tv }
+      fixtures: [],
+      // VM i håndbold 2027 (herrer, Tyskland). Tider i dansk tid fra IHF's program (tjekket 23/12-2026).
+      // Mellemrundens og slutspillets hold kendes først undervejs. DR/TV 2 = Danmarks kampe, Viaplay = hele VM.
+      handball_wc: {
+        name: "VM i håndbold", tz: "+01:00", tv: "Viaplay",
+        tv_match: { "Danmark-USA": "TV 2 / Viaplay", "Angola-Danmark": "DR / Viaplay", "Danmark-Slovenien": "TV 2 / Viaplay" },
+        // "dag tid gruppe hjemme-ude", adskilt af |
+        groups:
+          "13 17:30 A Serbien-Uruguay|13 18:00 B Italien-Saudi-Arabien|13 20:30 A Tyskland-Tunesien|13 20:30 B Egypten-Kap Verde|" +
+          "14 18:00 E Sverige-Grækenland|14 18:00 C Spanien-Tyrkiet|14 18:00 F Færøerne-Algeriet|14 18:00 D Argentina-Brasilien|14 20:30 C Kroatien-Chile|14 20:30 F Portugal-Polen|14 20:30 D Frankrig-Kuwait|14 20:30 E Norge-Qatar|" +
+          "15 18:00 G Slovenien-Angola|15 18:00 B Saudi-Arabien-Egypten|15 18:00 H Nordmakedonien-Japan|15 18:00 A Serbien-Tunesien|15 20:30 H Island-Bahrain|15 20:30 G Danmark-USA|15 20:30 B Italien-Kap Verde|15 20:30 A Uruguay-Tyskland|" +
+          "16 18:00 D Frankrig-Brasilien|16 18:00 E Qatar-Sverige|16 18:00 C Spanien-Chile|16 18:00 F Algeriet-Portugal|16 20:30 E Norge-Grækenland|16 20:30 C Tyrkiet-Kroatien|16 20:30 F Færøerne-Polen|16 20:30 D Kuwait-Argentina|" +
+          "17 18:00 A Tunesien-Uruguay|17 18:00 G Slovenien-USA|17 18:00 B Kap Verde-Saudi-Arabien|17 18:00 H Nordmakedonien-Bahrain|17 20:30 B Egypten-Italien|17 20:30 H Japan-Island|17 20:30 A Tyskland-Serbien|17 20:30 G Angola-Danmark|" +
+          "18 18:00 D Brasilien-Kuwait|18 18:00 E Grækenland-Qatar|18 18:00 C Chile-Tyrkiet|18 18:00 F Polen-Algeriet|18 20:30 E Sverige-Norge|18 20:30 C Kroatien-Spanien|18 20:30 F Portugal-Færøerne|18 20:30 D Argentina-Frankrig|" +
+          "19 18:00 G USA-Angola|19 18:00 H Bahrain-Japan|19 20:30 H Island-Nordmakedonien|19 20:30 G Danmark-Slovenien",
+        // [dag, tid, titel, timer, note]
+        later: [
+          ...[20, 21, 22, 23, 24, 25].map((d) => [d, "15:30", "mellemrunde", 7, "+ 18.00 og 20.30"]),
+          [26, "17:30", "kvartfinale", 2], [26, "20:30", "kvartfinale", 2],
+          [27, "17:30", "kvartfinale", 2], [27, "20:30", "kvartfinale", 2],
+          [29, "17:30", "semifinale", 2], [29, "20:30", "semifinale", 2],
+          [31, "17:30", "bronzekamp", 2], [31, "20:30", "finale", 2],
+        ],
+      },
       // Dart (PDC): næste session hentes fra TheSportsDB (liga 4554); store turneringer står her
       darts: {
         league: 4554,
         // PDC top 20 (Order of Merit før VM 2026/27 – ret efter behov)
         top20: ["Luke Littler", "Gian van Veen", "Gerwyn Price", "Luke Humphries", "Jonny Clayton", "Michael van Gerwen", "Ross Smith", "James Wade", "Nathan Aspinall", "Stephen Bunting", "Josh Rock", "Danny Noppert", "Gary Anderson", "Ryan Searle", "Wessel Nijman", "Chris Dobey", "Jermaine Wattimena", "Luke Woodhouse", "Martin Schindler", "Damon Heta"],
         tv: "Viaplay",
+        // Sessionstider: TheSportsDB har kun datoen for dart (tid = 00:00), så de kendte tider står her i UTC
+        // [start, runde, timer]. Kilde: PDC's program 12.30/19.00 britisk tid (tjekket 23/12-2026).
+        sessions: [
+          {
+            name: "VM i dart", place: "Alexandra Palace", tv: "Viaplay / TV3 Sport / See",
+            list: [
+              ["2026-12-23T12:30Z", "2. runde", 4.5], ["2026-12-23T19:00Z", "2. runde", 4.5],
+              ["2026-12-27T12:30Z", "3. runde", 4.5], ["2026-12-27T19:00Z", "3. runde", 4.5],
+              ["2026-12-28T12:30Z", "3. runde", 4.5], ["2026-12-28T19:00Z", "3. runde", 4.5],
+              ["2026-12-29T12:30Z", "3. runde", 4.5], ["2026-12-29T19:00Z", "3. og 4. runde", 4.5],
+              ["2026-12-30T12:30Z", "4. runde", 4.5], ["2026-12-30T19:00Z", "4. runde", 4.5],
+              ["2027-01-01T12:30Z", "kvartfinaler", 4], ["2027-01-01T19:00Z", "kvartfinaler", 4],
+              ["2027-01-02T19:30Z", "semifinaler", 4],
+              ["2027-01-03T20:00Z", "finale", 3],
+            ],
+          },
+        ],
         majors: [
           { name: "VM i dart", from: "2026-12-11", to: "2027-01-03", place: "Alexandra Palace, London" },
           { name: "World Masters", from: "2027-01-27", to: "2027-01-31", place: "Milton Keynes" },
@@ -246,6 +282,11 @@
           { name: "Grand Slam of Darts", from: "2027-11-06", to: "2027-11-14", place: "Wolverhampton" },
           { name: "Players Championship Finals", from: "2027-11-26", to: "2027-11-28", place: "Minehead" },
         ],
+      },
+      // Formel 1: grandprixer og sprintløb. Åben kalender (sportstimes/f1 på GitHub) med alle starttider i UTC.
+      f1: {
+        url: "https://raw.githubusercontent.com/sportstimes/f1/main/_db/f1/{year}.json",
+        tv: { gp: "Viaplay / TV3+", sprint: "Viaplay" },
       },
       // TV-kanal pr. turnering (danske rettigheder). Kan overskrives pr. kamp med tv: i fixtures.
       // Danske rettigheder 2026/27 (tjekket 21/12-2026). Flere kanaler adskilles med " / " og vises hver for sig.
@@ -1457,9 +1498,10 @@
   const moodGlow = (m) => (m.off ? "#5a5a60" : m.k <= 2400 ? "#e9b464" : m.k <= 3000 ? "#efcd86" : "#f3ead2");
   const DK_COMP = { "Spanish LALIGA": "La Liga", "Spanish Copa del Rey": "Copa del Rey", "Spanish Supercopa": "Supercopa", "English Premier League": "Premier League", "Danish Superliga": "Superligaen", "English Premier League": "Premier League", "UEFA Champions League": "Champions League", "UEFA Europa League": "Europa League", "UEFA Conference League": "Conference League", "English FA Cup": "FA Cup", "English Carabao Cup": "Liga Cup", "Danish Cup": "Pokalturneringen", "UEFA Nations League": "Nations League", "UEFA European Championship Qualifying": "EM-kvalifikation", "FIFA World Cup Qualifying - UEFA": "VM-kvalifikation", "International Friendly": "Landskamp", "Club Friendly": "Træningskamp", "Danish Mens Handball League": "HTH Go Ligaen", "EHF Champions League": "Champions League" };
   const DK_TEAM = { Denmark: "Danmark", "F.C. København": "FC København", "Bosnia-Herzegovina": "Bosnien", Portugal: "Portugal", Norway: "Norge", Sweden: "Sverige", Germany: "Tyskland", England: "England", Spain: "Spanien", France: "Frankrig", Italy: "Italien", Netherlands: "Holland", Scotland: "Skotland", Slovenia: "Slovenien" };
-  const FLAG = { Danmark: "🇩🇰", USA: "🇺🇸", Angola: "🇦🇴", Slovenien: "🇸🇮", Norge: "🇳🇴", Sverige: "🇸🇪", Tyskland: "🇩🇪", Frankrig: "🇫🇷", Spanien: "🇪🇸", Bosnien: "🇧🇦", Portugal: "🇵🇹" };
+  const FLAG = { Danmark: "🇩🇰", USA: "🇺🇸", Angola: "🇦🇴", Slovenien: "🇸🇮", Serbien: "🇷🇸", Uruguay: "🇺🇾", Italien: "🇮🇹", "Saudi-Arabien": "🇸🇦", Tunesien: "🇹🇳", Egypten: "🇪🇬", "Kap Verde": "🇨🇻", Grækenland: "🇬🇷", Tyrkiet: "🇹🇷", Færøerne: "🇫🇴", Algeriet: "🇩🇿", Argentina: "🇦🇷", Brasilien: "🇧🇷", Kroatien: "🇭🇷", Chile: "🇨🇱", Polen: "🇵🇱", Kuwait: "🇰🇼", Qatar: "🇶🇦", Nordmakedonien: "🇲🇰", Japan: "🇯🇵", Island: "🇮🇸", Bahrain: "🇧🇭", Norge: "🇳🇴", Sverige: "🇸🇪", Tyskland: "🇩🇪", Frankrig: "🇫🇷", Spanien: "🇪🇸", Bosnien: "🇧🇦", Portugal: "🇵🇹" };
   const shortTeam = (n) => String(n || "").replace(/ Håndbold$| Handball$| HK$/, "").replace(/^Aalborg$/, "Aalborg");
-  const dartName = (n) => String(n || "").replace(/^Paddy Power World Darts Championship/, "VM i dart").replace(/^BetMGM Premier League Night/, "Premier League Darts, aften").replace(/^Winmau World Masters/, "World Masters").replace(/Round (\d)/, "runde $1").replace(/ ?Day (\d+)/, ", dag $1").replace(/Quarter[- ]Finals?/i, "kvartfinaler").replace(/Semi[- ]Finals?/i, "semifinaler").replace(/\bFinal\b/, "finale").replace(/\s+/g, " ").replace(/ (runde|dag|kvartfinaler|semifinaler|finale)/, " · $1");
+  const dartName = (n) => String(n || "").replace(/^Paddy Power World Darts Championship/, "VM i dart").replace(/^BetMGM Premier League Night/, "Premier League Darts, aften").replace(/^Winmau World Masters/, "World Masters").replace(/Round (\d)/, "runde $1").replace(/ ?Day (\d+)/, ", dag $1").replace(/Quarter[- ]Finals?/i, "kvartfinaler").replace(/Semi[- ]Finals?/i, "semifinaler").replace(/\bFinal\b/, "finale").replace(/\s+/g, " ").replace(/^([^,]*[a-z]), (dag \d+)$/, (m, n, d) => (/runde/.test(n) ? m : `${n} ${d}`)).replace(/ (runde|dag|kvartfinaler|semifinaler|finale)/, " · $1");
+  const F1_DK = { "Saudi Arabian": "Saudi-Arabien", Australian: "Australien", Japanese: "Japan", Chinese: "Kina", Canadian: "Canada", Portuguese: "Portugal", British: "Storbritannien", Austrian: "Østrig", Belgian: "Belgien", Hungarian: "Ungarn", Dutch: "Holland", Italian: "Italien", Spanish: "Spanien", Azerbaijan: "Aserbajdsjan", Turkish: "Tyrkiet", "United States": "USA", Mexican: "Mexico", Brazilian: "Brasilien" };
   const CAR_LOCAL = "/local/familieskaerm/tesla.svg";
   // ---------------------------------------------------------------------------
   // Styling
@@ -2034,6 +2076,27 @@
       return c?.d || null;
     }
 
+    async _f1Races(url, year) {
+      // Årets løb – caches 6 timer, og seneste kendte kalender bruges, hvis nettet svigter
+      const key = "fs_f1_" + year;
+      let c = null;
+      try {
+        c = JSON.parse(localStorage.getItem(key) || "null");
+      } catch (e) {}
+      if (c && Date.now() - c.t < 6 * 3600000) return c.d;
+      try {
+        const r = await fetch(url.replace("{year}", year));
+        const d = r.ok ? (await r.json()).races : null;
+        if (Array.isArray(d)) {
+          try {
+            localStorage.setItem(key, JSON.stringify({ t: Date.now(), d }));
+          } catch (e) {}
+          return d;
+        }
+      } catch (e) {}
+      return c?.d || [];
+    }
+
     async _loadSport() {
       const S = this.cfg.sport || {};
       const tvMap = S.tv || {};
@@ -2089,10 +2152,44 @@
         }
       }
       const D = S.darts || {};
+      const none = { n: "" };
+      const timed = new Set(); // "turnering|dag" med kendte sessionstider
+      for (const T of D.sessions || []) {
+        for (const [start, round, hours] of T.list || []) {
+          const date = new Date(start);
+          timed.add(T.name + "|" + startOfDay(date).getTime());
+          out.push({ id: "ds" + start, sport: "dart", team: "Dart", date, end: +date + (hours || 4) * 3600000, comp: T.place || "PDC", title: `${T.name} · ${round}`, home: none, away: none, state: "pre", tv: T.tv || D.tv || "" });
+        }
+      }
+      const W = S.handball_wc;
+      if (W?.groups) {
+        const at = (d, t) => new Date(`2027-01-${d}T${t}:00${W.tz}`);
+        const add = (date, hours, x) => out.push({ sport: "hånd", team: "", date, end: +date + hours * 3600000, home: none, away: none, state: "pre", tv: W.tv, ...x });
+        for (const m of W.groups.split("|")) {
+          const [, d, t, g, h, a] = m.match(/^(\d+) (\S+) (\S) (Saudi-Arabien|[^-]+)-(.+)$/);
+          add(at(d, t), 2, { id: "hwc" + m, comp: `VM · gruppe ${g}`, home: { n: h, logo: "" }, away: { n: a, logo: "" }, tv: W.tv_match?.[`${h}-${a}`] || W.tv, always: h === "Danmark" || a === "Danmark" });
+        }
+        for (const [d, t, what, hours, note] of W.later || []) add(at(d, t), hours, { id: `hwc${d}${t}`, comp: note || "VM 2027", title: `${W.name} · ${what}`, always: true });
+      }
+      if (S.f1?.url) {
+        const y = new Date().getFullYear();
+        for (const year of [y, y + 1]) {
+          for (const race of await this._f1Races(S.f1.url, year)) {
+            if (race.canceled) continue;
+            for (const [k, label, hours] of [["sprint", "Sprintløb", 1], ["gp", "Grand Prix", 2.5]]) {
+              const at = race.sessions?.[k];
+              if (!at) continue;
+              const date = new Date(at);
+              out.push({ id: `f1${year}${race.slug}${k}`, sport: "f1", team: "Formel 1", date, end: +date + hours * 3600000, noTime: !!race.tbc, comp: race.location || "Formel 1", title: `${label} · ${F1_DK[race.name] || race.name}`, home: none, away: none, state: "pre", tv: S.f1.tv?.[k] || "" });
+            }
+          }
+        }
+      }
       if (D.league && hasSdb) {
         const d = await this._sdb(`eventsnextleague.php?id=${D.league}`);
         for (const e of d?.events || []) {
           const ts = !e.strTime || /^00:00/.test(e.strTime) ? new Date(`${e.dateEvent}T12:00:00`) : e.strTimestamp ? new Date(/Z$|[+-]\d\d:?\d\d$/.test(e.strTimestamp) ? e.strTimestamp : e.strTimestamp + "Z") : new Date(`${e.dateEvent}T${e.strTime.slice(0, 8)}Z`);
+          if (timed.has(dartName(e.strEvent).split(" · ")[0] + "|" + startOfDay(ts).getTime())) continue;
           out.push({ id: "d" + e.idEvent, sport: "dart", team: "Dart", date: ts, noTime: !e.strTime || /^00:00/.test(e.strTime), comp: e.strVenue || "PDC", title: dartName(e.strEvent), home: { n: "" }, away: { n: "" }, state: "pre", tv: D.tv || "" });
         }
       }
@@ -4133,7 +4230,7 @@
         return `<span style="width:${sz}px;height:${sz}px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(sz * 0.36)}px;font-weight:700;color:#c7c7cc;flex:none">${esc(String(o.n || "?").slice(0, 3).toUpperCase())}</span>`;
       };
       const dartFav = (D.top20 || []).some(isFav);
-      const evFav = (e) => isFav(e.home.n) || isFav(e.away.n) || (e.sport === "dart" && dartFav);
+      const evFav = (e) => isFav(e.home.n) || isFav(e.away.n) || (e.sport === "dart" && dartFav) || e.sport === "f1" || !!e.always;
       return { S, D, favs, isFav, star, tvPill, logo, evFav };
     }
 
@@ -4141,19 +4238,22 @@
       const { S, D, isFav, star, tvPill, logo, evFav } = this._sportUi();
       const view = this.ui.sportView || "fav";
       const kind = this.ui.sportKind || "all";
-      const emo = (sp) => (sp === "hånd" ? "🤾" : sp === "dart" ? "🎯" : "⚽");
+      const emo = (sp) => ({ hånd: "🤾", dart: "🎯", f1: "🏎️" }[sp] || "⚽");
       const dayTxt = (d) => {
         const diff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
         const base = `${DAYS_SHORT[d.getDay()]} ${d.getDate()}. ${MON3[d.getMonth()]}`;
         return diff === 0 ? `I dag · ${base}` : diff === 1 ? `I morgen · ${base}` : base;
       };
-      const up = (this.data.sport || []).filter((e) => e.state !== "post" && e.date > now - 3 * 3600000);
-      const shown = up.filter((e) => (kind === "all" || e.sport === kind) && (view === "all" || evFav(e))).slice(0, 80);
+      const up = (this.data.sport || [])
+        .filter((e) => e.state !== "post" && (e.end ? e.end > now : e.date > now - 3 * 3600000))
+        .map((e) => (e.end && !e.noTime && e.date <= now ? { ...e, state: "in" } : e));
+      const when = (e) => (e.state === "in" ? "Live nu" : dayTxt(e.date).replace(/ · .*/, "") + (e.noTime ? "" : ` kl. ${hhmm(e.date)}`));
+      const shown = up.filter((e) => (kind === "all" || e.sport === kind) && (view === "all" || evFav(e))).slice(0, 120);
       const chip = (a, v, label, on) => `<button data-a="${a}" data-v="${v}" class="btn" style="height:38px;padding:0 14px;font-size:13.5px;${on ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${label}</button>`;
       const bar = `<div style="position:absolute;left:0;top:0;width:1247px;height:40px;display:flex;align-items:center;gap:8px">
         ${chip("sview", "fav", "★ Mine favoritter", view === "fav")}${chip("sview", "all", "Vis alt", view === "all")}
         <span style="width:14px"></span>
-        ${chip("skind", "all", "Alle sportsgrene", kind === "all")}${chip("skind", "fod", "⚽ Fodbold", kind === "fod")}${chip("skind", "hånd", "🤾 Håndbold", kind === "hånd")}${chip("skind", "dart", "🎯 Dart", kind === "dart")}
+        ${chip("skind", "all", "Alle sportsgrene", kind === "all")}${chip("skind", "fod", "⚽ Fodbold", kind === "fod")}${chip("skind", "hånd", "🤾 Håndbold", kind === "hånd")}${chip("skind", "dart", "🎯 Dart", kind === "dart")}${chip("skind", "f1", "🏎️ Formel 1", kind === "f1")}
         <span style="flex:1"></span>${chip("dialog", "sportfav", "☆ Vælg favoritter", false)}</div>`;
       let lastDay = "";
       const rows = shown
@@ -4164,7 +4264,7 @@
             ? `<b class="ellipsis" style="font-size:14px">${esc(e.title)}</b>`
             : `${logo(e.home, 24)}<b class="ellipsis" style="font-size:14px">${esc(e.home.sh || e.home.n)}${star(e.home.n)} – ${esc(e.away.sh || e.away.n)}${star(e.away.n)}</b>${logo(e.away, 24)}`;
           return `${head}<div class="sep row" style="gap:12px;padding:7px 0;align-items:center">
-            <div style="width:150px;flex:none;font-size:13.5px;white-space:nowrap;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "<b>Live nu</b>" : `<span style="color:#d8c97a;font-weight:600">${esc(dk)}</span>${e.noTime ? "" : ` <b>${hhmm(e.date)}</b>`}`}</div>
+            <div style="width:150px;flex:none;font-size:13.5px;white-space:nowrap;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "<b>Live nu</b>" : `<span style="color:#d8c97a;font-weight:600">${esc(dk)}</span>${e.noTime ? ` <span class="muted" style="font-size:12px">tid ukendt</span>` : ` <b>${hhmm(e.date)}</b>`}`}</div>
             <span style="font-size:15px;flex:none">${emo(e.sport)}</span>
             <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${name}</div>
             <div class="muted ellipsis" style="width:110px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
@@ -4190,7 +4290,7 @@
       const majors = (D.majors || []).map((m) => ({ ...m, f: new Date(m.from + "T00:00:00"), t: new Date(m.to + "T23:59:59") })).filter((m) => m.t >= now);
       const nextDart = up.find((e) => e.sport === "dart");
       const myDarts = (D.top20 || []).filter(isFav);
-      const dartHtml = `${nextDart ? `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><b class="ellipsis" style="font-size:13.5px">${esc(nextDart.title)}</b><span style="flex:none;font-size:12.5px;color:#d8c97a;font-weight:600">${esc(dayTxt(nextDart.date).replace(/ · .*/, ""))}</span></div><div class="muted ellipsis" style="font-size:11.5px">Næste session · ${esc(nextDart.comp)}</div></div>` : ""}
+      const dartHtml = `${nextDart ? `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><b class="ellipsis" style="font-size:13.5px">${esc(nextDart.title)}</b><span style="flex:none;font-size:12.5px;color:#d8c97a;font-weight:600">${esc(when(nextDart))}</span></div><div class="muted ellipsis" style="font-size:11.5px">Næste session · ${esc(nextDart.comp)}</div></div>` : ""}
         ${majors
           .slice(0, nextDart ? 2 : 3)
           .map((m) => {
