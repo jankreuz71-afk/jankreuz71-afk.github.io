@@ -150,7 +150,7 @@ export default (K) => {
       if (chance(0.5)) { const e = vælg(l); e.kig = { x: e.x, y: e.y }; yield 1; e.side = vælg([-1, 1]); e.blinke = 0.45; yield 1.6; e.kig = null; } yield rnd(4, 12); for (const e of l) { e.mål = 0; yield rnd(0.2, 1.4); }
     }
     *smil() { // øjnene viser sig at høre til nogen
-      const n = vælg(["vink", "favn", "spring", "wow", "kig"]); if (!(yield* this.hent(n))) return; const m = K.PAUSEKATTE[n], k = 0.72, s = this.fri(m.w * k * 0.55, m.h * k * 0.5); if (!s) return;
+      const n = vælg(["vink", "favn", "wow"]); if (!(yield* this.hent(n))) return; const m = K.PAUSEKATTE[n], k = 0.72, s = this.fri(m.w * k * 0.55, m.h * k * 0.5); if (!s) return;
       const f = new Figur(this, n, s[0], { y: s[1] + m.h * k * 0.5, luft: true, op: 1, k, lys: 0, kunØjne: 1, vend: s[0] > this.W / 2 !== /favn|wow/.test(n) }); f.holdLukket = true; f.lukket = 1; f.lys = 1; yield 0.3; f.holdLukket = false; yield rnd(3, 5);
       yield* f.over(1.8, (t) => (f.kunØjne = 1 - t)); yield 1.6; yield* f.vip(2, 0.03); f.holdLukket = true; yield 1.3; f.holdLukket = false; yield 1.2; yield* f.over(2, (t) => (f.kunØjne = t)); yield rnd(1.5, 3); f.holdLukket = true; yield 0.4; f.væk();
     }
