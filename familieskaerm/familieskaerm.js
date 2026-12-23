@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.15";
+  const VERSION = "1.16";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -259,16 +259,26 @@
         sessions: [
           {
             name: "VM i dart", place: "Alexandra Palace", tv: "Viaplay / TV3 Sport / See",
+            // [start, runde, timer, første kampnr., antal kampe]. Kampnumrene følger Wikipedias program.
             list: [
-              ["2026-12-23T12:30Z", "2. runde", 4.5], ["2026-12-23T19:00Z", "2. runde", 4.5],
-              ["2026-12-27T12:30Z", "3. runde", 4.5], ["2026-12-27T19:00Z", "3. runde", 4.5],
-              ["2026-12-28T12:30Z", "3. runde", 4.5], ["2026-12-28T19:00Z", "3. runde", 4.5],
-              ["2026-12-29T12:30Z", "3. runde", 4.5], ["2026-12-29T19:00Z", "3. og 4. runde", 4.5],
-              ["2026-12-30T12:30Z", "4. runde", 4.5], ["2026-12-30T19:00Z", "4. runde", 4.5],
-              ["2027-01-01T12:30Z", "kvartfinaler", 4], ["2027-01-01T19:00Z", "kvartfinaler", 4],
-              ["2027-01-02T19:30Z", "semifinaler", 4],
-              ["2027-01-03T20:00Z", "finale", 3],
+              ["2026-12-23T12:30Z", "2. runde", 4.5, 89, 4], ["2026-12-23T19:00Z", "2. runde", 4.5, 93, 4],
+              ["2026-12-27T12:30Z", "3. runde", 4.5, 97, 3], ["2026-12-27T19:00Z", "3. runde", 4.5, 100, 3],
+              ["2026-12-28T12:30Z", "3. runde", 4.5, 103, 3], ["2026-12-28T19:00Z", "3. runde", 4.5, 106, 3],
+              ["2026-12-29T12:30Z", "3. runde", 4.5, 109, 3], ["2026-12-29T19:00Z", "3. og 4. runde", 4.5, 112, 3],
+              ["2026-12-30T12:30Z", "4. runde", 4.5, 115, 3], ["2026-12-30T19:00Z", "4. runde", 4.5, 118, 3],
+              ["2027-01-01T12:30Z", "kvartfinaler", 4, 121, 2], ["2027-01-01T19:00Z", "kvartfinaler", 4, 123, 2],
+              ["2027-01-02T19:30Z", "semifinaler", 4, 125, 2],
+              ["2027-01-03T20:00Z", "finale", 3, 127, 1],
             ],
+            // Kampene hentes herfra og opdaterer sig selv; matches bruges, til siden er udfyldt
+            wiki: "2027_PDC_World_Darts_Championship",
+            matches: {
+              93: ["Wessel Nijman", "Max Hopp"], 94: ["Ryan Searle", "Cam Crabtree"], 95: ["Michael van Gerwen", "Keane Barry"], 96: ["Damon Heta", "Dave Chisnall"],
+            },
+            // Kendte opgør uden dag endnu: vises under rundens første session, til programmet er offentliggjort
+            draw: {
+              "3. runde": [["Luke Littler", "Scott Williams"], ["Cor Dekker", "Kevin Doets"], ["Beau Greaves", "Jack Drayton"], ["Callan Rydz", "Rob Cross"], ["Luke Humphries", "Ritchie Edhouse"], ["Adam Gawlas", "Jermaine Wattimena"], ["Archie Self", "Andrew Gilding"], ["Martin Schindler", "Krzysztof Ratajski"], ["Gian van Veen", "Daryl Gurney"], ["Justin Hood", "Gary Anderson"], ["Ross Smith", "Niels Zonneveld"], ["Stephen Bunting", "Raymond van Barneveld"], ["Alan Soutar", "Niko Springer"]],
+            },
           },
         ],
         majors: [
@@ -1517,6 +1527,24 @@
   const FLAG = { Danmark: "🇩🇰", USA: "🇺🇸", Angola: "🇦🇴", Slovenien: "🇸🇮", Serbien: "🇷🇸", Uruguay: "🇺🇾", Italien: "🇮🇹", "Saudi-Arabien": "🇸🇦", Tunesien: "🇹🇳", Egypten: "🇪🇬", "Kap Verde": "🇨🇻", Grækenland: "🇬🇷", Tyrkiet: "🇹🇷", Færøerne: "🇫🇴", Algeriet: "🇩🇿", Argentina: "🇦🇷", Brasilien: "🇧🇷", Kroatien: "🇭🇷", Chile: "🇨🇱", Polen: "🇵🇱", Kuwait: "🇰🇼", Qatar: "🇶🇦", Nordmakedonien: "🇲🇰", Japan: "🇯🇵", Island: "🇮🇸", Bahrain: "🇧🇭", Norge: "🇳🇴", Sverige: "🇸🇪", Tyskland: "🇩🇪", Frankrig: "🇫🇷", Spanien: "🇪🇸", Bosnien: "🇧🇦", Portugal: "🇵🇹" };
   const shortTeam = (n) => String(n || "").replace(/ Håndbold$| Handball$| HK$/, "").replace(/^Aalborg$/, "Aalborg");
   const dartName = (n) => String(n || "").replace(/^Paddy Power World Darts Championship/, "VM i dart").replace(/^BetMGM Premier League Night/, "Premier League Darts, aften").replace(/^Winmau World Masters/, "World Masters").replace(/Round (\d)/, "runde $1").replace(/ ?Day (\d+)/, ", dag $1").replace(/Quarter[- ]Finals?/i, "kvartfinaler").replace(/Semi[- ]Finals?/i, "semifinaler").replace(/\bFinal\b/, "finale").replace(/\s+/g, " ").replace(/^([^,]*[a-z]), (dag \d+)$/, (m, n, d) => (/runde/.test(n) ? m : `${n} ${d}`)).replace(/ (runde|dag|kvartfinaler|semifinaler|finale)/, " · $1");
+  // Rækkerne i Wikipedias programtabeller: kampnr. | runde | spiller 1 | stilling | spiller 2 | sæt …
+  const parseDartTable = (html) => {
+    const out = {};
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    doc.querySelectorAll("sup, style, .reference").forEach((x) => x.remove());
+    const txt = (c) => (c?.textContent || "").replace(/\s+/g, " ").trim();
+    const player = (c) => txt(c).replace(/\s*[([][^)\]]*[)\]]/g, "").replace(/\s+\d+(\.\d+)?$/, "").replace(/^['"’\s]+/, "").trim();
+    for (const tr of doc.querySelectorAll("table.wikitable tr")) {
+      const c = [...tr.children];
+      const no = parseInt(txt(c[0]), 10);
+      if (c.length < 4 || !/^\d{1,3}$/.test(txt(c[0])) || no > 127) continue;
+      const ok = (n) => /^\p{L}.*\s\p{L}/u.test(n) && !/winner|match|tbd|tbc/i.test(n);
+      const i = ok(player(c[1])) ? 1 : 2; // runden står kun i sessionens første række (rowspan)
+      const a = player(c[i]), b = player(c[i + 2]);
+      if (ok(a) && ok(b)) out[no] = [a, b, /\d\s*[–-]\s*\d/.test(txt(c[i + 1]))];
+    }
+    return out;
+  };
   const F1_DK = { "Saudi Arabian": "Saudi-Arabien", Australian: "Australien", Japanese: "Japan", Chinese: "Kina", Canadian: "Canada", Portuguese: "Portugal", British: "Storbritannien", Austrian: "Østrig", Belgian: "Belgien", Hungarian: "Ungarn", Dutch: "Holland", Italian: "Italien", Spanish: "Spanien", Azerbaijan: "Aserbajdsjan", Turkish: "Tyrkiet", "United States": "USA", Mexican: "Mexico", Brazilian: "Brasilien" };
   const CAR_LOCAL = "/local/familieskaerm/tesla.svg";
   // ---------------------------------------------------------------------------
@@ -2162,6 +2190,28 @@
       return c?.d || null;
     }
 
+    async _dartMatches(page) {
+      // Kampprogrammet fra Wikipedia: { kampnr: [spiller, spiller, spillet?] } – caches 10 min
+      const key = "fs_dart_" + page;
+      let c = null;
+      try {
+        c = JSON.parse(localStorage.getItem(key) || "null");
+      } catch (e) {}
+      if (c && Date.now() - c.t < 10 * 60000) return c.d;
+      try {
+        const r = await fetch(`https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=text&format=json&formatversion=2&origin=*`);
+        const html = r.ok ? (await r.json()).parse?.text : null;
+        const d = html ? parseDartTable(html) : {};
+        if (Object.keys(d).length) {
+          try {
+            localStorage.setItem(key, JSON.stringify({ t: Date.now(), d }));
+          } catch (e) {}
+          return d;
+        }
+      } catch (e) {}
+      return c?.d || {};
+    }
+
     async _f1Races(url, year) {
       // Årets løb – caches 6 timer, og seneste kendte kalender bruges, hvis nettet svigter
       const key = "fs_f1_" + year;
@@ -2241,10 +2291,18 @@
       const none = { n: "" };
       const timed = new Set(); // "turnering|dag" med kendte sessionstider
       for (const T of D.sessions || []) {
-        for (const [start, round, hours] of T.list || []) {
+        const live = T.wiki ? await this._dartMatches(T.wiki) : {};
+        const matchesIn = ([, , , first, count]) => Array.from({ length: count || 0 }, (_, i) => live[first + i] || T.matches?.[first + i]).filter(Boolean);
+        const drawAt = {}; // runde -> den session, der viser opgør uden dag
+        for (const [round] of Object.entries(T.draw || {})) {
+          const inRound = (T.list || []).filter((x) => x[1] === round);
+          if (inRound.length && !inRound.some((x) => matchesIn(x).length)) drawAt[inRound[0][0]] = T.draw[round];
+        }
+        for (const session of T.list || []) {
+          const [start, round, hours] = session;
           const date = new Date(start);
           timed.add(T.name + "|" + startOfDay(date).getTime());
-          out.push({ id: "ds" + start, sport: "dart", team: "Dart", date, end: +date + (hours || 4) * 3600000, comp: T.place || "PDC", title: `${T.name} · ${round}`, home: none, away: none, state: "pre", tv: T.tv || D.tv || "" });
+          out.push({ id: "ds" + start, sport: "dart", team: "Dart", date, end: +date + (hours || 4) * 3600000, comp: T.place || "PDC", title: `${T.name} · ${round}`, matches: matchesIn(session), draw: drawAt[start], home: none, away: none, state: "pre", tv: T.tv || D.tv || "" });
         }
       }
       const W = S.handball_wc;
@@ -4624,6 +4682,15 @@
         ${chip("skind", "all", "Alle sportsgrene", kind === "all")}${chip("skind", "fod", "⚽ Fodbold", kind === "fod")}${chip("skind", "hånd", "🤾 Håndbold", kind === "hånd")}${chip("skind", "dart", "🎯 Dart", kind === "dart")}${chip("skind", "f1", "🏎️ Formel 1", kind === "f1")}
         <span style="flex:1"></span>${chip("dialog", "sportfav", "☆ Vælg favoritter", false)}</div>`;
       let lastDay = "";
+      // Enkeltkampene i en dartsession i spillerækkefølge. Resultater vises med vilje ikke.
+      const duels = (e) =>
+        (e.matches || []).length
+          ? `<div class="duels" style="margin:-2px 0 8px 189px;display:grid;gap:5px">${e.matches
+              .map(([a, b, done], i) => `<div class="ellipsis" style="font-size:13px;${done ? "opacity:.5" : ""}"><span class="muted" style="display:inline-block;width:20px">${i + 1}.</span>${esc(a)}${star(a)} – ${esc(b)}${star(b)}${done ? ' <span class="muted" style="font-size:12px">· spillet</span>' : ""}</div>`)
+              .join("")}</div>`
+          : e.draw
+            ? `<div class="duels" style="margin:-2px 0 8px 189px"><div class="muted" style="font-size:12px;margin-bottom:5px">Kendte opgør i runden · dag ikke offentliggjort</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px 14px">${e.draw.map(([a, b]) => `<div class="ellipsis" style="font-size:13px">${esc(a)}${star(a)} – ${esc(b)}${star(b)}</div>`).join("")}</div></div>`
+            : "";
       const rows = shown
         .map((e) => {
           const head = "";
@@ -4636,7 +4703,7 @@
             <span style="font-size:15px;flex:none">${emo(e.sport)}</span>
             <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${name}</div>
             <div class="muted ellipsis" style="width:110px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
-            <div style="width:210px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>`;
+            <div style="width:210px;flex:none;text-align:right">${tvPill(e.tv)}</div></div>${duels(e)}`;
         })
         .join("");
       const empty = this.data.sport ? (view === "fav" ? "Ingen kommende kampe for dine favoritter – tryk ‘Vis alt’ eller vælg flere favoritter." : "Ingen kommende kampe") : "Henter kampe …";
