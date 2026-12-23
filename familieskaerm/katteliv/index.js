@@ -11,7 +11,7 @@ const q = new URL(import.meta.url).search;
 const DELE = [
   "kerne", "konfiguration", "personligheder", "verden", "navigation", "krop", "tegning", "rekvisitter", "saeson", "huset", "kat", "motor", "levn",
   "aktiviteter/hvile", "aktiviteter/hverdag", "aktiviteter/leg", "aktiviteter/sammen", "aktiviteter/hjemmet", "aktiviteter/ude", "aktiviteter/aarstider", "aktiviteter/sjaeldne", "aktiviteter/ekstra",
-  "panel", "pause", "liv",
+  "panel", "pausebilleder", "pause", "liv",
 ];
 
 const K = { version: "1.0" };

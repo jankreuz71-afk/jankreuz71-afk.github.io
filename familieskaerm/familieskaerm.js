@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.89";
+  const VERSION = "1.02";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -59,6 +59,7 @@
       background_base: "https://jankreuz71-afk.github.io/familieskaerm/kalender/",
       night_from: 20, // aften/nat-udgaven af baggrunden (stjerner og blåt skær)
       night_to: 6,
+      calm: true, // dæmpede farver som de andre faner. false = månedsbilleder og felter i fuld farve
       animations: true, // små animationer efter måned (snefnug, bi, blade, regn)
     },
     waste: [
@@ -148,8 +149,8 @@
     // entities tom = alle light.* (WiZ findes automatisk af Home Assistant)
     lights: { label: "Lys", entities: [], pos_by_name: { "ap gang": [11.05, 4.2] } }, // pos_by_name: navn (del af) → [x, y] i meter; AP Gang sidder i åbningen bryggers/gang
 
-    // Siden "Hjem": kameraer (UniFi Protect / Arlo), hvem er hjemme (UniFi Network + person),
-    // hvidevarer (Siemens Home Connect) og seneste bevægelse. Alt gratis, lokale integrationer.
+    // Siden "Hjem": kameraer (UniFi Protect / Arlo), hvem er hjemme (UniFi Network + person)
+    // og seneste bevægelse. Alt gratis, lokale integrationer.
     house: {
       cameras: [
         // UniFi Protect (indbygget) og Arlo (HACS: hass-aarlo). TJEK: navnene kommer fra integrationerne
@@ -159,12 +160,6 @@
         { name: "Carport", entity: "camera.aarlo_carport", source: "Arlo" },
       ],
       people: [], // tom = alle person.* (UniFi Network sporer telefonerne)
-      appliances: [
-        // Home Connect. TJEK: entity-id'er afhænger af apparatets navn i Home Connect-appen
-        { name: "Opvaskemaskine", state: "sensor.opvaskemaskine_operation_state", finish: "sensor.opvaskemaskine_program_finish_time", progress: "sensor.opvaskemaskine_program_progress", door: "binary_sensor.opvaskemaskine_door" },
-        { name: "Vaskemaskine", state: "sensor.vaskemaskine_operation_state", finish: "sensor.vaskemaskine_program_finish_time", progress: "sensor.vaskemaskine_program_progress", door: "binary_sensor.vaskemaskine_door" },
-        { name: "Ovn", state: "sensor.ovn_operation_state", finish: "sensor.ovn_program_finish_time", progress: "sensor.ovn_program_progress", door: "binary_sensor.ovn_door" },
-      ],
       motion: [
         // UniFi Protect bevægelse/personer + dørklokke. TJEK
         { name: "Indkørsel", entity: "binary_sensor.indkorsel_motion" },
@@ -229,18 +224,54 @@
         { id: 5135, rounds: 3 }, // HTH Go Ligaen (herrer): næste 3 runder
         { id: 4980, rounds: 0 }, // EHF Champions League: næste kamp
       ],
-      // Faste kampe uden gratis datakilde (håndboldlandsholdet ved VM 2027, gruppe G i Kiel)
-      fixtures: [
-        { team: "Danmark håndbold", date: "2027-01-15T20:30:00+01:00", home: "Danmark", away: "USA", comp: "VM 2027" },
-        { team: "Danmark håndbold", date: "2027-01-17T20:30:00+01:00", home: "Angola", away: "Danmark", comp: "VM 2027" },
-        { team: "Danmark håndbold", date: "2027-01-19T20:30:00+01:00", home: "Danmark", away: "Slovenien", comp: "VM 2027" },
-      ],
+      // Egne faste kampe: { team, date, home, away, comp, tv }
+      fixtures: [],
+      // VM i håndbold 2027 (herrer, Tyskland). Tider i dansk tid fra IHF's program (tjekket 23/12-2026).
+      // Mellemrundens og slutspillets hold kendes først undervejs. DR/TV 2 = Danmarks kampe, Viaplay = hele VM.
+      handball_wc: {
+        name: "VM i håndbold", tz: "+01:00", tv: "Viaplay",
+        tv_match: { "Danmark-USA": "TV 2 / Viaplay", "Angola-Danmark": "DR / Viaplay", "Danmark-Slovenien": "TV 2 / Viaplay" },
+        // "dag tid gruppe hjemme-ude", adskilt af |
+        groups:
+          "13 17:30 A Serbien-Uruguay|13 18:00 B Italien-Saudi-Arabien|13 20:30 A Tyskland-Tunesien|13 20:30 B Egypten-Kap Verde|" +
+          "14 18:00 E Sverige-Grækenland|14 18:00 C Spanien-Tyrkiet|14 18:00 F Færøerne-Algeriet|14 18:00 D Argentina-Brasilien|14 20:30 C Kroatien-Chile|14 20:30 F Portugal-Polen|14 20:30 D Frankrig-Kuwait|14 20:30 E Norge-Qatar|" +
+          "15 18:00 G Slovenien-Angola|15 18:00 B Saudi-Arabien-Egypten|15 18:00 H Nordmakedonien-Japan|15 18:00 A Serbien-Tunesien|15 20:30 H Island-Bahrain|15 20:30 G Danmark-USA|15 20:30 B Italien-Kap Verde|15 20:30 A Uruguay-Tyskland|" +
+          "16 18:00 D Frankrig-Brasilien|16 18:00 E Qatar-Sverige|16 18:00 C Spanien-Chile|16 18:00 F Algeriet-Portugal|16 20:30 E Norge-Grækenland|16 20:30 C Tyrkiet-Kroatien|16 20:30 F Færøerne-Polen|16 20:30 D Kuwait-Argentina|" +
+          "17 18:00 A Tunesien-Uruguay|17 18:00 G Slovenien-USA|17 18:00 B Kap Verde-Saudi-Arabien|17 18:00 H Nordmakedonien-Bahrain|17 20:30 B Egypten-Italien|17 20:30 H Japan-Island|17 20:30 A Tyskland-Serbien|17 20:30 G Angola-Danmark|" +
+          "18 18:00 D Brasilien-Kuwait|18 18:00 E Grækenland-Qatar|18 18:00 C Chile-Tyrkiet|18 18:00 F Polen-Algeriet|18 20:30 E Sverige-Norge|18 20:30 C Kroatien-Spanien|18 20:30 F Portugal-Færøerne|18 20:30 D Argentina-Frankrig|" +
+          "19 18:00 G USA-Angola|19 18:00 H Bahrain-Japan|19 20:30 H Island-Nordmakedonien|19 20:30 G Danmark-Slovenien",
+        // [dag, tid, titel, timer, note]
+        later: [
+          ...[20, 21, 22, 23, 24, 25].map((d) => [d, "15:30", "mellemrunde", 7, "+ 18.00 og 20.30"]),
+          [26, "17:30", "kvartfinale", 2], [26, "20:30", "kvartfinale", 2],
+          [27, "17:30", "kvartfinale", 2], [27, "20:30", "kvartfinale", 2],
+          [29, "17:30", "semifinale", 2], [29, "20:30", "semifinale", 2],
+          [31, "17:30", "bronzekamp", 2], [31, "20:30", "finale", 2],
+        ],
+      },
       // Dart (PDC): næste session hentes fra TheSportsDB (liga 4554); store turneringer står her
       darts: {
         league: 4554,
         // PDC top 20 (Order of Merit før VM 2026/27 – ret efter behov)
         top20: ["Luke Littler", "Gian van Veen", "Gerwyn Price", "Luke Humphries", "Jonny Clayton", "Michael van Gerwen", "Ross Smith", "James Wade", "Nathan Aspinall", "Stephen Bunting", "Josh Rock", "Danny Noppert", "Gary Anderson", "Ryan Searle", "Wessel Nijman", "Chris Dobey", "Jermaine Wattimena", "Luke Woodhouse", "Martin Schindler", "Damon Heta"],
         tv: "Viaplay",
+        // Sessionstider: TheSportsDB har kun datoen for dart (tid = 00:00), så de kendte tider står her i UTC
+        // [start, runde, timer]. Kilde: PDC's program 12.30/19.00 britisk tid (tjekket 23/12-2026).
+        sessions: [
+          {
+            name: "VM i dart", place: "Alexandra Palace", tv: "Viaplay / TV3 Sport / See",
+            list: [
+              ["2026-12-23T12:30Z", "2. runde", 4.5], ["2026-12-23T19:00Z", "2. runde", 4.5],
+              ["2026-12-27T12:30Z", "3. runde", 4.5], ["2026-12-27T19:00Z", "3. runde", 4.5],
+              ["2026-12-28T12:30Z", "3. runde", 4.5], ["2026-12-28T19:00Z", "3. runde", 4.5],
+              ["2026-12-29T12:30Z", "3. runde", 4.5], ["2026-12-29T19:00Z", "3. og 4. runde", 4.5],
+              ["2026-12-30T12:30Z", "4. runde", 4.5], ["2026-12-30T19:00Z", "4. runde", 4.5],
+              ["2027-01-01T12:30Z", "kvartfinaler", 4], ["2027-01-01T19:00Z", "kvartfinaler", 4],
+              ["2027-01-02T19:30Z", "semifinaler", 4],
+              ["2027-01-03T20:00Z", "finale", 3],
+            ],
+          },
+        ],
         majors: [
           { name: "VM i dart", from: "2026-12-11", to: "2027-01-03", place: "Alexandra Palace, London" },
           { name: "World Masters", from: "2027-01-27", to: "2027-01-31", place: "Milton Keynes" },
@@ -252,6 +283,11 @@
           { name: "Grand Slam of Darts", from: "2027-11-06", to: "2027-11-14", place: "Wolverhampton" },
           { name: "Players Championship Finals", from: "2027-11-26", to: "2027-11-28", place: "Minehead" },
         ],
+      },
+      // Formel 1: grandprixer og sprintløb. Åben kalender (sportstimes/f1 på GitHub) med alle starttider i UTC.
+      f1: {
+        url: "https://raw.githubusercontent.com/sportstimes/f1/main/_db/f1/{year}.json",
+        tv: { gp: "Viaplay / TV3+", sprint: "Viaplay" },
       },
       // TV-kanal pr. turnering (danske rettigheder). Kan overskrives pr. kamp med tv: i fixtures.
       // Danske rettigheder 2026/27 (tjekket 21/12-2026). Flere kanaler adskilles med " / " og vises hver for sig.
@@ -317,7 +353,7 @@
   ];
   const SUBS = {
     cal: [["cal", "Kalender"], ["map", "Vænget"], ["ball", "Sport"]],
-    house: [["house", "Kameraer"], ["net", "Netværk"]],
+    house: [["house", "Kameraer"], ["camlog", "Historik"], ["net", "Netværk"]],
     power: [["power", "Strøm"], ["heat", "Varme"], ["heatuse", "Fjernvarme"], ["water", "Vand"]],
   };
   const ALLPAGES = PAGES.concat(...Object.values(SUBS)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0]) === i);
@@ -1188,8 +1224,8 @@
   const I = {
     net: (s) =>
       svg(`<path fill="currentColor" d="M12 4.5c3.6 0 6.9 1.4 9.4 3.7l-1.6 1.7A11.3 11.3 0 0 0 12 6.8c-2.9 0-5.6 1.1-7.8 3.1L2.6 8.2A13.6 13.6 0 0 1 12 4.5zm0 4.6c2.4 0 4.5.9 6.2 2.4l-1.6 1.7A6.7 6.7 0 0 0 12 11.4c-1.7 0-3.3.7-4.6 1.8l-1.6-1.7A9 9 0 0 1 12 9.1zm0 4.6c1.1 0 2.2.4 3 1.2L12 18l-3-3.1c.8-.8 1.9-1.2 3-1.2z"/>`, s),
-    house: (s) =>
-      svg(`<path fill="currentColor" fill-rule="evenodd" d="M4 7.5A2.5 2.5 0 0 1 6.5 5h8A2.5 2.5 0 0 1 17 7.5v1.3l3.4-2.1A1 1 0 0 1 22 7.6v8.8a1 1 0 0 1-1.6.9L17 15.2v1.3a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 4 16.5z"/>`, s),
+    house: (s) => // skjold med wifi: tryghed (kameraer) + netværk samlet
+      svg(`<path fill="currentColor" fill-rule="evenodd" d="M12 2 4 5.2v6.3c0 4.9 3.4 9.2 8 10.5 4.6-1.3 8-5.6 8-10.5V5.2zM12 13.7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8.82 12.02A4.5 4.5 0 0 1 15.18 12.02L14.12 13.08A3 3 0 0 0 9.88 13.08zM6.70 9.90A7.5 7.5 0 0 1 17.30 9.90L16.24 10.96A6 6 0 0 0 7.76 10.96z"/>`, s),
     appl: (s) => // opvaskemaskine: knapper, lågekant og vanddråbe
       svg(`<path fill="currentColor" fill-rule="evenodd" d="M6 2.5h12a2 2 0 0 1 2 2v2.7H4V4.5a2 2 0 0 1 2-2zM7.3 3.8a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zM10.8 3.8a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zM4 8.7h16v10.8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 10.4c-1.7 2.2-3 3.9-3 5.6a3 3 0 0 0 6 0c0-1.7-1.3-3.4-3-5.6z"/>`, s),
     home: (s) => svg(`<path fill="currentColor" d="M3 11.2 12 3.5l9 7.7V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1z"/>`, s),
@@ -1463,9 +1499,10 @@
   const moodGlow = (m) => (m.off ? "#5a5a60" : m.k <= 2400 ? "#e9b464" : m.k <= 3000 ? "#efcd86" : "#f3ead2");
   const DK_COMP = { "Spanish LALIGA": "La Liga", "Spanish Copa del Rey": "Copa del Rey", "Spanish Supercopa": "Supercopa", "English Premier League": "Premier League", "Danish Superliga": "Superligaen", "English Premier League": "Premier League", "UEFA Champions League": "Champions League", "UEFA Europa League": "Europa League", "UEFA Conference League": "Conference League", "English FA Cup": "FA Cup", "English Carabao Cup": "Liga Cup", "Danish Cup": "Pokalturneringen", "UEFA Nations League": "Nations League", "UEFA European Championship Qualifying": "EM-kvalifikation", "FIFA World Cup Qualifying - UEFA": "VM-kvalifikation", "International Friendly": "Landskamp", "Club Friendly": "Træningskamp", "Danish Mens Handball League": "HTH Go Ligaen", "EHF Champions League": "Champions League" };
   const DK_TEAM = { Denmark: "Danmark", "F.C. København": "FC København", "Bosnia-Herzegovina": "Bosnien", Portugal: "Portugal", Norway: "Norge", Sweden: "Sverige", Germany: "Tyskland", England: "England", Spain: "Spanien", France: "Frankrig", Italy: "Italien", Netherlands: "Holland", Scotland: "Skotland", Slovenia: "Slovenien" };
-  const FLAG = { Danmark: "🇩🇰", USA: "🇺🇸", Angola: "🇦🇴", Slovenien: "🇸🇮", Norge: "🇳🇴", Sverige: "🇸🇪", Tyskland: "🇩🇪", Frankrig: "🇫🇷", Spanien: "🇪🇸", Bosnien: "🇧🇦", Portugal: "🇵🇹" };
+  const FLAG = { Danmark: "🇩🇰", USA: "🇺🇸", Angola: "🇦🇴", Slovenien: "🇸🇮", Serbien: "🇷🇸", Uruguay: "🇺🇾", Italien: "🇮🇹", "Saudi-Arabien": "🇸🇦", Tunesien: "🇹🇳", Egypten: "🇪🇬", "Kap Verde": "🇨🇻", Grækenland: "🇬🇷", Tyrkiet: "🇹🇷", Færøerne: "🇫🇴", Algeriet: "🇩🇿", Argentina: "🇦🇷", Brasilien: "🇧🇷", Kroatien: "🇭🇷", Chile: "🇨🇱", Polen: "🇵🇱", Kuwait: "🇰🇼", Qatar: "🇶🇦", Nordmakedonien: "🇲🇰", Japan: "🇯🇵", Island: "🇮🇸", Bahrain: "🇧🇭", Norge: "🇳🇴", Sverige: "🇸🇪", Tyskland: "🇩🇪", Frankrig: "🇫🇷", Spanien: "🇪🇸", Bosnien: "🇧🇦", Portugal: "🇵🇹" };
   const shortTeam = (n) => String(n || "").replace(/ Håndbold$| Handball$| HK$/, "").replace(/^Aalborg$/, "Aalborg");
-  const dartName = (n) => String(n || "").replace(/^Paddy Power World Darts Championship/, "VM i dart").replace(/^BetMGM Premier League Night/, "Premier League Darts, aften").replace(/^Winmau World Masters/, "World Masters").replace(/Round (\d)/, "runde $1").replace(/ ?Day (\d+)/, ", dag $1").replace(/Quarter[- ]Finals?/i, "kvartfinaler").replace(/Semi[- ]Finals?/i, "semifinaler").replace(/\bFinal\b/, "finale").replace(/\s+/g, " ").replace(/ (runde|dag|kvartfinaler|semifinaler|finale)/, " · $1");
+  const dartName = (n) => String(n || "").replace(/^Paddy Power World Darts Championship/, "VM i dart").replace(/^BetMGM Premier League Night/, "Premier League Darts, aften").replace(/^Winmau World Masters/, "World Masters").replace(/Round (\d)/, "runde $1").replace(/ ?Day (\d+)/, ", dag $1").replace(/Quarter[- ]Finals?/i, "kvartfinaler").replace(/Semi[- ]Finals?/i, "semifinaler").replace(/\bFinal\b/, "finale").replace(/\s+/g, " ").replace(/^([^,]*[a-z]), (dag \d+)$/, (m, n, d) => (/runde/.test(n) ? m : `${n} ${d}`)).replace(/ (runde|dag|kvartfinaler|semifinaler|finale)/, " · $1");
+  const F1_DK = { "Saudi Arabian": "Saudi-Arabien", Australian: "Australien", Japanese: "Japan", Chinese: "Kina", Canadian: "Canada", Portuguese: "Portugal", British: "Storbritannien", Austrian: "Østrig", Belgian: "Belgien", Hungarian: "Ungarn", Dutch: "Holland", Italian: "Italien", Spanish: "Spanien", Azerbaijan: "Aserbajdsjan", Turkish: "Tyrkiet", "United States": "USA", Mexican: "Mexico", Brazilian: "Brasilien" };
   const CAR_LOCAL = "/local/familieskaerm/tesla.svg";
   // ---------------------------------------------------------------------------
   // Styling
@@ -1548,6 +1585,23 @@
   .evchip.vac { background:rgba(84,75,38,.95); color:#f3ebc4; }
   .evchip.vacf { background:rgba(45,70,65,.95); color:#d9ebe6; }
   form.dialog:not(.isvac) .vaconly, form.dialog.isvac .aptonly { display:none !important; }
+  /* Rolig kalender: samme mørke teal, neutrale knapper og dæmpede farver som resten af skærmen */
+  .seasonbg.calm { isolation:isolate; }
+  .seasonbg.calm img { filter:saturate(.6) brightness(.95); }
+  .seasonbg.calm .calanim { opacity:.45; filter:saturate(.4); }
+  .seasonbg.calm::before { content:""; position:absolute; inset:0; z-index:1; background:radial-gradient(90% 110% at 60% 40%, rgba(52,82,76,.5), rgba(30,42,40,.3) 75%); }
+  main.calm .card { filter:saturate(.72); }
+  main.calm .calbtn { background:#1a1f20 !important; border:1px solid #333338 !important; border-radius:12px !important; color:#f6f4ec !important; font-weight:600 !important; }
+  main.calm .card.plan .newev { background:#2b3d39 !important; border-color:#45605a !important; color:#f6f4ec !important; }
+  main.calm .card.plan .newev svg { color:#f6f4ec; }
+  main.calm .pcol { color:#dcd8c8 !important; font-size:13px !important; letter-spacing:1px !important; }
+  main.calm .pcol::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c); margin-right:7px; vertical-align:1px; }
+  main.calm .plr.holy { background:rgba(255,255,255,.04) !important; }
+  main.calm .plr.today { background:rgba(109,136,131,.24) !important; }
+  main.calm .plr.red .daychip > span:not(.holi) { color:#c9a3a8 !important; }
+  main.calm .evchip { border-left-width:3px; background:rgba(22,28,28,.86); }
+  main.calm .evchip.vac, main.calm .evchip.vacf, main.calm .evchip.meet { color:#f6f4ec; background:rgba(38,50,48,.92); }
+  main.calm .evchip.imp { background:rgba(74,50,54,.9); }
   .evchip.meet { background:rgba(46,74,84,.94); color:#d9eef4; }
   .evchip.imp { background:rgba(108,58,66,.92); }
   .lbl { font-size:11.5px; font-weight:600; letter-spacing:2.2px; color:#a7a7ad; text-transform:uppercase; }
@@ -1793,7 +1847,7 @@
       const C = this.cfg.calendar;
       // De første dæmpede kalenderfarver vises i den lysere udgave, der kan læses på de mørke felter
       const lift = { "#8fc0cb": "#92c7cf", "#c9b866": "#d8c36e", "#d8a36a": "#dda473", "#c77d8b": "#df8da4", "#8fb3ad": "#9dc5b4" };
-      const m = (C.members || []).filter((x) => x && x.calendar).map((x) => ({ ...x, color: lift[String(x.color).toLowerCase()] || x.color }));
+      const m = (C.members || []).filter((x) => x && x.calendar).map((x) => ({ ...x, color: (!C.calm && lift[String(x.color).toLowerCase()]) || x.color }));
       if (m.length) return m;
       const pal = ["#6d8883", "#8fc0cb", "#c9b866", "#dedcc3", "#a6984f"];
       return (C.shared || []).map((c, i) => ({ name: this.a(c, "friendly_name") || c, calendar: c, color: pal[i % pal.length] }));
@@ -2040,6 +2094,27 @@
       return c?.d || null;
     }
 
+    async _f1Races(url, year) {
+      // Årets løb – caches 6 timer, og seneste kendte kalender bruges, hvis nettet svigter
+      const key = "fs_f1_" + year;
+      let c = null;
+      try {
+        c = JSON.parse(localStorage.getItem(key) || "null");
+      } catch (e) {}
+      if (c && Date.now() - c.t < 6 * 3600000) return c.d;
+      try {
+        const r = await fetch(url.replace("{year}", year));
+        const d = r.ok ? (await r.json()).races : null;
+        if (Array.isArray(d)) {
+          try {
+            localStorage.setItem(key, JSON.stringify({ t: Date.now(), d }));
+          } catch (e) {}
+          return d;
+        }
+      } catch (e) {}
+      return c?.d || [];
+    }
+
     async _loadSport() {
       const S = this.cfg.sport || {};
       const tvMap = S.tv || {};
@@ -2095,10 +2170,44 @@
         }
       }
       const D = S.darts || {};
+      const none = { n: "" };
+      const timed = new Set(); // "turnering|dag" med kendte sessionstider
+      for (const T of D.sessions || []) {
+        for (const [start, round, hours] of T.list || []) {
+          const date = new Date(start);
+          timed.add(T.name + "|" + startOfDay(date).getTime());
+          out.push({ id: "ds" + start, sport: "dart", team: "Dart", date, end: +date + (hours || 4) * 3600000, comp: T.place || "PDC", title: `${T.name} · ${round}`, home: none, away: none, state: "pre", tv: T.tv || D.tv || "" });
+        }
+      }
+      const W = S.handball_wc;
+      if (W?.groups) {
+        const at = (d, t) => new Date(`2027-01-${d}T${t}:00${W.tz}`);
+        const add = (date, hours, x) => out.push({ sport: "hånd", team: "", date, end: +date + hours * 3600000, home: none, away: none, state: "pre", tv: W.tv, ...x });
+        for (const m of W.groups.split("|")) {
+          const [, d, t, g, h, a] = m.match(/^(\d+) (\S+) (\S) (Saudi-Arabien|[^-]+)-(.+)$/);
+          add(at(d, t), 2, { id: "hwc" + m, comp: `VM · gruppe ${g}`, home: { n: h, logo: "" }, away: { n: a, logo: "" }, tv: W.tv_match?.[`${h}-${a}`] || W.tv, always: h === "Danmark" || a === "Danmark" });
+        }
+        for (const [d, t, what, hours, note] of W.later || []) add(at(d, t), hours, { id: `hwc${d}${t}`, comp: note || "VM 2027", title: `${W.name} · ${what}`, always: true });
+      }
+      if (S.f1?.url) {
+        const y = new Date().getFullYear();
+        for (const year of [y, y + 1]) {
+          for (const race of await this._f1Races(S.f1.url, year)) {
+            if (race.canceled) continue;
+            for (const [k, label, hours] of [["sprint", "Sprintløb", 1], ["gp", "Grand Prix", 2.5]]) {
+              const at = race.sessions?.[k];
+              if (!at) continue;
+              const date = new Date(at);
+              out.push({ id: `f1${year}${race.slug}${k}`, sport: "f1", team: "Formel 1", date, end: +date + hours * 3600000, noTime: !!race.tbc, comp: race.location || "Formel 1", title: `${label} · ${F1_DK[race.name] || race.name}`, home: none, away: none, state: "pre", tv: S.f1.tv?.[k] || "" });
+            }
+          }
+        }
+      }
       if (D.league && hasSdb) {
         const d = await this._sdb(`eventsnextleague.php?id=${D.league}`);
         for (const e of d?.events || []) {
           const ts = !e.strTime || /^00:00/.test(e.strTime) ? new Date(`${e.dateEvent}T12:00:00`) : e.strTimestamp ? new Date(/Z$|[+-]\d\d:?\d\d$/.test(e.strTimestamp) ? e.strTimestamp : e.strTimestamp + "Z") : new Date(`${e.dateEvent}T${e.strTime.slice(0, 8)}Z`);
+          if (timed.has(dartName(e.strEvent).split(" · ")[0] + "|" + startOfDay(ts).getTime())) continue;
           out.push({ id: "d" + e.idEvent, sport: "dart", team: "Dart", date: ts, noTime: !e.strTime || /^00:00/.test(e.strTime), comp: e.strVenue || "PDC", title: dartName(e.strEvent), home: { n: "" }, away: { n: "" }, state: "pre", tv: D.tv || "" });
         }
       }
@@ -2442,13 +2551,13 @@
       const now = new Date();
       const title = (SUBS[mainOf(this.page)] || []).find((p) => p[0] === this.page)?.[1] || ALLPAGES.find((p) => p[0] === this.page)[1];
       const main = mainOf(this.page);
-      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
+      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "camlog" || globalThis.FSKameraHistorik) && (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
         <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -2460,14 +2569,18 @@
       let bgEl = null;
       if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; bgEl = this._calBg(sd, now); }
       mainEl.classList.toggle("season", this.page === "cal");
+      mainEl.classList.toggle("calm", this.page === "cal" && !!this.cfg.calendar.calm);
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
+      else if (this.page === "camlog" && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).mount(mainEl, this._cams());
       else {
         const top = this.shadowRoot.getElementById("lside")?.scrollTop; // lyspanelet bliver, hvor man har rullet hen
         mainEl.innerHTML = html;
         if (top) { const l = this.shadowRoot.getElementById("lside"); if (l) l.scrollTop = top; }
       }
       this._robotFill(mainEl);
+      const snaps = mainEl.querySelector("[data-snaps]");
+      if (snaps && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).billeder(snaps, this._cams());
       if (this.page === "home" && this._photos?.available) mainEl.querySelector("[data-memories]")?.replaceWith(this._photos.memories());
       // Baggrunden ligger uden for <main>, så hverken billedet eller animationerne starter forfra ved opdatering
       const oldBg = this.stage.querySelector(".seasonbg");
@@ -2475,6 +2588,7 @@
       if (this.page === "cal") this._fitPlan(mainEl);
       if (bgEl) {
         if (!bgEl.isConnected) mainEl.before(bgEl);
+        bgEl.classList.toggle("calm", !!this.cfg.calendar.calm);
         bgEl.classList.toggle("dim", !mainEl.classList.contains("plan"));
         bgEl.classList.toggle("still", !!this.saver);
       }
@@ -3351,7 +3465,7 @@
       const head = `<div class="between" style="height:36px"><div class="row" style="gap:12px;align-items:baseline;min-width:0;padding-left:${inset}px"><span class="caltitle" style="font-size:${view === "plan" ? 28 : 23}px;line-height:36px">${title}</span><span class="ellipsis" style="font-size:15px;color:#e9e3cf;text-shadow:0 1px 6px rgba(0,0,0,.5)">${moodTxt || (view === "week" ? [] : ["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"])[(sd || now).getMonth()] || ""}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:${view === "plan" ? 128 : 0}px"><span class="muted ellipsis" style="margin-right:auto;min-width:0;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for en ny aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}${this._vacPeople().length ? `<button data-a="vacation" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #8fb3ad;background:rgba(109,136,131,.22);color:#d3e3dc">🏖️ Ferie</button>` : ""}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:${view === "plan" ? 128 : 0}px"><span class="muted ellipsis" style="margin-right:auto;min-width:0;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for en ny aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" class="calbtn" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}${this._vacPeople().length ? `<button data-a="vacation" class="calbtn" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #8fb3ad;background:rgba(109,136,131,.22);color:#d3e3dc">🏖️ Ferie</button>` : ""}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -3801,7 +3915,7 @@
             return `<div ${vb && !items.length ? `${this._evTap(vb)} class="plc"` : ncal ? `data-a="calnew" data-v="${d.getTime()}|${esc(ncal)}" class="pcell plc"` : `class="plc"`} style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid rgba(255,255,255,.1)">${barHtml}<div class="plw" style="display:flex;align-items:center;gap:4px;height:100%;margin:0 ${4 + padR}px 0 ${bars.length ? 11 : 5}px">${items.join("")}</div>${badge}</div>`;
           })
           .join("");
-        body += `<button data-a="calplan" data-v="${d.getTime()}" class="plr" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid rgba(255,255,255,${dow === 1 ? 0.38 : 0.1});background:${isT ? "rgba(216,195,110,.15)" : h?.red ? "rgba(223,141,164,.1)" : weekend ? "rgba(0,0,0,.12)" : "transparent"}">
+        body += `<button data-a="calplan" data-v="${d.getTime()}" class="plr${isT ? " today" : h?.red ? " holy" : ""}${red ? " red" : ""}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid rgba(255,255,255,${dow === 1 ? 0.38 : 0.1});background:${isT ? "rgba(216,195,110,.15)" : h?.red ? "rgba(223,141,164,.1)" : weekend ? "rgba(0,0,0,.12)" : "transparent"}">
           <div style="width:${dayW}px;flex:none;display:flex;align-items:center;gap:6px;padding-left:6px;overflow:hidden">
             <span style="width:20px;font-size:13px;color:#b9b7aa">${dow === 1 ? isoWeek(d) : ""}</span>
             <span class="daychip" style="height:${RH - 3}px"><span style="width:26px;text-align:right;font-weight:700;font-size:18px;line-height:1;color:${red ? "#e59ab0" : "#f6f4ec"}">${isT ? `<span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#d8c36e;color:#16140c;align-items:center;justify-content:center;font-size:14.5px">${d.getDate()}</span>` : d.getDate()}</span>
@@ -3814,7 +3928,7 @@
       }
       const colHead = `<div style="display:flex;margin-top:6px;height:26px;align-items:flex-end;padding-bottom:4px">
         <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:13px;color:#dcd8c8">UGE · DAG</div>
-        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;box-sizing:border-box;padding-left:9px;font-size:15px;font-weight:700;letter-spacing:.4px;white-space:nowrap;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
+        ${allCols.map((c) => `<div class="pcol" style="--c:${esc(c.color)};flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;box-sizing:border-box;padding-left:9px;font-size:15px;font-weight:700;letter-spacing:.4px;white-space:nowrap;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
       return `<div class="card plan" style="left:0;top:0;width:1248px;height:672px">
         <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn newev" style="position:absolute;right:0;top:46px;height:34px;padding:0 16px;background:#a6984f;border-color:#c9b866;color:#16140c;font-weight:700;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
         ${colHead}<div style="border-bottom:1px solid rgba(255,255,255,.1)">${body}</div></div>`;
@@ -4148,7 +4262,7 @@
         return `<span style="width:${sz}px;height:${sz}px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(sz * 0.36)}px;font-weight:700;color:#c7c7cc;flex:none">${esc(String(o.n || "?").slice(0, 3).toUpperCase())}</span>`;
       };
       const dartFav = (D.top20 || []).some(isFav);
-      const evFav = (e) => isFav(e.home.n) || isFav(e.away.n) || (e.sport === "dart" && dartFav);
+      const evFav = (e) => isFav(e.home.n) || isFav(e.away.n) || (e.sport === "dart" && dartFav) || e.sport === "f1" || !!e.always;
       return { S, D, favs, isFav, star, tvPill, logo, evFav };
     }
 
@@ -4156,19 +4270,22 @@
       const { S, D, isFav, star, tvPill, logo, evFav } = this._sportUi();
       const view = this.ui.sportView || "fav";
       const kind = this.ui.sportKind || "all";
-      const emo = (sp) => (sp === "hånd" ? "🤾" : sp === "dart" ? "🎯" : "⚽");
+      const emo = (sp) => ({ hånd: "🤾", dart: "🎯", f1: "🏎️" }[sp] || "⚽");
       const dayTxt = (d) => {
         const diff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
         const base = `${DAYS_SHORT[d.getDay()]} ${d.getDate()}. ${MON3[d.getMonth()]}`;
         return diff === 0 ? `I dag · ${base}` : diff === 1 ? `I morgen · ${base}` : base;
       };
-      const up = (this.data.sport || []).filter((e) => e.state !== "post" && e.date > now - 3 * 3600000);
-      const shown = up.filter((e) => (kind === "all" || e.sport === kind) && (view === "all" || evFav(e))).slice(0, 80);
+      const up = (this.data.sport || [])
+        .filter((e) => e.state !== "post" && (e.end ? e.end > now : e.date > now - 3 * 3600000))
+        .map((e) => (e.end && !e.noTime && e.date <= now ? { ...e, state: "in" } : e));
+      const when = (e) => (e.state === "in" ? "Live nu" : dayTxt(e.date).replace(/ · .*/, "") + (e.noTime ? "" : ` kl. ${hhmm(e.date)}`));
+      const shown = up.filter((e) => (kind === "all" || e.sport === kind) && (view === "all" || evFav(e))).slice(0, 120);
       const chip = (a, v, label, on) => `<button data-a="${a}" data-v="${v}" class="btn" style="height:38px;padding:0 14px;font-size:13.5px;${on ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${label}</button>`;
       const bar = `<div style="position:absolute;left:0;top:0;width:1247px;height:40px;display:flex;align-items:center;gap:8px">
         ${chip("sview", "fav", "★ Mine favoritter", view === "fav")}${chip("sview", "all", "Vis alt", view === "all")}
         <span style="width:14px"></span>
-        ${chip("skind", "all", "Alle sportsgrene", kind === "all")}${chip("skind", "fod", "⚽ Fodbold", kind === "fod")}${chip("skind", "hånd", "🤾 Håndbold", kind === "hånd")}${chip("skind", "dart", "🎯 Dart", kind === "dart")}
+        ${chip("skind", "all", "Alle sportsgrene", kind === "all")}${chip("skind", "fod", "⚽ Fodbold", kind === "fod")}${chip("skind", "hånd", "🤾 Håndbold", kind === "hånd")}${chip("skind", "dart", "🎯 Dart", kind === "dart")}${chip("skind", "f1", "🏎️ Formel 1", kind === "f1")}
         <span style="flex:1"></span>${chip("dialog", "sportfav", "☆ Vælg favoritter", false)}</div>`;
       let lastDay = "";
       const rows = shown
@@ -4179,7 +4296,7 @@
             ? `<b class="ellipsis" style="font-size:14px">${esc(e.title)}</b>`
             : `${logo(e.home, 24)}<b class="ellipsis" style="font-size:14px">${esc(e.home.sh || e.home.n)}${star(e.home.n)} – ${esc(e.away.sh || e.away.n)}${star(e.away.n)}</b>${logo(e.away, 24)}`;
           return `${head}<div class="sep row" style="gap:12px;padding:7px 0;align-items:center">
-            <div style="width:150px;flex:none;font-size:13.5px;white-space:nowrap;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "<b>Live nu</b>" : `<span style="color:#d8c97a;font-weight:600">${esc(dk)}</span>${e.noTime ? "" : ` <b>${hhmm(e.date)}</b>`}`}</div>
+            <div style="width:150px;flex:none;font-size:13.5px;white-space:nowrap;color:${e.state === "in" ? "#b9737b" : "#fff"}">${e.state === "in" ? "<b>Live nu</b>" : `<span style="color:#d8c97a;font-weight:600">${esc(dk)}</span>${e.noTime ? ` <span class="muted" style="font-size:12px">tid ukendt</span>` : ` <b>${hhmm(e.date)}</b>`}`}</div>
             <span style="font-size:15px;flex:none">${emo(e.sport)}</span>
             <div class="row" style="gap:8px;flex:1;min-width:0;align-items:center">${name}</div>
             <div class="muted ellipsis" style="width:110px;font-size:12.5px;flex:none">${esc(e.comp)}</div>
@@ -4205,7 +4322,7 @@
       const majors = (D.majors || []).map((m) => ({ ...m, f: new Date(m.from + "T00:00:00"), t: new Date(m.to + "T23:59:59") })).filter((m) => m.t >= now);
       const nextDart = up.find((e) => e.sport === "dart");
       const myDarts = (D.top20 || []).filter(isFav);
-      const dartHtml = `${nextDart ? `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><b class="ellipsis" style="font-size:13.5px">${esc(nextDart.title)}</b><span style="flex:none;font-size:12.5px;color:#d8c97a;font-weight:600">${esc(dayTxt(nextDart.date).replace(/ · .*/, ""))}</span></div><div class="muted ellipsis" style="font-size:11.5px">Næste session · ${esc(nextDart.comp)}</div></div>` : ""}
+      const dartHtml = `${nextDart ? `<div class="sep" style="padding:7px 0"><div class="between" style="gap:8px"><b class="ellipsis" style="font-size:13.5px">${esc(nextDart.title)}</b><span style="flex:none;font-size:12.5px;color:#d8c97a;font-weight:600">${esc(when(nextDart))}</span></div><div class="muted ellipsis" style="font-size:11.5px">Næste session · ${esc(nextDart.comp)}</div></div>` : ""}
         ${majors
           .slice(0, nextDart ? 2 : 3)
           .map((m) => {
@@ -4419,10 +4536,121 @@
           ${act("⌂ Hjem", kind === "vacuum" ? "return_to_base" : "dock", "")}</div></div></div></div>`;
     }
 
-    // UniFi: finder selv alt udstyr via entitetsregistret (UniFi Network Plus eller den indbyggede UniFi Network)
     pPhoto() {
       return `<div class="card" style="inset:0;display:flex;align-items:center;justify-content:center;color:#a7a7ad">Fotos er ikke sat op i Home Assistant endnu</div>`;
     }
+    // Historik til Netværk-graferne. kind "h" = recorder-historik, "s" = langtidsstatistik (time-middel). Hentes højst hvert 5. minut.
+    async _loadNetSeries(key, ids, hours, kind) {
+      this.data.netHist ||= {};
+      (this._netBusy ||= {})[key] = true;
+      const start = new Date(Date.now() - hours * 3600000).toISOString();
+      const out = {};
+      try {
+        if (kind === "s") {
+          const r = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: start, statistic_ids: ids, period: "hour", types: ["mean", "max"] });
+          ids.forEach((id) => (out[id] = (r[id] || []).map((x) => ({ t: typeof x.start === "number" ? x.start : Date.parse(x.start), v: x.mean ?? x.max })).filter((x) => x.v != null && !isNaN(x.v))));
+          // de nyeste resultater er endnu ikke i statistikken: tag også historikken med
+          const h = await this._hass.callWS({ type: "history/history_during_period", start_time: start, entity_ids: ids, minimal_response: true, no_attributes: true });
+          ids.forEach((id) => {
+            const last = out[id].length ? out[id][out[id].length - 1].t + 3600000 : 0;
+            (h[id] || []).forEach((x) => { const t = (x.lu ?? x.lc) * 1000, v = parseFloat(x.s); if (t > last && !isNaN(v)) out[id].push({ t, v }); });
+          });
+        } else {
+          const r = await this._hass.callWS({ type: "history/history_during_period", start_time: start, entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false });
+          ids.forEach((id) => (out[id] = (r[id] || []).map((x) => ({ t: (x.lu ?? x.lc) * 1000, v: parseFloat(x.s) })).filter((x) => !isNaN(x.v) && !isNaN(x.t))));
+        }
+      } catch (err) {}
+      this.data.netHist[key] = { at: Date.now(), d: out };
+      this._netBusy[key] = false;
+      this._schedule();
+    }
+
+    // Største forbrugere over en periode: HA's statistik for UniFi's båndbreddesensorer (middel MB/s pr. 5 min/time/dag/måned) → GB pr. enhed
+    async _loadNetPeak(range, ids) {
+      const R = { h: [1, "5minute"], d: [24, "hour"], w: [168, "hour"], m: [720, "day"], y: [8760, "month"] }[range] || [24, "hour"];
+      this.data.netPeak ||= {};
+      (this._netPeakBusy ||= {})[range] = true;
+      const out = {};
+      let first = null;
+      try {
+        const start = Date.now() - R[0] * 3600000;
+        const r = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(), statistic_ids: ids, period: R[1], types: ["mean", "max"] });
+        // det nyeste stykke (indeværende time/dag/måned) findes kun som 5-min-statistik: læg det til
+        const tEnd = (x) => (typeof x.end === "number" ? x.end : Date.parse(x.end));
+        if (R[1] !== "5minute") {
+          const ends = ids.map((id) => ((r[id] || []).length ? tEnd(r[id][r[id].length - 1]) : start));
+          const from = Math.max(start, Date.now() - 10 * 86400000, Math.min(...ends));
+          const r5 = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(from).toISOString(), statistic_ids: ids, period: "5minute", types: ["mean", "max"] });
+          ids.forEach((id, i) => (r[id] = (r[id] || []).concat((r5[id] || []).filter((x) => (typeof x.start === "number" ? x.start : Date.parse(x.start)) >= ends[i]))));
+        }
+        ids.forEach((id) => {
+          let mbytes = 0, peak = 0;
+          (r[id] || []).forEach((x) => {
+            const t0 = typeof x.start === "number" ? x.start : Date.parse(x.start);
+            const t1 = typeof x.end === "number" ? x.end : Date.parse(x.end);
+            if (x.mean != null) mbytes += x.mean * Math.max(0, (t1 - t0) / 1000);
+            peak = Math.max(peak, x.max ?? x.mean ?? 0);
+            if (first == null || t0 < first) first = t0;
+          });
+          out[id] = { mb: mbytes, peak: peak * 8 };
+        });
+      } catch (err) {}
+      this.data.netPeak[range] = { at: Date.now(), d: out, first };
+      this._netPeakBusy[range] = false;
+      this._schedule();
+    }
+
+    // Log over enheder der kommer på og går af netværket (HA's logbog, seneste døgn). Hentes højst hvert 2. minut.
+    async _loadNetLog(ids) {
+      this._netLogBusy = true;
+      try {
+        const r = await this._hass.callWS({ type: "logbook/get_events", start_time: new Date(Date.now() - 24 * 3600000).toISOString(), entity_ids: ids });
+        this.data.netLog = { at: Date.now(), d: (r || []).filter((x) => x.state === "home" || x.state === "not_home").map((x) => ({ e: x.entity_id, on: x.state === "home", t: x.when * 1000 })).sort((a, b) => b.t - a.t) };
+      } catch (err) {
+        this.data.netLog = { at: Date.now(), d: [] };
+      }
+      this._netLogBusy = false;
+      this._schedule();
+    }
+
+    // Lille SVG-graf: series = [{ pts:[{t,v}], col, fill, sw, dash }] mellem t0 og t1, delt i buckets.
+    _netChart(series, t0, t1, opt = {}) {
+      const W = opt.w || 379, Hh = opt.h || 110, pad = { l: 30, r: 4, t: 6, b: opt.noX ? 4 : 15 };
+      const iw = W - pad.l - pad.r, ih = Hh - pad.t - pad.b;
+      const B = opt.buckets || 96, step = (t1 - t0) / B;
+      const bucketize = (pts) => {
+        const sum = Array(B).fill(0), n = Array(B).fill(0);
+        let last = null, j = 0;
+        const sorted = pts.slice().sort((a, b) => a.t - b.t);
+        while (j < sorted.length && sorted[j].t < t0) last = sorted[j++].v;
+        for (let b = 0; b < B; b++) {
+          const end = t0 + (b + 1) * step;
+          while (j < sorted.length && sorted[j].t < end) { sum[b] += sorted[j].v; n[b]++; last = sorted[j++].v; }
+          if (!n[b] && last != null && opt.hold !== false && t0 + b * step <= Date.now()) { sum[b] = last; n[b] = 1; }
+        }
+        return sum.map((x, b) => (n[b] ? x / n[b] : null));
+      };
+      const bs = series.map((s) => ({ ...s, b: bucketize(s.pts || []) }));
+      const nice = (m) => { const e = Math.pow(10, Math.floor(Math.log10(m))); const f = m / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; };
+      const max = opt.max || nice(Math.max(opt.min || 1, ...bs.flatMap((s) => s.b.filter((x) => x != null))));
+      const X = (b) => pad.l + (b + 0.5) * (iw / B), Y = (v) => pad.t + ih - (Math.min(v, max) / max) * ih;
+      const path = (arr) => { let d = "", pen = false; arr.forEach((v, b) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(b).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; }); return d; };
+      const area = (arr) => {
+        const segs = []; let cur = [];
+        arr.forEach((v, b) => { if (v == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push([b, v]); });
+        if (cur.length) segs.push(cur);
+        return segs.map((sg) => `M${X(sg[0][0]).toFixed(1)},${Y(0)}` + sg.map(([b, v]) => `L${X(b).toFixed(1)},${Y(v).toFixed(1)}`).join("") + `L${X(sg[sg.length - 1][0]).toFixed(1)},${Y(0)}Z`).join("");
+      };
+      const fmt = (v) => (v >= 10 || v === 0 ? String(Math.round(v)) : v.toFixed(1).replace(".", ","));
+      const grid = (opt.grid || [0, 0.5, 1]).map((f) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(max * f)}" y2="${Y(max * f)}" stroke="rgba(255,255,255,.07)"/><text x="${pad.l - 5}" y="${Y(max * f) + 3.5}" text-anchor="end" font-size="9.5" fill="#8e8e93">${fmt(max * f)}</text>`).join("");
+      const ticks = (opt.ticks || []).map(([t, l]) => { const x = pad.l + ((t - t0) / (t1 - t0)) * iw; return x < pad.l || x > W - pad.r - 12 ? "" : `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${pad.t + ih}" stroke="rgba(255,255,255,.05)"/>${opt.noX ? "" : `<text x="${x}" y="${Hh - 3}" text-anchor="middle" font-size="9.5" fill="#8e8e93">${l}</text>`}`; }).join("");
+      const ref = opt.ref ? `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(opt.ref)}" y2="${Y(opt.ref)}" stroke="#a6984f" stroke-dasharray="3 4" opacity=".7"/>` : "";
+      const body = bs.map((s) => `${s.fill ? `<path d="${area(s.b)}" fill="${s.fill}"/>` : ""}<path d="${path(s.b)}" fill="none" stroke="${s.col}" stroke-width="${s.sw || 1.8}" stroke-linejoin="round" stroke-linecap="round" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""}/>`).join("");
+      const dots = bs.filter((s) => s.dots).map((s) => s.b.map((v, b) => (v == null ? "" : `<circle cx="${X(b).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="1.8" fill="${s.col}"/>`)).join("")).join("");
+      return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" height="${Hh}" style="display:block">${grid}${ticks}${ref}${body}${dots}</svg>`;
+    }
+
+    // UniFi: finder selv alt udstyr via entitetsregistret (UniFi Network Plus eller den indbyggede UniFi Network)
     pNet(now) {
       const N = this.cfg.network || {};
       const H = this._hass;
@@ -4434,17 +4662,15 @@
       const ok = (e) => e && !["unavailable", "unknown"].includes(val(e));
       const unit = (e) => this.a(e, "unit_of_measurement");
       const key = (e) => `${ents[e]?.translation_key || ""} ${e}`.toLowerCase();
-      const bar = (pct, col) => `<div style="height:7px;border-radius:5px;background:var(--card2);overflow:hidden;margin-top:5px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct || 0))}%;background:${col || "var(--accent)"}"></div></div>`;
       const dot = (ok) => `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ok === true ? "#8db596" : ok === false ? "#b9737b" : "#6b6b70"};margin-right:7px;flex:none"></span>`;
-      const kv = (k, v) => `<div class="tile" style="padding:8px 11px"><div class="k" style="font-size:11.5px">${k}</div><div class="v" style="font-size:16px;margin-top:2px">${v}</div></div>`;
       const r0 = (x, d = 0) => (x == null ? "–" : x.toLocaleString("da-DK", { maximumFractionDigits: d, minimumFractionDigits: d }));
+      const mb = (x) => (x == null ? "–" : r0(x, x < 10 ? 1 : 0));
       const since = (t) => {
-        const d = typeof t === "number" ? new Date(t * 1000) : new Date(t);
+        const d = typeof t === "number" ? new Date(t < 1e12 ? t * 1000 : t) : new Date(t);
         if (isNaN(d)) return "–";
         const m = Math.max(0, Math.round((now - d) / 60000));
         return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} t` : `${Math.round(m / 1440)} d`;
       };
-      // Brug kun den første integration der har data (UniFi Network+ foretrækkes), så intet vises to gange
       const usePlat = PLAT.find((p) => Object.keys(ents).some((e) => ents[e].platform === p && this.s(e)));
       const all = Object.keys(ents).filter((e) => ents[e].platform === usePlat && this.s(e));
       if (!all.length)
@@ -4456,6 +4682,8 @@
       const find = (list, re, dom = "sensor.") => list.find((e) => e.startsWith(dom) && re.test(key(e)));
       let ctl = null;
       const infra = [], clients = [];
+      // Sonos: rum, par, sub og surround (sensor.sonos_enheder fra unifi_grupper)
+      const SON = this.a(N.sonos_entity || "sensor.sonos_enheder", "speakers") || {};
       Object.entries(byDev).forEach(([id, list]) => {
         const dv = devs[id] || {};
         const model = String(dv.model || "");
@@ -4468,8 +4696,9 @@
         if (/ubiquiti/i.test(dv.manufacturer || "") && model && !tracker) {
           const kind = /^(udm|uxg|usg|ucg|udr|ux)|dream|gateway/i.test(model) ? "gw" : /^us|switch/i.test(model) ? "sw" : /^(ua|u6|u7|uap)|ap/i.test(model) ? "ap" : "other";
           const cpu = find(list, /cpu/);
+          const radios = list.filter((e) => e.startsWith("sensor.") && /channel_utilization/.test(key(e))).map((e) => ({ band: /rai\d|_5g|na_/.test(e) ? "5 GHz" : /_6g|6e/.test(e) ? "6 GHz" : "2,4 GHz", v: num(e) })).sort((a, b) => a.band.localeCompare(b.band));
           infra.push({
-            id, name, model, kind, list,
+            id, name, model, kind, list, radios,
             on: cpu ? ok(cpu) : null,
             hot: val(find(list, /overheat/, "binary_sensor.")) === "on",
             cpu: num(cpu), mem: num(find(list, /memory|hukommelse/)),
@@ -4485,52 +4714,146 @@
         }
         if (tracker) {
           const A = this.s(tracker).attributes;
-          clients.push({ e: tracker, name: ents[tracker]?.name || A.friendly_name || name, mac: String(A.mac || "").toLowerCase(), on: val(tracker) === "home", ip: A.ip, wired: A.is_wired === true, guest: A.is_guest === true, ssid: A.essid, net: A.network, last: A.last_seen || this.s(tracker).last_changed });
+          const mac = String(A.mac || "").toLowerCase();
+          const so = SON[mac];
+          const nm = so ? `${so.room}${so.role ? " · " + so.role : ""}` : ents[tracker]?.name || A.friendly_name || name;
+          clients.push({ e: tracker, name: nm, sub: so ? `Sonos ${so.model || ""}`.trim() : "", mac, on: val(tracker) === "home", ip: A.ip, wired: A.is_wired === true, guest: A.is_guest === true, ssid: A.essid, net: A.network, last: A.last_seen || this.s(tracker).last_changed });
         }
       });
       const ORDER = { gw: 0, sw: 1, ap: 2, other: 3 };
       infra.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.name.localeCompare(b.name, "da"));
       const gw = infra.find((d) => d.kind === "gw");
-      // ---------------- Internet (venstre)
+      const byMac = {};
+      clients.forEach((c) => (byMac[c.mac] = c));
+      // ---------------- data: Internet
       const C = ctl ? ctl.list : [];
       const cs = (re) => find(C, re);
       const wanE = C.find((e) => e.startsWith("binary_sensor.") && /wan_link/.test(key(e)) && !/wan2/.test(e));
       const wanOk = wanE ? val(wanE) === "on" : gw ? gw.on : null;
       const isp = val(cs(/isp_name/));
-      const dl = num(cs(/wan_download/)), ul = num(cs(/wan_upload/)), lat = num(cs(/wan_latency/));
+      const dlE = cs(/wan_download/), ulE = cs(/wan_upload/), latE = cs(/wan_latency/);
+      const dl = num(dlE), ul = num(ulE), lat = num(latE);
       const avail = num(cs(/wan_availability/)), usage = num(cs(/monthly_usage/));
-      const stRun = val(cs(/speedtest_last_run/));
-      const sDl = num(cs(/speedtest_download/)) || num(N.speedtest?.download), sUl = num(cs(/speedtest_upload/)) || num(N.speedtest?.upload), sPing = num(cs(/speedtest_ping/)) || num(N.speedtest?.ping);
-      const hasSt = sDl > 0 || sUl > 0;
-      const gwHtml = `<div class="between" style="margin-top:12px"><div><div style="font-size:28px;font-weight:700;display:flex;align-items:center">${dot(wanOk)}${wanOk === false ? "Ingen forbindelse" : "Online"}</div>
-             <div class="muted" style="font-size:13px;margin-top:2px">${esc(isp || "Internet")}${avail != null ? ` · oppe ${r0(avail, avail < 100 ? 1 : 0)} %` : ""}</div></div><div style="font-size:44px">🌐</div></div>
-           <div class="lbl" style="margin:16px 0 8px">Trafik lige nu</div>
-           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${kv("↓ Ned", `${r0(dl, dl != null && dl < 10 ? 1 : 0)} <small class="muted">Mbit/s</small>`)}${kv("↑ Op", `${r0(ul, ul != null && ul < 10 ? 1 : 0)} <small class="muted">Mbit/s</small>`)}${kv("Svartid", `${r0(lat)} <small class="muted">ms</small>`)}</div>
-           ${hasSt
-             ? `<div class="lbl" style="margin:14px 0 8px">Hastighedstest${ok(cs(/speedtest_last_run/)) ? ` <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ${since(stRun)} siden</span>` : ""}</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${kv("↓ Download", `${r0(sDl)} <small class="muted">Mbit/s</small>`)}${kv("↑ Upload", `${r0(sUl)} <small class="muted">Mbit/s</small>`)}${kv("Ping", `${r0(sPing)} <small class="muted">ms</small>`)}</div>`
-             : `<div class="tile muted" style="margin-top:12px;font-size:12.5px;line-height:1.45">Ingen hastighedstest endnu. Kør en i UniFi-appen (Internet › Speed Test), så vises download og upload her.</div>`}
-           ${usage != null ? `<div style="display:grid;grid-template-columns:1fr;gap:6px;margin-top:8px">${kv("Forbrug denne måned", `${r0(usage, 1)} <small class="muted">GB</small>`)}</div>` : ""}
-           ${gw ? `<div class="lbl" style="margin:14px 0 4px">Router · ${esc(gw.name)}</div>
-           ${gw.cpu != null ? `<div class="between" style="font-size:13px;margin-top:6px"><span>CPU</span><b>${Math.round(gw.cpu)} %</b></div>${bar(gw.cpu, gw.cpu > 80 ? "#b9737b" : "#6d8883")}` : ""}
-           ${gw.mem != null ? `<div class="between" style="font-size:13px;margin-top:8px"><span>Hukommelse</span><b>${Math.round(gw.mem)} %</b></div>${bar(gw.mem, gw.mem > 85 ? "#b9737b" : "#6d8883")}` : ""}` : ""}`;
-      // ---------------- Udstyr (midten)
+      // Hastighedstest: Speedtest.net i HA (hver time) – ellers UniFi's egen test
+      const st = N.speedtest || {};
+      const stE = {
+        dl: st.download || (this.s("sensor.speedtest_download") ? "sensor.speedtest_download" : null),
+        ul: st.upload || (this.s("sensor.speedtest_upload") ? "sensor.speedtest_upload" : null),
+        ping: st.ping || (this.s("sensor.speedtest_ping") ? "sensor.speedtest_ping" : null),
+      };
+      const uSt = { dl: cs(/speedtest_download/), ul: cs(/speedtest_upload/), ping: cs(/speedtest_ping/) };
+      const sv = (k) => (num(stE[k]) > 0 ? num(stE[k]) : num(uSt[k]) > 0 ? num(uSt[k]) : null);
+      const sDl = sv("dl"), sUl = sv("ul"), sPing = sv("ping");
+      const stWhen = ok(stE.dl) ? this.s(stE.dl).last_updated : val(cs(/speedtest_last_run/));
+      // ---------------- historik (lazy)
+      const range = this.ui.netRange || 24;
+      const want = (k, ids, hours, kind, maxAge) => {
+        ids = ids.filter(Boolean);
+        if (!ids.length) return null;
+        const c = this.data.netHist?.[k];
+        if ((!c || Date.now() - c.at > maxAge) && !this._netBusy?.[k]) this._loadNetSeries(k, ids, hours, kind);
+        return c ? c.d : null;
+      };
+      const trHist = want("tr" + range, [dlE, ulE, latE], range, "h", 5 * 60000);
+      const spHist = want("sp", [stE.dl, stE.ul, uSt.dl, uSt.ul], 30 * 24, "s", 10 * 60000);
+      const t0 = now.getTime() - range * 3600000;
+      const ticks = [];
+      if (range === 24) for (let hh = 0; hh < 24; hh += 6) { const d = new Date(now); d.setHours(hh, 0, 0, 0); const t = d.getTime() > now.getTime() ? d.getTime() - 86400000 : d.getTime(); ticks.push([t, String(hh).padStart(2, "0")]); }
+      else for (let i = 6; i >= 0; i--) { const d = startOfDay(new Date(now.getTime() - i * 86400000)); ticks.push([d.getTime() + 43200000, DAYS[d.getDay()].slice(0, 3)]); }
+      const inR = (pts, from) => (pts || []).filter((x) => x.t >= from);
+      const stats = (pts) => (pts.length ? { min: Math.min(...pts.map((x) => x.v)), max: Math.max(...pts.map((x) => x.v)), avg: pts.reduce((s, x) => s + x.v, 0) / pts.length } : null);
+      // ---------------- Internet (venstre)
+      const s30 = now.getTime() - 30 * 86400000;
+      const spPts = (a, b) => inR([...(spHist?.[a] || []), ...(spHist?.[b] || [])].filter((x) => x.v > 0), s30);
+      const pDl = spPts(stE.dl, uSt.dl), pUl = spPts(stE.ul, uSt.ul);
+      const sDs = stats(pDl);
+      const plan = N.plan_mbit || null; // jeres abonnement (Mbit/s) – stiplet guld linje
+      const wTicks = [];
+      for (let i = 28; i >= 0; i -= 7) { const d = startOfDay(new Date(now.getTime() - i * 86400000)); wTicks.push([d.getTime(), `${d.getDate()}/${d.getMonth() + 1}`]); }
+      const trDl = inR(trHist?.[dlE], t0), trUl = inR(trHist?.[ulE], t0), trLat = inR(trHist?.[latE], t0);
+      const sDl24 = stats(trDl), sUl24 = stats(trUl), sLat = stats(trLat);
+      const lbl = (t, extra = "") => `<div class="between" style="margin:12px 0 4px"><div class="lbl">${t}</div>${extra}</div>`;
+      const legend = (col, t) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:3px;background:${col}"></span>${t}</span>`;
+      const gwHtml = `<div class="between" style="margin-top:8px"><div><div style="font-size:26px;font-weight:700;display:flex;align-items:center">${dot(wanOk)}${wanOk === false ? "Ingen forbindelse" : "Online"}</div>
+             <div class="muted" style="font-size:12.5px;margin-top:1px">${esc(isp || "Internet")}${avail != null ? ` · oppe ${r0(avail, avail < 100 ? 1 : 0)} %` : ""}${usage != null ? ` · ${r0(usage, 0)} GB denne måned` : ""}</div></div><div style="font-size:38px">🌐</div></div>
+           ${lbl("Trafik", `<div class="row" style="gap:4px">${[24, 168].map((hh) => `<button data-a="netr" data-v="${hh}" class="btn" style="height:24px;padding:0 9px;font-size:11px;${range === hh ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${hh === 24 ? "24 t" : "7 d"}</button>`).join("")}</div>`)}
+           <div style="display:flex;gap:14px;align-items:baseline;font-size:12px" class="muted">${legend("#abd6df", `↓ <b style="font-size:17px;color:var(--text,#fff)">${mb(dl)}</b>`)}${legend("#c9b866", `↑ <b style="font-size:17px;color:var(--text,#fff)">${mb(ul)}</b>`)}<span>Mbit/s nu</span></div>
+           ${trHist ? this._netChart([{ pts: trHist[dlE] || [], col: "#abd6df", fill: "rgba(171,214,223,.18)" }, { pts: trHist[ulE] || [], col: "#c9b866", sw: 1.4 }], t0, now.getTime(), { h: 112, buckets: range === 24 ? 96 : 84, ticks }) : `<div class="muted" style="height:112px;display:flex;align-items:center;justify-content:center;font-size:12.5px">Henter historik …</div>`}
+           <div class="muted" style="font-size:11px;display:flex;gap:10px;margin-top:1px">${sDl24 ? `<span>top ↓ ${mb(sDl24.max)}</span><span>snit ↓ ${mb(sDl24.avg)}</span>` : ""}${sUl24 ? `<span>top ↑ ${mb(sUl24.max)}</span>` : ""}</div>
+           ${lbl("Svartid", `<span class="muted" style="font-size:11.5px">nu <b style="color:var(--text,#fff)">${r0(lat)} ms</b>${sLat ? ` · snit ${r0(sLat.avg)} · max ${r0(sLat.max)}` : ""}</span>`)}
+           ${trHist ? this._netChart([{ pts: trHist[latE] || [], col: "#8fb3ad", sw: 1.4 }], t0, now.getTime(), { h: 40, buckets: range === 24 ? 96 : 84, ticks, noX: true, min: 10, grid: [0, 1] }) : ""}
+           ${lbl("Hastighed · 30 dage", `<span class="muted" style="font-size:11.5px">${stWhen ? `seneste test ${since(stWhen)} siden` : "ingen test endnu"}</span>`)}
+           <div style="display:flex;gap:14px;align-items:baseline;font-size:12px" class="muted">${legend("#abd6df", `↓ <b style="font-size:17px;color:var(--text,#fff)">${mb(sDl)}</b>`)}${legend("#c9b866", `↑ <b style="font-size:17px;color:var(--text,#fff)">${mb(sUl)}</b>`)}<span>Mbit/s · ping <b style="color:var(--text,#fff)">${r0(sPing)}</b> ms</span></div>
+           ${pDl.length + pUl.length ? this._netChart([{ pts: pDl, col: "#abd6df", sw: 1.4, dots: pDl.length < 40 }, { pts: pUl, col: "#c9b866", sw: 1.2, dots: pUl.length < 40 }], s30, now.getTime(), { h: 104, buckets: 120, ticks: wTicks, hold: false, ref: plan }) : ""}
+           <div class="muted" style="font-size:11px;margin-top:1px">${sDs ? `↓ laveste ${mb(sDs.min)} · snit ${mb(sDs.avg)} · bedste ${mb(sDs.max)} Mbit/s · ${pDl.length} tests` : "Home Assistant tester hastigheden hver time (Speedtest.net)."}</div>`;
+      // ---------------- Netværkskort (midten)
+      const online = clients.filter((c) => c.on);
+      const view = this.ui.netView || "top";
+      const wiredOn = online.filter((c) => c.wired).length;
+      const byName = {};
+      infra.forEach((d) => (byName[d.name] = d));
+      const parent = (d) => (d.kind === "gw" ? "_inet" : byName[d.uplink] ? d.uplink : gw ? gw.name : "_inet");
+      const kids = {};
+      infra.forEach((d) => (kids[parent(d)] ||= []).push(d));
+      const levels = [];
+      const walk = (p, l) => (kids[p] || []).forEach((d) => { (levels[l] ||= []).push(d); walk(d.name, l + 1); });
+      walk("_inet", 0);
+      const VW = 379, top0 = 70, LH = 112, NH = 66;
+      const maxRow = Math.max(1, ...levels.map((r, l) => r.length + (l === levels.length - 1 && wiredOn ? 1 : 0)));
+      const NW = Math.min(170, Math.floor(VW / maxRow) - 8);
+      const pos = {};
+      levels.forEach((row, l) => {
+        const n = row.length + (l === levels.length - 1 && wiredOn ? 1 : 0);
+        row.forEach((d, i) => (pos[d.name] = { x: (VW * (i + 0.5)) / n, y: top0 + l * LH, w: Math.min(190, Math.floor(VW / n) - 8) }));
+      });
+      const lastL = levels.length - 1;
+      const swNode = infra.find((d) => d.kind === "sw");
+      const wiredPos = wiredOn && lastL >= 0 ? { x: (VW * (levels[lastL].length + 0.5)) / (levels[lastL].length + 1), y: top0 + lastL * LH } : null;
+      void NW;
+      const VH = Math.max(250, top0 + (lastL + 1) * LH - 14);
+      const tNow = Date.now();
+      const flow = (x1, y1, x2, y2, load, col) => {
+        const dur = Math.max(0.5, 3.2 - Math.log10(1 + Math.max(0, load)) * 1.1);
+        const delay = -((tNow / 1000) % dur);
+        return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2.2" stroke-dasharray="3 9" stroke-linecap="round" style="animation:fsflow ${dur.toFixed(2)}s linear infinite;animation-delay:${delay.toFixed(2)}s"/>`;
+      };
+      let links = "";
+      const nodeH = NH / 2;
+      void nodeH;
+      if (gw && pos[gw.name]) links += flow(VW / 2, 26, pos[gw.name].x, pos[gw.name].y - nodeH, (dl || 0) + (ul || 0), "#abd6df");
+      infra.forEach((d) => { const p = pos[d.name], q = pos[parent(d)]; if (p && q && d.kind !== "gw") links += flow(q.x, q.y + nodeH, p.x, p.y - nodeH, (d.cl || 0) * 2, d.kind === "ap" ? "#8fb3ad" : "#abd6df"); });
+      if (wiredPos && swNode && pos[swNode.name] && wiredPos.y > pos[swNode.name].y) links += flow(pos[swNode.name].x, pos[swNode.name].y + nodeH, wiredPos.x, wiredPos.y - 16, wiredOn, "#a6984f");
       const IK = { gw: "🌐", sw: "🔀", ap: "📶", other: "▫️" };
-      const devRow = (d) => `<div class="tile" style="padding:10px 12px;margin-top:7px">
-          <div class="between"><div class="ellipsis" style="display:flex;align-items:center;font-weight:600;font-size:14.5px">${dot(d.hot ? false : d.on)}${IK[d.kind]} ${esc(d.name)}</div>
-            ${d.locate ? `<button data-a="toggle" data-e="${esc(d.locate)}" class="btn" style="height:26px;padding:0 9px;font-size:11.5px;flex:none;${val(d.locate) === "on" ? "background:var(--gold,#c9b866);border-color:#c9b866;color:#1c1c1e" : ""}">💡 ${val(d.locate) === "on" ? "Blinker" : "Find"}</button>` : ""}</div>
-          <div class="muted" style="font-size:12px;margin-top:5px;display:flex;gap:11px;flex-wrap:wrap">
-            <span>${esc(d.model)}</span>
-            ${d.cl != null ? `<span>👥 ${Math.round(d.cl)} enheder</span>` : ""}
-            ${d.poe != null ? `<span>⚡ PoE ${r0(d.poe, 1)} W</span>` : ""}
-            ${d.ports != null ? `<span>${Math.round(d.ports)} porte i brug</span>` : ""}
-            ${d.cpu != null ? `<span>CPU ${Math.round(d.cpu)} %</span>` : ""}
-            ${d.sat != null ? `<span style="color:${d.sat >= 90 ? "#8db596" : d.sat >= 70 ? "#c9b866" : "#b9737b"}">Kvalitet ${Math.round(d.sat)} %</span>` : ""}
-            ${d.uplink && !["unknown", "unavailable"].includes(d.uplink) ? `<span>↑ ${esc(d.uplink)}</span>` : ""}
-            ${d.hot ? `<span style="color:#e0a3aa">🔥 for varm</span>` : ""}
-            ${d.upd ? `<span style="color:#d8cb8a">⬆ ny firmware</span>` : ""}</div></div>`;
+      const node = (d) => {
+        const p = pos[d.name];
+        if (!p) return "";
+        const st = d.hot ? false : d.on;
+        const line2 = d.kind === "ap"
+          ? (d.radios.length ? d.radios.map((r) => `<span style="display:inline-flex;align-items:center;gap:3px">${r.band.replace(" GHz", "")}<span style="display:inline-block;width:22px;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden"><span style="display:block;height:100%;width:${Math.min(100, r.v || 0)}%;background:${(r.v || 0) > 60 ? "#885359" : (r.v || 0) > 35 ? "#a6984f" : "#6d8883"}"></span></span></span>`).join(" ") : "")
+          : d.kind === "sw" ? `${d.poe != null ? `⚡ ${r0(d.poe, 1)} W` : ""}${d.ports != null ? ` · ${Math.round(d.ports)} porte` : ""}`
+          : `${d.cpu != null ? `CPU ${Math.round(d.cpu)} %` : ""}${d.mem != null ? ` · RAM ${Math.round(d.mem)} %` : ""}`;
+        return `<div style="position:absolute;left:${(p.x - p.w / 2).toFixed(0)}px;top:${(p.y - NH / 2).toFixed(0)}px;width:${p.w}px;height:${NH}px;box-sizing:border-box;border-radius:12px;background:var(--card2);border:1px solid ${st === false ? "#885359" : "rgba(255,255,255,.08)"};padding:6px 9px;font-size:11px">
+            <div class="between"><div class="ellipsis" style="font-weight:700;font-size:12.5px;display:flex;align-items:center">${dot(st)}${IK[d.kind]} ${esc(d.name)}</div>${d.upd ? `<span title="ny firmware" style="color:#d8cb8a">⬆</span>` : ""}</div>
+            <div class="muted ellipsis" style="margin-top:3px">${d.cl != null ? `👥 ${Math.round(d.cl)}` : ""}${d.sat != null ? ` · <span style="color:${d.sat >= 90 ? "#8db596" : d.sat >= 70 ? "#c9b866" : "#b9737b"}">${Math.round(d.sat)} %</span>` : ""}${d.kind === "ap" && d.cpu != null ? ` · CPU ${Math.round(d.cpu)} %` : ""}</div>
+            <div class="muted ellipsis" style="margin-top:2px">${line2}</div></div>`;
+      };
+      const mapHtml = `<div style="position:relative;height:${VH}px;margin-top:6px">
+          <svg viewBox="0 0 ${VW} ${VH}" width="100%" height="${VH}" style="position:absolute;inset:0"><style>@keyframes fsflow{to{stroke-dashoffset:-12}}</style>${links}</svg>
+          <div style="position:absolute;left:${VW / 2 - 70}px;top:4px;width:140px;height:22px;border-radius:11px;background:rgba(171,214,223,.14);color:#abd6df;font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px">☁️ ${esc(isp || "Internet")}</div>
+          ${infra.map(node).join("")}
+          ${wiredPos ? `<button data-a="netv" data-v="wired" style="position:absolute;left:${wiredPos.x - NW / 2}px;top:${wiredPos.y - 16}px;width:${NW}px;height:32px;border-radius:10px;background:rgba(166,152,79,${view === "wired" ? ".32" : ".14"});border:1px solid ${view === "wired" ? "#a6984f" : "transparent"};color:#d8cb8a;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:4px">🔌 ${wiredOn} på kabel ›</button>` : ""}</div>`;
+      // hændelser: hvem kom på / gik af
+      const trackers = clients.map((c) => c.e);
+      if ((!this.data.netLog || Date.now() - this.data.netLog.at > 120000) && !this._netLogBusy && trackers.length) this._loadNetLog(trackers);
+      const cByE = {};
+      clients.forEach((c) => (cByE[c.e] = c));
+      const ev = (this.data.netLog?.d || []).filter((x) => cByE[x.e]).slice(0, Math.max(3, Math.floor((616 - 64 - VH - 30) / 27)));
+      const evHtml = ev.length
+        ? ev.map((x) => `<div style="display:flex;align-items:center;gap:8px;font-size:12.5px;padding:4px 2px;border-top:1px solid rgba(255,255,255,.05)"><span class="muted" style="width:40px;flex:none">${hhmm(new Date(x.t))}</span><span style="color:${x.on ? "#8db596" : "#b9737b"};flex:none;width:14px">${x.on ? "↗" : "↘"}</span><span class="ellipsis" style="font-weight:600">${esc(cByE[x.e].name)}</span><span class="muted" style="margin-left:auto;flex:none">${x.on ? "kom på" : "gik af"}</span></div>`).join("")
+        : `<div class="muted" style="font-size:12.5px">${this.data.netLog ? "Ingen ændringer det seneste døgn" : "Henter …"}</div>`;
       const nOk = infra.filter((d) => d.on !== false).length;
-      const devHtml = infra.length ? `<div style="max-height:548px;overflow:auto;margin-top:6px">${infra.map(devRow).join("")}</div>` : `<div class="muted" style="margin-top:14px">Intet UniFi-udstyr fundet.</div>`;
+      const midHtml = `${mapHtml}<div class="lbl" style="margin:10px 0 2px">Seneste hændelser</div>${evHtml}`;
       // ---------------- Enheder (højre) – alias fra UniFi, grupperet efter UniFi-grupperne (sensor.unifi_grupper)
       const G = this.a(N.groups_entity || "sensor.unifi_grupper", "groups") || {};
       const gNames = Object.keys(G);
@@ -4538,52 +4861,180 @@
       gNames.forEach((g) => (G[g] || []).forEach((m) => { (gOf[String(m).toLowerCase()] ||= []).push(g); }));
       const OTHER = "Øvrige";
       clients.forEach((c) => { c.groups = gOf[c.mac] || []; c.group = c.groups[0] || OTHER; });
-      const view = this.ui.netView || "online";
-      const online = clients.filter((c) => c.on);
-      const base = view === "all" ? clients : online;
-      const gSel = this.ui.netGroup || "";
-      const list = (gSel ? base.filter((c) => (gSel === OTHER ? !c.groups.length : c.groups.includes(gSel))) : base).slice();
-      const order = [...gNames, OTHER];
-      const rows = [];
-      if (gNames.length && !gSel) {
-        order.forEach((g) => {
-          const m = list.filter((c) => c.group === g).sort((a, b) => b.on - a.on || a.name.localeCompare(b.name, "da"));
-          if (!m.length) return;
-          rows.push({ hdr: g, n: m.length });
-          m.forEach((c) => rows.push(c));
-        });
-      } else list.sort((a, b) => b.on - a.on || a.name.localeCompare(b.name, "da")).forEach((c) => rows.push(c));
-      const per = 11;
-      const pages = Math.max(1, Math.ceil(rows.length / per));
-      const pg = Math.min(this.ui.netPage || 0, pages - 1);
-      const slice = rows.slice(pg * per, pg * per + per);
-      // fortsæt gruppens overskrift øverst på en ny side
-      if (slice.length && !slice[0].hdr && gNames.length && !gSel) slice.unshift({ hdr: slice[0].group, cont: true });
+      const base = view === "all" ? clients : view === "wired" ? online.filter((c) => c.wired) : online;
       const chip = (a, k, l, on) => `<button data-a="${a}" data-v="${esc(k)}" class="btn" style="height:28px;padding:0 10px;font-size:11.5px;flex:none;${on ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`;
-      const cnt = (g) => base.filter((c) => (g === OTHER ? !c.groups.length : c.groups.includes(g))).length;
-      const gChips = gNames.length
-        ? `<div style="display:flex;gap:5px;overflow-x:auto;margin-top:8px;padding-bottom:2px;scrollbar-width:none">${chip("netg", "", "Alle grupper", !gSel)}${order
-            .map((g) => [g, cnt(g)])
-            .filter(([, n]) => n)
-            .map(([g, n]) => chip("netg", g, `${esc(g)} <span style="opacity:.7;margin-left:3px">${n}</span>`, gSel === g))
-            .join("")}</div>`
-        : "";
-      const clRow = (c) =>
-        c.hdr
-          ? `<div class="lbl" style="margin:6px 2px 0;font-size:11px;display:flex;justify-content:space-between"><span>${esc(c.hdr)}${c.cont ? " (fortsat)" : ""}</span>${c.n ? `<span class="muted" style="letter-spacing:0">${c.n}</span>` : ""}</div>`
-          : `<div class="tile" style="padding:6px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:${c.on ? 1 : 0.55}">
-          <div class="ellipsis" style="display:flex;align-items:center;font-size:13.5px;font-weight:600">${dot(c.on)}<span style="margin-right:6px;font-size:12px">${c.wired ? "🔌" : "📶"}</span><span class="ellipsis">${esc(c.name)}</span>${c.guest ? ` <span class="muted" style="font-size:11px;margin-left:5px">gæst</span>` : ""}</div>
-          <span class="muted" style="font-size:11.5px;flex:none">${c.on ? esc(c.ip || "") : `sidst ${since(c.last)}`}</span></div>`;
-      const clHtml = `<div class="between" style="margin-top:8px"><div><span style="font-size:28px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
-          <div class="row" style="gap:6px">${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}</div></div>
-        ${gChips}
-        <div style="display:grid;gap:4px;margin-top:6px">${slice.map(clRow).join("") || `<div class="muted">Ingen enheder</div>`}</div>
-        ${pages > 1 ? `<div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:14px;align-items:center">
+      const pager = (pg, pages) => (pages > 1 ? `<div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:14px;align-items:center">
           <button data-a="netpg" data-v="${pg - 1}" class="btn" style="flex:1;height:36px;${pg === 0 ? "opacity:.35;pointer-events:none" : ""}">‹</button>
           <span class="muted" style="font-size:12.5px;min-width:60px;text-align:center">${pg + 1} / ${pages}</span>
-          <button data-a="netpg" data-v="${pg + 1}" class="btn" style="flex:1;height:36px;${pg >= pages - 1 ? "opacity:.35;pointer-events:none" : ""}">›</button></div>` : ""}`;
+          <button data-a="netpg" data-v="${pg + 1}" class="btn" style="flex:1;height:36px;${pg >= pages - 1 ? "opacity:.35;pointer-events:none" : ""}">›</button></div>` : "");
+      const head = `<div class="between" style="margin-top:8px"><div><span style="font-size:28px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div></div>
+          <div class="row" style="gap:5px;margin-top:6px;flex-wrap:wrap">${chip("netv", "top", "⚡ Trafik nu", view === "top")}${Object.values(this.hass.entities || {}).some((r) => r.platform === "unifi" && r.translation_key === "client_bandwidth_tx") ? chip("netv", "peak", "📈 Største", view === "peak") : ""}${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}</div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
+      let clHtml;
+      // Live trafik pr. enhed: UniFi's top_clients (op til 25, opdateres hvert 30. sek.) → Mbit/s ud fra ændringen i bytes
+      const topE = cs(/top_clients/);
+      const tops = this.a(topE, "clients") || [];
+      const snap = this.s(topE)?.last_updated;
+      const P = (this._netTopPrev ||= { snap: null, t: 0, b: {}, dn: {}, up: {}, hist: {} });
+      if (snap && snap !== P.snap) {
+        const t = Date.parse(snap);
+        const dt = (t - P.t) / 1000;
+        if (P.t && dt > 5) {
+          tops.forEach((c) => {
+            const pb = P.b[c.mac];
+            if (!pb) return;
+            // UniFi set fra access point/switch: tx = sendt TIL enheden (download), rx = modtaget FRA enheden (upload)
+            const dn = c.tx_bytes >= pb.tx ? ((c.tx_bytes - pb.tx) * 8) / dt / 1e6 : 0;
+            const up = c.rx_bytes >= pb.rx ? ((c.rx_bytes - pb.rx) * 8) / dt / 1e6 : 0;
+            P.dn[c.mac] = dn;
+            P.up[c.mac] = up;
+            (P.hist[c.mac] ||= []).push(dn + up);
+            if (P.hist[c.mac].length > 30) P.hist[c.mac].shift();
+          });
+        }
+        P.snap = snap;
+        P.t = t;
+        P.b = Object.fromEntries(tops.map((c) => [c.mac, { tx: c.tx_bytes || 0, rx: c.rx_bytes || 0 }]));
+      }
+      // Bedre kilde: core-UniFi's båndbreddesensorer pr. enhed (client_bandwidth_rx/tx, MB/s) dækker ALLE enheder, ikke kun top 25
+      const BW = {}, BWE = {};
+      Object.entries(this.hass.entities || {}).forEach(([e, r]) => {
+        if (r.platform !== "unifi" || !/client_bandwidth_(rx|tx)/.test(r.translation_key || "")) return;
+        const mac = String((this.hass.devices[r.device_id]?.connections || []).find((c) => c[0] === "mac")?.[1] || "").toLowerCase();
+        if (mac) (BWE[mac] ||= {})[/_tx$/.test(r.translation_key) ? "tx" : "rx"] = e;
+        const v = num(e);
+        if (!mac || v == null) return;
+        (BW[mac] ||= {})[/_tx$/.test(r.translation_key) ? "dn" : "up"] = v * 8; // MB/s → Mbit/s; tx = til enheden
+      });
+      const bwOn = Object.keys(BW).length > 0;
+      if (bwOn) {
+        const sig = Object.entries(BW).map(([m, v]) => `${m}${v.dn}${v.up}`).join("|");
+        if (sig !== P.bwSig) {
+          P.bwSig = sig;
+          P.dn = {}; P.up = {};
+          const nowT = Date.now();
+          P.avg ||= {}; P.seen ||= {};
+          Object.entries(BW).forEach(([m, v]) => {
+            P.dn[m] = v.dn || 0; P.up[m] = v.up || 0;
+            const r = P.dn[m] + P.up[m];
+            // glidende gennemsnit (~ de seneste minutter) → rolig rækkefølge
+            P.avg[m] = P.avg[m] == null ? r : P.avg[m] * 0.85 + r * 0.15;
+            if (r >= 0.05) P.seen[m] = nowT;
+            (P.hist[m] ||= []).push(r);
+            if (P.hist[m].length > 30) P.hist[m].shift();
+          });
+        }
+      }
+      if (view === "peak") {
+        const rg = this.ui.netPeakRange || "d";
+        const ids = Object.values(BWE).flatMap((x) => [x.rx, x.tx]).filter(Boolean);
+        const PK = this.data.netPeak?.[rg];
+        if ((!PK || Date.now() - PK.at > (rg === "h" ? 120000 : 600000)) && !this._netPeakBusy?.[rg]) this._loadNetPeak(rg, ids);
+        const RL = { h: "Time", d: "Dag", w: "Uge", m: "Måned", y: "År" };
+        const gb = (m) => (m == null ? "–" : m >= 1000 ? `${(m / 1000).toLocaleString("da-DK", { maximumFractionDigits: m >= 10000 ? 0 : 1 })} GB` : `${Math.round(m).toLocaleString("da-DK")} MB`);
+        const nameOf = (mac) => byMac[mac]?.name || this.hass.states[BWE[mac]?.tx || BWE[mac]?.rx]?.attributes.friendly_name?.replace(/ (RX|TX)$/, "") || mac;
+        const rows = PK ? Object.entries(BWE).map(([mac, x]) => {
+          const dn = PK.d[x.tx]?.mb || 0, up = PK.d[x.rx]?.mb || 0;
+          return { mac, name: nameOf(mac), dn, up, tot: dn + up, peak: Math.max(PK.d[x.tx]?.peak || 0, 0) + Math.max(PK.d[x.rx]?.peak || 0, 0), wired: byMac[mac]?.wired };
+        }).filter((r) => r.tot >= 0.5).sort((a, b) => b.tot - a.tot) : [];
+        const sum = rows.reduce((a, r) => a + r.tot, 0);
+        const maxT = Math.max(1, ...rows.map((r) => r.tot));
+        const rankCol = (i) => (i === 0 ? "#b9737b" : i < 3 ? "#c9b866" : "#abd6df");
+        const rangeStart = Date.now() - { h: 1, d: 24, w: 168, m: 720, y: 8760 }[rg] * 3600000;
+        const since = PK?.first && PK.first > rangeStart + 3600000 ? new Date(PK.first) : null;
+        clHtml = head + `<div class="row" style="gap:4px;margin:9px 0 6px">${Object.entries(RL).map(([k, t]) => chip("netpr", k, t, rg === k)).join("")}</div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:6px">${PK ? `I alt <b style="color:var(--text,#fff)">${gb(sum)}</b> · ${rows.length} enheder${since ? ` · målt siden ${since.toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}` : "Henter …"}</div>
+          <div style="display:grid;gap:5px">${rows.slice(0, 9).map((r, i) => `<div class="tile" style="padding:6px 11px">
+            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:7px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:${rankCol(i)};color:#1b1b1d;font-size:10.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${i + 1}</span>${r.wired ? "🔌" : "📶"} ${esc(r.name)}</span><span style="flex:none;font-weight:700;color:${rankCol(i)}">${gb(r.tot)}</span></div>
+            <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden;display:flex"><div style="height:100%;width:${(100 * r.dn) / maxT}%;background:${rankCol(i)}"></div><div style="height:100%;width:${(100 * r.up) / maxT}%;background:${rankCol(i)};opacity:.45"></div></div>
+            <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px"><span>↓ ${gb(r.dn)} · ↑ ${gb(r.up)}</span><span>top ${mb(r.peak)} Mbit/s</span><span>${sum ? Math.round((100 * r.tot) / sum) : 0} % af alt</span></div></div>`).join("")}${PK && !rows.length ? `<div class="muted" style="font-size:12.5px">Ingen målinger endnu i perioden – tallene kommer, efterhånden som HA samler statistik.</div>` : ""}</div>`;
+      } else if (view === "top") {
+        const sig = (dbm) => { if (dbm == null) return ""; const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1; return `<span title="${dbm} dBm" style="display:inline-flex;gap:1px;align-items:flex-end;height:10px">${[1, 2, 3, 4].map((i) => `<span style="width:3px;height:${i * 2.5}px;border-radius:1px;background:${i <= n ? (n <= 1 ? "#885359" : n === 2 ? "#a6984f" : "#8fb3ad") : "rgba(255,255,255,.15)"}"></span>`).join("")}</span>`; };
+        const rate = (c) => (P.dn[c.mac] || 0) + (P.up[c.mac] || 0);
+        const measured = Object.keys(P.dn).length > 0;
+        // alle online enheder (+ top_clients for GB/signal), nøgle = mac i små bogstaver
+        const topBy = Object.fromEntries(tops.map((c) => [String(c.mac).toLowerCase(), c]));
+        const pool = bwOn
+          ? online.map((c) => ({ ...(topBy[c.mac] || {}), mac: c.mac, name: c.name, is_wired: c.wired, total_bytes: topBy[c.mac]?.total_bytes }))
+          : tops.map((c) => ({ ...c, mac: String(c.mac).toLowerCase() }));
+        // Rolig liste: sortér efter gennemsnit over nogle minutter, og lad en enhed blive stående 3 min efter den sidst var aktiv
+        const A = P.avg || {}, SEEN = P.seen || {};
+        const key = (c) => (bwOn ? A[c.mac] ?? rate(c) : rate(c));
+        const ranked = pool.slice().sort((a, b) => key(b) - key(a) || (b.total_bytes || 0) - (a.total_bytes || 0) || String(a.name).localeCompare(String(b.name), "da"));
+        const isAct = (c) => rate(c) >= 0.05 || key(c) >= 0.05 || Date.now() - (SEEN[c.mac] || 0) < 180000;
+        const active = ranked.filter(isAct);
+        const quiet = ranked.filter((c) => !isAct(c)).sort((a, b) => String(a.name).localeCompare(String(b.name), "da"));
+        const sumNow = pool.reduce((s, c) => s + rate(c), 0);
+        const maxR = Math.max(1, ...ranked.map(rate));
+        const spark = (arr, col = "#abd6df") => {
+          if (!arr || arr.length < 2) return "";
+          const m = Math.max(0.5, ...arr), w = 60, hh = 16;
+          return `<svg width="${w}" height="${hh}" style="flex:none"><path d="${arr.map((v, i) => `${i ? "L" : "M"}${((i / (arr.length - 1)) * w).toFixed(1)},${(hh - 1 - (v / m) * (hh - 2)).toFixed(1)}`).join("")}" fill="none" stroke="${col}" stroke-width="1.4"/></svg>`;
+        };
+        // farve efter trafik: rødbrun = meget, guld = en del, lyseblå = lidt, grå = stille
+        const lvl = (r) => (r >= 10 ? "#b9737b" : r >= 2 ? "#c9b866" : r >= 0.05 ? "#abd6df" : "#6b6b70");
+        const row = (c) => {
+          const cc = byMac[String(c.mac).toLowerCase()];
+          const nm = cc?.name || c.name;
+          const r = measured ? rate(c) : null;
+          const col = lvl(r || 0);
+          return `<div class="tile" style="padding:6px 11px">
+            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:${col};flex:none"></span>${c.is_wired ? "🔌" : "📶"} ${esc(nm)}</span>${spark(P.hist[c.mac], col)}<span style="flex:none;font-weight:700;min-width:74px;text-align:right;color:${col}">${mb(r)} <small class="muted" style="font-weight:500">Mbit/s</small></span></div>
+            <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.max(2, (100 * (r || 0)) / maxR)}%;background:${col}"></div></div>
+            <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px;align-items:center"><span>↓ ${mb(P.dn[c.mac] ?? null)} · ↑ ${mb(P.up[c.mac] ?? null)}</span>${c.total_bytes != null ? `<span>${(c.total_bytes / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB i alt</span>` : ""}${c.is_wired ? "" : `<span style="display:inline-flex;gap:4px;align-items:center">${sig(c.signal_dbm)} ${c.signal_dbm ?? ""} dBm</span>`}</div></div>`;
+        };
+        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `I alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · ${bwOn ? `${pool.length} målt · sorteret efter de sidste minutter` : "hvert 30. sek."}` : "Måler … første tal om ca. 30 sek."}</span><span class="muted" style="display:flex;gap:7px">${[["#b9737b", "10+"], ["#c9b866", "2–10"], ["#abd6df", "<2"]].map(([c, t]) => `<span style="display:inline-flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:50%;background:${c}"></span>${t}</span>`).join("")}</span></div>
+          <div style="display:grid;gap:5px">${(measured ? active : ranked.slice(0, 6)).slice(0, 8).map(row).join("")}${measured && !active.length ? `<div class="muted" style="font-size:12.5px">Ingen enheder bruger nettet lige nu</div>` : ""}</div>
+          ${measured && quiet.length ? `<div class="muted" style="font-size:11.5px;margin-top:8px;line-height:1.5">Stille: ${quiet.slice(0, 12).map((c) => esc(byMac[String(c.mac).toLowerCase()]?.name || c.name)).join(" · ")}${quiet.length > 12 ? ` +${quiet.length - 12}` : ""}</div>` : ""}`;
+      } else {
+        const gSel = this.ui.netGroup || "";
+        const list = (gSel ? base.filter((c) => (gSel === OTHER ? !c.groups.length : c.groups.includes(gSel))) : base).slice();
+        const order = [...gNames, OTHER];
+        const rows = [];
+        if (gNames.length && !gSel) {
+          order.forEach((g) => {
+            const m = list.filter((c) => c.group === g).sort((a, b) => b.on - a.on || a.name.localeCompare(b.name, "da"));
+            if (!m.length) return;
+            rows.push({ hdr: g, n: m.length });
+            m.forEach((c) => rows.push(c));
+          });
+        } else list.sort((a, b) => b.on - a.on || a.name.localeCompare(b.name, "da")).forEach((c) => rows.push(c));
+        const per = 11;
+        const pages = Math.max(1, Math.ceil(rows.length / per));
+        const pg = Math.min(this.ui.netPage || 0, pages - 1);
+        const slice = rows.slice(pg * per, pg * per + per);
+        if (slice.length && !slice[0].hdr && gNames.length && !gSel) slice.unshift({ hdr: slice[0].group, cont: true });
+        const cnt = (g) => base.filter((c) => (g === OTHER ? !c.groups.length : c.groups.includes(g))).length;
+        const gChips = gNames.length
+          ? `<div style="display:flex;gap:5px;overflow-x:auto;margin-top:8px;padding-bottom:2px;scrollbar-width:none">${chip("netg", "", "Alle grupper", !gSel)}${order
+              .map((g) => [g, cnt(g)])
+              .filter(([, n]) => n)
+              .map(([g, n]) => chip("netg", g, `${esc(g)} <span style="opacity:.7;margin-left:3px">${n}</span>`, gSel === g))
+              .join("")}</div>`
+          : "";
+        const clRow = (c) =>
+          c.hdr
+            ? `<div class="lbl" style="margin:6px 2px 0;font-size:11px;display:flex;justify-content:space-between"><span>${esc(c.hdr)}${c.cont ? " (fortsat)" : ""}</span>${c.n ? `<span class="muted" style="letter-spacing:0">${c.n}</span>` : ""}</div>`
+            : `<div class="tile" style="padding:6px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:${c.on ? 1 : 0.55}">
+            <div class="ellipsis" style="display:flex;align-items:center;font-size:13.5px;font-weight:600">${dot(c.on)}<span style="margin-right:6px;font-size:12px">${c.wired ? "🔌" : "📶"}</span><span class="ellipsis">${esc(c.name)}</span>${c.sub ? ` <span class="muted" style="font-size:11px;margin-left:6px;font-weight:500;flex:none">${esc(c.sub)}</span>` : ""}${c.guest ? ` <span class="muted" style="font-size:11px;margin-left:5px">gæst</span>` : ""}</div>
+            <span class="muted" style="font-size:11.5px;flex:none">${c.on ? esc(c.ip || "") : `sidst ${since(c.last)}`}</span></div>`;
+        clHtml = head + gChips + `<div style="display:grid;gap:4px;margin-top:6px">${slice.map(clRow).join("") || `<div class="muted">Ingen enheder</div>`}</div>` + pager(pg, pages);
+      }
       const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
-      return card(0, "Internet", esc(gw ? gw.model : "UniFi"), gwHtml) + card(418, "Udstyr", `${nOk} af ${infra.length} online`, devHtml) + card(836, "Enheder på netværket", "UniFi", clHtml);
+      return card(0, "Internet", esc(gw ? gw.model : "UniFi"), gwHtml) + card(418, "Netværkskort", `${nOk} af ${infra.length} online`, midHtml) + card(836, "Enheder på netværket", "UniFi", clHtml);
+    }
+
+    // Alle kameraer: de opsatte og dem, Home Assistant selv har fundet
+    _cams() {
+      const H = this.cfg.house || {};
+      const cams = (H.cameras || []).filter((c) => this.s(c.entity));
+      // Kameraer fra UniFi Protect og Arlo, der ikke står i opsætningen, kommer med af sig selv
+      cams.push(
+        ...Object.keys(this._hass.states)
+          .filter((e) => e.startsWith("camera.") && !/_(medium|low)_resolution|_package|_insecure/.test(e) && !cams.some((c) => c.entity === e))
+          .map((e) => ({ entity: e, name: (this.a(e, "friendly_name") || e).replace(/ (High|Medium) Resolution Channel$/i, ""), source: /arlo/.test(e + (this._hass.entities?.[e]?.platform || "")) ? "Arlo" : "Protect" }))
+      );
+      cams.sort((a, b) => (b.source === "Arlo") - (a.source === "Arlo")); // Arlo øverst
+      return cams;
     }
 
     pHouse(now) {
@@ -4593,16 +5044,17 @@
         return m < 1 ? "lige nu" : m < 60 ? `${m} min siden` : m < 1440 ? `${Math.round(m / 60)} t siden` : `${Math.round(m / 1440)} d siden`;
       };
       const tick = Math.floor(Date.now() / 10000);
-      const cams = (H.cameras || []).filter((c) => this.s(c.entity));
-      // Kameraer fra UniFi Protect og Arlo, der ikke står i opsætningen, kommer med af sig selv
-      cams.push(
-        ...Object.keys(this._hass.states)
-          .filter((e) => e.startsWith("camera.") && !/_(medium|low)_resolution|_package|_insecure/.test(e) && !cams.some((c) => c.entity === e))
-          .map((e) => ({ entity: e, name: (this.a(e, "friendly_name") || e).replace(/ (High|Medium) Resolution Channel$/i, ""), source: /arlo/.test(e + (this._hass.entities?.[e]?.platform || "")) ? "Arlo" : "Protect" }))
-      );
-      cams.sort((a, b) => (b.source === "Arlo") - (a.source === "Arlo")); // Arlo øverst
+      const cams = this._cams();
       const big = this.ui.cam && cams.find((c) => c.entity === this.ui.cam);
       const ratio = (c) => this._camRatio?.[c.entity] || 16 / 9; // måles, når billedet er hentet
+      // Seneste bevægelse pr. kamera: sensor og kamera hører sammen, når de sidder på samme enhed
+      const hist = !!globalThis.FSKameraHistorik;
+      const dev = (e) => this._hass.entities?.[e]?.device_id;
+      const sensors = [...new Set([...(H.motion || []).map((m) => m.entity), ...Object.keys(this._hass.states).filter((e) => e.startsWith("binary_sensor.") && ["motion", "occupancy"].includes(this.a(e, "device_class")))])];
+      const moved = (c) => {
+        const st = sensors.filter((e) => dev(e) && dev(e) === dev(c.entity)).map((e) => this.s(e)).filter((x) => x && ["on", "off"].includes(x.state));
+        return st.some((x) => x.state === "on") ? "on" : st.map((x) => x.last_changed).sort().pop();
+      };
       const camImg = (c, w, h) => {
         const st = this.s(c.entity);
         const pic = st?.attributes?.entity_picture;
@@ -4610,10 +5062,12 @@
         const src = off ? "" : esc(pic.startsWith("data:") ? pic : pic + (pic.includes("?") ? "&" : "?") + "_=" + tick);
         // Passer billedet ikke helt til feltet, fyldes kanten med det samme billede sløret. Selve billedet vises helt
         const fill = Math.abs(w / h / ratio(c) - 1) > 0.02 ? `<img src="${src}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px) brightness(.55);transform:scale(1.15)">` : "";
-        return `<button data-a="cam" data-v="${esc(c.entity)}" style="position:relative;display:block;flex:none;width:${w}px;height:${h}px;border-radius:12px;overflow:hidden;background:#111">
+        const t = moved(c);
+        const log = hist && !big ? `<button data-a="camlog" data-v="${esc(c.entity)}" aria-label="Historik for ${esc(c.name)}" style="position:absolute;left:8px;top:7px;background:rgba(0,0,0,.6);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:600;color:#dfe9e6">${w > 250 ? "Historik" : ""}${t ? `${w > 250 ? " · " : ""}${t === "on" ? "nu" : ago(t).replace(w > 250 ? "" : " siden", "")}` : w > 250 ? "" : "Historik"} ›</button>` : "";
+        return `<div style="position:relative;flex:none"><button data-a="cam" data-v="${esc(c.entity)}" style="position:relative;display:block;flex:none;width:${w}px;height:${h}px;border-radius:12px;overflow:hidden;background:#111">
           ${off ? `<div class="muted" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px">Kamera offline</div>` : `${fill}<img src="${src}" data-cam="${esc(c.entity)}" alt="" style="position:relative;display:block;width:100%;height:100%;object-fit:contain">`}
           <span style="position:absolute;left:10px;bottom:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600">${esc(c.name)}</span>
-          ${c.source ? `<span style="position:absolute;right:10px;top:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;font-size:11.5px;color:${c.source === "Arlo" ? "#9fd3c7" : "#8fb8f0"}">${esc(c.source)}</span>` : ""}</button>`;
+          ${c.source ? `<span style="position:absolute;right:10px;top:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;font-size:11.5px;color:${c.source === "Arlo" ? "#9fd3c7" : "#8fb8f0"}">${esc(c.source)}</span>` : ""}</button>${log}</div>`;
       };
       let camHtml, camW = 789; // camW = billedblokkens bredde; kortet følger med, og højre side får resten
       if (!cams.length) camHtml = `<div class="muted" style="margin-top:14px;font-size:14px">Ingen kameraer endnu. Tilføj UniFi Protect og Arlo i Home Assistant – så dukker de op her af sig selv.</div>`;
@@ -4628,7 +5082,7 @@
           .join("")}</div>`;
       }
       // personer
-      const ppl = (H.people && H.people.length ? H.people : Object.keys(this._hass.states).filter((k) => k.startsWith("person."))).map((id) => this.s(id)).filter(Boolean);
+      const ppl = (H.people && H.people.length ? H.people : Object.keys(this._hass.states).filter((k) => k.startsWith("person.") && !this._hass.entities?.[k]?.labels?.includes("skjul_pa_familieskaerm"))).map((id) => this.s(id)).filter(Boolean);
       const pplHtml = ppl.length
         ? ppl
             .map((st) => {
@@ -4642,59 +5096,19 @@
             })
             .join("")
         : `<div class="muted" style="font-size:13.5px">Tilføj personer i Home Assistant, og knyt telefonerne fra UniFi til dem</div>`;
-      // apparater
-      const OP = { run: "Kører", running: "Kører", finished: "Færdig", ready: "Klar", inactive: "Slukket", off: "Slukket", delayedstart: "Udskudt start", pause: "Pause", actionrequired: "Kræver handling", error: "Fejl", aborting: "Afbryder" };
-      const apps = (H.appliances || []).filter((a) => this.s(a.state));
-      const appHtml = apps.length
-        ? apps
-            .map((a) => {
-              const raw = String(this.v(a.state) || "").toLowerCase().replace(/^.*\./, "").replace(/[_ ]/g, "");
-              const txt = OP[raw] || this.v(a.state);
-              const run = raw === "run" || raw === "running";
-              const fin = this.v(a.finish);
-              const fd = fin && !isNaN(new Date(fin)) ? new Date(fin) : null;
-              const prog = this.n(a.progress);
-              const col = run ? "#c9b866" : raw === "finished" ? "#8db596" : raw === "error" || raw === "actionrequired" ? "#b9737b" : "#8e8e93";
-              return `<div class="sep" style="padding:9px 0"><div class="between"><b style="font-size:14.5px">${esc(a.name)}</b><span style="font-size:13px;font-weight:600;color:${col}">${esc(txt)}${run && fd ? ` · færdig ${hhmm(fd)}` : ""}</span></div>
-                ${run && prog != null ? `<div class="bar" style="margin-top:7px"><i style="width:${Math.max(3, Math.min(100, prog))}%"></i></div>` : ""}</div>`;
-            })
-            .join("")
-        : `<div class="muted" style="font-size:13.5px;margin-top:6px">Tilføj Home Connect for at se opvasker, vaskemaskine og ovn</div>`;
-      // bevægelse
-      // "Gårdsplads Motion Gårdsplads" og "G4 Stue Bevægelse" → kun stedets navn
-      const motName = (t) => {
-        const q = t.split(/\s*(?:motion|bevægelse)\s*/i).filter(Boolean);
-        return [...new Set(q)].join(" ") || t;
-      };
-      const motCfg = (H.motion || []).filter((m) => this.s(m.entity));
-      motCfg.push(
-        ...Object.keys(this._hass.states)
-          .filter((e) => e.startsWith("binary_sensor.") && ["motion", "occupancy"].includes(this.a(e, "device_class")) && !motCfg.some((m) => m.entity === e))
-          .map((e) => ({ entity: e, name: motName(this.a(e, "friendly_name") || e) }))
-      );
-      const mot = motCfg.map((m) => ({ ...m, st: this.s(m.entity) })).filter((m) => m.st).sort((a, b) => new Date(b.st.last_changed) - new Date(a.st.last_changed));
-      const motHtml = mot.length
-        ? mot
-            .slice(0, 4)
-            .map((m) => `<div class="between sep" style="padding:8px 0;font-size:14px"><span><span style="color:${m.st.state === "on" ? "#b9737b" : "#5a5a60"}">●</span> ${esc(m.name)}</span><span class="muted">${m.st.state === "on" ? "bevægelse nu" : ago(m.st.last_changed)}</span></div>`)
-            .join("")
-        : `<div class="muted" style="font-size:13.5px;margin-top:6px">Kommer fra UniFi Protect og Arlo</div>`;
+      const dot = (col, t) => `<span style="margin-left:10px"><span style="color:${col}">●</span> ${t}</span>`;
       return `
       <div class="card" style="left:0;top:0;width:${camW + 38}px;height:648px">
-        <div class="between"><span class="lbl">Kameraer</span>${big ? `<button data-a="cam" data-v="" class="pill">← Alle kameraer</button>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
+        <div class="between"><span class="lbl">Kameraer</span>${big ? `<span class="row" style="gap:8px">${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="${esc(big.entity)}" class="pill accent">Historik</button>` : ""}<button data-a="cam" data-v="" class="pill">← Alle kameraer</button></span>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
         ${camHtml}
       </div>
       <div class="card" style="left:${camW + 46}px;top:0;width:${1202 - camW}px;height:150px">
         <div class="lbl">Hvem er hjemme</div>
         <div class="row" style="gap:10px;margin-top:12px;overflow:hidden">${pplHtml}</div>
       </div>
-      <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:236px">
-        <div class="between"><span class="lbl">Seneste bevægelse</span><span class="muted" style="font-size:12.5px">Protect · Arlo</span></div>
-        <div style="margin-top:4px">${motHtml}</div>
-      </div>
-      <div class="card" style="left:${camW + 46}px;top:402px;width:${1202 - camW}px;height:246px">
-        <div class="between"><span class="lbl">Hvidevarer</span><span class="muted" style="font-size:12.5px">Home Connect</span></div>
-        <div style="margin-top:4px">${appHtml}</div>
+      <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:490px">
+        <div class="between" style="height:22px;margin-bottom:8px"><span class="lbl">Seneste døgn</span><span class="muted" style="font-size:12px">${dot("#abd6df", "Person")}${dot("#c9b866", "Dyr")}${dot("#8fb3ad", "Køretøj")}${dot("#a7a7ad", "Andet")}</span></div>
+        <div data-snaps>${hist ? "" : `<span class="muted" style="font-size:13.5px">Billederne kunne ikke indlæses</span>`}</div>
       </div>`;
     }
 
@@ -4855,7 +5269,7 @@
       return `<div class="saver" style="opacity:${night ? 0.35 : 1}"><div style="position:absolute;inset:0;transform:translate(${dx}px,${dy}px);transition:transform 2s ease">
         <div class="row" style="position:absolute;left:48px;top:40px;gap:14px">${logo}<div><div style="font-size:13px;color:#a7a7ad">${esc(this.cfg.title)}</div><div style="font-size:20px;font-weight:700;line-height:1.1">${greet}</div></div></div>
         <div style="position:absolute;left:0;right:0;top:222px;text-align:center">
-          <div style="font-size:190px;font-weight:300;letter-spacing:-4px;line-height:1;color:#f4f4f6">${pad(h)}<span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#c9b866;margin:0 4px 6px"></span>${pad(now.getMinutes())}</div>
+          <div style="font-size:190px;font-weight:300;letter-spacing:-4px;line-height:1;color:#f4f4f6">${pad(h)}<span data-prik="" style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#c9b866;margin:0 4px 6px"></span>${pad(now.getMinutes())}</div>
           <div style="font-size:24px;color:#a7a7ad;margin-top:30px">${cap(DAYS[now.getDay()])} ${now.getDate()}. ${MONTHS[now.getMonth()]}</div></div>
         <div style="position:absolute;left:48px;right:48px;top:617px;display:flex;gap:12px">
           ${st ? card(wIcon(st.state, 44), `${nf(st.attributes.temperature, 0)}° ${esc(COND[st.state] || st.state)}`, `${esc(this.cfg.weather.location)} lige nu`) : ""}
@@ -5514,7 +5928,7 @@
       if (!K || c.enabled === false || !this._scGeo) return this._catStart();
       try { K.hent(this, c).attach(this._scGeo); } catch (e) { console.error("Katteliv:", e); this._catStart(); }
     }
-    // En af kattene ligger og sover oven på felterne på pauseskærmen
+    // Kattene fra kalenderen dukker op bag felterne på pauseskærmen
     _catPause() {
       const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver === false) return;
       try { K.hent(this, c).pause.attach(el, el.style.opacity < 1); } catch (e) { console.error("Katteliv:", e); }
@@ -6008,6 +6422,13 @@
         case "cam":
           this.ui.cam = v || null;
           break;
+        case "camlog":
+          (this._camlog ||= new globalThis.FSKameraHistorik(this)).vælg(v, el.dataset.p);
+          this.ui.cam = null;
+          this.page = "camlog";
+          (this.ui.sub ||= {}).house = "camlog";
+          history.replaceState(null, "", "#camlog");
+          break;
         case "page":
           this.ui.sub = this.ui.sub || {};
           {
@@ -6345,6 +6766,12 @@
         case "netv":
           this.ui.netView = v;
           this.ui.netPage = 0;
+          break;
+        case "netpr":
+          this.ui.netPeakRange = v || "d";
+          break;
+        case "netr":
+          this.ui.netRange = parseInt(v, 10) || 24;
           break;
         case "netg":
           this.ui.netGroup = v || "";

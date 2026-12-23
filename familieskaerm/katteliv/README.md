@@ -16,7 +16,7 @@ cats:
   activity: 1        # 0.3 søvnige til 2 fuld fart
   fun: 1             # hvor tit der sker noget sjældent
   off: []            # slags, der er slået fra, fx [absurd]
-  on_saver: true     # en kat sover på pauseskærmen
+  on_saver: true     # kattene fra kalenderen går, sidder og sover på pauseskærmen
   kitten_out: true   # må killingen komme ud i haven? false = den bliver inde
   bow: 0.35          # hvor stor en del af tiden killingen har sløjfe i håret. 0 = aldrig
   scarf: true        # halstørklæder i december, januar og februar. false = aldrig
@@ -43,7 +43,8 @@ Simuleringen findes kun i kattenes hoved.
 | `krop.js`, `tegning.js`, `rekvisitter.js` | Skelet, positurer, tegning, ting, tøj og partikler |
 | `saeson.js`, `huset.js` | Mærkedage og pynt, og øjebliksbilledet af Home Assistant |
 | `kat.js`, `motor.js` | Hvad en kat kan, og hvad den får lyst til |
-| `levn.js`, `pause.js` | Det, der vokser over tid, og katten på pauseskærmen |
+| `levn.js` | Det, der vokser over tid |
+| `pause.js`, `pausebilleder.js`, `pause/` | Pauseskærmen, som skal være stille og rolig: ét optrin ad gangen foran, højst ét par øjne bagved, og kattene fra kalenderbillederne med led i, så poter, hoved, ører og hale kan bevæge sig. Et nyt optrin er en metode med `*` og en linje i `optrin()` eller `bagved()` |
 | `panel.js`, `liv.js` | Værkstedet og løkken, der samler det hele |
 | `aktiviteter/` | Kataloget |
 
