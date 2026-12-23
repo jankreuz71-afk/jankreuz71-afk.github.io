@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.88";
+  const VERSION = "0.90";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -317,7 +317,7 @@
   ];
   const SUBS = {
     cal: [["cal", "Kalender"], ["map", "Vænget"], ["ball", "Sport"]],
-    house: [["house", "Kameraer"], ["net", "Netværk"]],
+    house: [["house", "Kameraer"], ["camlog", "Historik"], ["net", "Netværk"]],
     power: [["power", "Strøm"], ["heat", "Varme"], ["heatuse", "Fjernvarme"], ["water", "Vand"]],
   };
   const ALLPAGES = PAGES.concat(...Object.values(SUBS)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0]) === i);
@@ -2442,13 +2442,13 @@
       const now = new Date();
       const title = (SUBS[mainOf(this.page)] || []).find((p) => p[0] === this.page)?.[1] || ALLPAGES.find((p) => p[0] === this.page)[1];
       const main = mainOf(this.page);
-      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
+      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "camlog" || globalThis.FSKameraHistorik) && (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
         <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -2462,6 +2462,7 @@
       mainEl.classList.toggle("season", this.page === "cal");
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
+      else if (this.page === "camlog" && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).mount(mainEl, this._cams());
       else {
         const top = this.shadowRoot.getElementById("lside")?.scrollTop; // lyspanelet bliver, hvor man har rullet hen
         mainEl.innerHTML = html;
@@ -4574,13 +4575,9 @@
       return card(0, "Internet", esc(gw ? gw.model : "UniFi"), gwHtml) + card(418, "Udstyr", `${nOk} af ${infra.length} online`, devHtml) + card(836, "Enheder på netværket", "UniFi", clHtml);
     }
 
-    pHouse(now) {
+    // Alle kameraer: de opsatte og dem, Home Assistant selv har fundet
+    _cams() {
       const H = this.cfg.house || {};
-      const ago = (t) => {
-        const m = Math.round((now - new Date(t)) / 60000);
-        return m < 1 ? "lige nu" : m < 60 ? `${m} min siden` : m < 1440 ? `${Math.round(m / 60)} t siden` : `${Math.round(m / 1440)} d siden`;
-      };
-      const tick = Math.floor(Date.now() / 10000);
       const cams = (H.cameras || []).filter((c) => this.s(c.entity));
       // Kameraer fra UniFi Protect og Arlo, der ikke står i opsætningen, kommer med af sig selv
       cams.push(
@@ -4589,6 +4586,17 @@
           .map((e) => ({ entity: e, name: (this.a(e, "friendly_name") || e).replace(/ (High|Medium) Resolution Channel$/i, ""), source: /arlo/.test(e + (this._hass.entities?.[e]?.platform || "")) ? "Arlo" : "Protect" }))
       );
       cams.sort((a, b) => (b.source === "Arlo") - (a.source === "Arlo")); // Arlo øverst
+      return cams;
+    }
+
+    pHouse(now) {
+      const H = this.cfg.house || {};
+      const ago = (t) => {
+        const m = Math.round((now - new Date(t)) / 60000);
+        return m < 1 ? "lige nu" : m < 60 ? `${m} min siden` : m < 1440 ? `${Math.round(m / 60)} t siden` : `${Math.round(m / 1440)} d siden`;
+      };
+      const tick = Math.floor(Date.now() / 10000);
+      const cams = this._cams();
       const big = this.ui.cam && cams.find((c) => c.entity === this.ui.cam);
       const ratio = (c) => this._camRatio?.[c.entity] || 16 / 9; // måles, når billedet er hentet
       const camImg = (c, w, h) => {
@@ -4616,7 +4624,7 @@
           .join("")}</div>`;
       }
       // personer
-      const ppl = (H.people && H.people.length ? H.people : Object.keys(this._hass.states).filter((k) => k.startsWith("person."))).map((id) => this.s(id)).filter(Boolean);
+      const ppl = (H.people && H.people.length ? H.people : Object.keys(this._hass.states).filter((k) => k.startsWith("person.") && !this._hass.entities?.[k]?.labels?.includes("skjul_pa_familieskaerm"))).map((id) => this.s(id)).filter(Boolean);
       const pplHtml = ppl.length
         ? ppl
             .map((st) => {
@@ -4669,7 +4677,7 @@
         : `<div class="muted" style="font-size:13.5px;margin-top:6px">Kommer fra UniFi Protect og Arlo</div>`;
       return `
       <div class="card" style="left:0;top:0;width:${camW + 38}px;height:648px">
-        <div class="between"><span class="lbl">Kameraer</span>${big ? `<button data-a="cam" data-v="" class="pill">← Alle kameraer</button>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
+        <div class="between"><span class="lbl">Kameraer</span>${big ? `<span class="row" style="gap:8px">${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="${esc(big.entity)}" class="pill accent">Historik</button>` : ""}<button data-a="cam" data-v="" class="pill">← Alle kameraer</button></span>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
         ${camHtml}
       </div>
       <div class="card" style="left:${camW + 46}px;top:0;width:${1202 - camW}px;height:150px">
@@ -4677,7 +4685,7 @@
         <div class="row" style="gap:10px;margin-top:12px;overflow:hidden">${pplHtml}</div>
       </div>
       <div class="card" style="left:${camW + 46}px;top:158px;width:${1202 - camW}px;height:236px">
-        <div class="between"><span class="lbl">Seneste bevægelse</span><span class="muted" style="font-size:12.5px">Protect · Arlo</span></div>
+        <div class="between"><span class="lbl">Seneste bevægelse</span>${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="" class="pill accent">Se historik</button>` : `<span class="muted" style="font-size:12.5px">Protect · Arlo</span>`}</div>
         <div style="margin-top:4px">${motHtml}</div>
       </div>
       <div class="card" style="left:${camW + 46}px;top:402px;width:${1202 - camW}px;height:246px">
@@ -5995,6 +6003,13 @@
       switch (a) {
         case "cam":
           this.ui.cam = v || null;
+          break;
+        case "camlog":
+          (this._camlog ||= new globalThis.FSKameraHistorik(this)).vælg(v);
+          this.ui.cam = null;
+          this.page = "camlog";
+          (this.ui.sub ||= {}).house = "camlog";
+          history.replaceState(null, "", "#camlog");
           break;
         case "page":
           this.ui.sub = this.ui.sub || {};
