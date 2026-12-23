@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.06";
+  const VERSION = "1.08";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2383,7 +2383,7 @@
       let c = {};
       try { c = JSON.parse(localStorage.getItem("fs_car_last") || "{}") || {}; } catch (e) {}
       if (!c._v) {
-        // Fra før v1.05: falsk "open" fra bagklap og frunk kan være gemt, og tidspunktet var genstarten af Home Assistant
+        // Fra før v1.07: falsk "open" fra bagklap og frunk kan være gemt, og tidspunktet var genstarten af Home Assistant
         for (const k of ["trunk", "frunk"]) delete c[this.ce(k)];
         c._v = 2;
         c._seen = ["lock", "cable", "climate"].map((k) => c[this.ce(k)]?.t).filter(Boolean).sort().pop() || null;
@@ -3334,9 +3334,17 @@
       return plans;
     }
     // Beder Daikins sky om de nyeste data, så ændringer fra appen er med
-    async _hpRefresh() {
+    async _hpRefresh(wait) {
       const b = Object.values(this._hass.entities || {}).find((e) => e.platform === "daikin_onecta" && e.translation_key === "refresh");
-      if (b) await this._hass.callService("button", "press", { entity_id: b.entity_id });
+      if (!b) return;
+      const press = () => this._hass.callService("button", "press", { entity_id: b.entity_id });
+      try { await press(); } catch (e) {
+        // Lige efter en kommando beder integrationen om op til et halvt minuts pause, før den henter igen
+        const s = +(/(\d+)\s*se[ck]/.exec(e.message || "")?.[1] || 0);
+        if (!wait || !s || s > 60) throw e;
+        await new Promise((r) => setTimeout(r, (s + 1) * 1000));
+        await press();
+      }
     }
     // Planerne i rækkefølge. opt = navnet i select-entiteten (planens navn eller nummer)
     _hpPlans(id, src) {
@@ -3419,7 +3427,7 @@
     async _hpOpen(id) {
       const X = (this.ui.hp = { id, day: (new Date().getDay() + 6) % 7, busy: "Henter fra Daikin …" });
       this.ui.dialog = "hpplan";
-      try { await this._hpRefresh(); } catch (e) { X.warn = "Daikin svarede ikke. Planerne er de senest hentede."; }
+      try { await this._hpRefresh(); } catch (e) { X.warn = "Viser de senest hentede planer. Daikin kunne ikke spørges igen lige nu."; }
       try {
         const data = await this._hpFetch(id), plans = this._hpPlans(id), cur = this.v(this._hpSelect(id));
         Object.assign(X, { base: data, draft: JSON.parse(JSON.stringify(data)), sid: (plans.find((x) => x.opt === cur) || plans[0])?.sid, at: Date.now() });
@@ -3471,7 +3479,7 @@
       this._render();
       try {
         // Daikin erstatter alle planer på én gang: hent de nyeste, og læg kun de rettede planer ind i dem
-        if (Date.now() - X.at > 60000) await this._hpRefresh();
+        if (X.warn || Date.now() - X.at > 60000) await this._hpRefresh(true);
         const now = JSON.parse(JSON.stringify(await this._hpFetch(X.id)));
         if (mine.some((m) => JSON.stringify(now[m.mode]?.[m.sid]) !== JSON.stringify(X.base[m.mode][m.sid]))) throw new Error("planen er ændret i Daikin-appen imens. Luk, og åbn den igen");
         const send = {};
@@ -6279,7 +6287,7 @@
     }
     // Kattene fra kalenderen dukker op bag felterne på pauseskærmen
     _catPause() {
-      const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver === false) return;
+      const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver !== true) return; // fravalgt af familien; cats.on_saver: true henter dem frem igen
       try { K.hent(this, c).pause.attach(el, el.style.opacity < 1); } catch (e) { console.error("Katteliv:", e); }
     }
     _catStart() {
