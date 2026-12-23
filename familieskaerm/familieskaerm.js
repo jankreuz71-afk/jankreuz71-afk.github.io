@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.95.2";
+  const VERSION = "0.95.3";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4736,7 +4736,7 @@
           <span class="muted" style="font-size:12.5px;min-width:60px;text-align:center">${pg + 1} / ${pages}</span>
           <button data-a="netpg" data-v="${pg + 1}" class="btn" style="flex:1;height:36px;${pg >= pages - 1 ? "opacity:.35;pointer-events:none" : ""}">›</button></div>` : "");
       const head = `<div class="between" style="margin-top:8px"><div><span style="font-size:28px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div></div>
-          <div class="row" style="gap:5px;margin-top:6px;flex-wrap:wrap">${chip("netv", "top", "⚡ Trafik nu", view === "top")}${Object.values(this.hass.entities || {}).some((r) => r.platform === "unifi" && r.translation_key === "client_bandwidth_tx") ? chip("netv", "peak", "📈 Største", view === "peak") : ""}${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}</div></div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
+          <div class="row" style="gap:5px;margin-top:6px;flex-wrap:wrap">${chip("netv", "top", "⚡ Trafik nu", view === "top")}${Object.values(this.hass.entities || {}).some((r) => r.platform === "unifi" && r.translation_key === "client_bandwidth_tx") ? chip("netv", "peak", "📈 Største", view === "peak") : ""}${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}</div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
       let clHtml;
       // Live trafik pr. enhed: UniFi's top_clients (op til 25, opdateres hvert 30. sek.) → Mbit/s ud fra ændringen i bytes
       const topE = cs(/top_clients/);
