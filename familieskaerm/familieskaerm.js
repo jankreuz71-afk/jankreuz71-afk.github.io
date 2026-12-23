@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.92.1";
+  const VERSION = "0.92.2";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4625,6 +4625,7 @@
            <div class="muted" style="font-size:11px;margin-top:1px">${sDs ? `↓ laveste ${mb(sDs.min)} · snit ${mb(sDs.avg)} · bedste ${mb(sDs.max)} Mbit/s · ${pDl.length} tests` : "Home Assistant tester hastigheden hver time (Speedtest.net)."}</div>`;
       // ---------------- Netværkskort (midten)
       const online = clients.filter((c) => c.on);
+      const view = this.ui.netView || "online";
       const wiredOn = online.filter((c) => c.wired).length;
       const byName = {};
       infra.forEach((d) => (byName[d.name] = d));
@@ -4678,7 +4679,7 @@
           <svg viewBox="0 0 ${VW} ${VH}" width="100%" height="${VH}" style="position:absolute;inset:0"><style>@keyframes fsflow{to{stroke-dashoffset:-12}}</style>${links}</svg>
           <div style="position:absolute;left:${VW / 2 - 70}px;top:4px;width:140px;height:22px;border-radius:11px;background:rgba(171,214,223,.14);color:#abd6df;font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px">☁️ ${esc(isp || "Internet")}</div>
           ${infra.map(node).join("")}
-          ${wiredPos ? `<div style="position:absolute;left:${wiredPos.x - NW / 2}px;top:${wiredPos.y - 16}px;width:${NW}px;height:32px;border-radius:10px;background:rgba(166,152,79,.14);color:#d8cb8a;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center">🔌 ${wiredOn} på kabel</div>` : ""}</div>`;
+          ${wiredPos ? `<button data-a="netv" data-v="wired" style="position:absolute;left:${wiredPos.x - NW / 2}px;top:${wiredPos.y - 16}px;width:${NW}px;height:32px;border-radius:10px;background:rgba(166,152,79,${view === "wired" ? ".32" : ".14"});border:1px solid ${view === "wired" ? "#a6984f" : "transparent"};color:#d8cb8a;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:4px">🔌 ${wiredOn} på kabel ›</button>` : ""}</div>`;
       // hændelser: hvem kom på / gik af
       const trackers = clients.map((c) => c.e);
       if ((!this.data.netLog || Date.now() - this.data.netLog.at > 120000) && !this._netLogBusy && trackers.length) this._loadNetLog(trackers);
@@ -4697,15 +4698,14 @@
       gNames.forEach((g) => (G[g] || []).forEach((m) => { (gOf[String(m).toLowerCase()] ||= []).push(g); }));
       const OTHER = "Øvrige";
       clients.forEach((c) => { c.groups = gOf[c.mac] || []; c.group = c.groups[0] || OTHER; });
-      const view = this.ui.netView || "online";
-      const base = view === "all" ? clients : online;
+      const base = view === "all" ? clients : view === "wired" ? online.filter((c) => c.wired) : online;
       const chip = (a, k, l, on) => `<button data-a="${a}" data-v="${esc(k)}" class="btn" style="height:28px;padding:0 10px;font-size:11.5px;flex:none;${on ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`;
       const pager = (pg, pages) => (pages > 1 ? `<div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:14px;align-items:center">
           <button data-a="netpg" data-v="${pg - 1}" class="btn" style="flex:1;height:36px;${pg === 0 ? "opacity:.35;pointer-events:none" : ""}">‹</button>
           <span class="muted" style="font-size:12.5px;min-width:60px;text-align:center">${pg + 1} / ${pages}</span>
           <button data-a="netpg" data-v="${pg + 1}" class="btn" style="flex:1;height:36px;${pg >= pages - 1 ? "opacity:.35;pointer-events:none" : ""}">›</button></div>` : "");
       const head = `<div class="between" style="margin-top:8px"><div><span style="font-size:28px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
-          <div class="row" style="gap:5px">${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}${chip("netv", "top", "⚡ Top", view === "top")}</div></div>`;
+          <div class="row" style="gap:5px">${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}${chip("netv", "top", "⚡ Top", view === "top")}</div></div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
       let clHtml;
       if (view === "top") {
         // Top-forbrugere: UniFi's top_clients + live Mbit/s ud fra ændringen i bytes siden sidste opdatering
