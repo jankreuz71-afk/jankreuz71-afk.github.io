@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.96";
+  const VERSION = "0.97";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -59,6 +59,7 @@
       background_base: "https://jankreuz71-afk.github.io/familieskaerm/kalender/",
       night_from: 20, // aften/nat-udgaven af baggrunden (stjerner og blåt skær)
       night_to: 6,
+      calm: true, // dæmpede farver som de andre faner. false = månedsbilleder og felter i fuld farve
       animations: true, // små animationer efter måned (snefnug, bi, blade, regn)
     },
     waste: [
@@ -1584,6 +1585,23 @@
   .evchip.vac { background:rgba(84,75,38,.95); color:#f3ebc4; }
   .evchip.vacf { background:rgba(45,70,65,.95); color:#d9ebe6; }
   form.dialog:not(.isvac) .vaconly, form.dialog.isvac .aptonly { display:none !important; }
+  /* Rolig kalender: samme mørke teal, neutrale knapper og dæmpede farver som resten af skærmen */
+  .seasonbg.calm { isolation:isolate; }
+  .seasonbg.calm img { filter:saturate(.6) brightness(.95); }
+  .seasonbg.calm .calanim { opacity:.45; filter:saturate(.4); }
+  .seasonbg.calm::before { content:""; position:absolute; inset:0; z-index:1; background:radial-gradient(90% 110% at 60% 40%, rgba(52,82,76,.5), rgba(30,42,40,.3) 75%); }
+  main.calm .card { filter:saturate(.72); }
+  main.calm .calbtn { background:#1a1f20 !important; border:1px solid #333338 !important; border-radius:12px !important; color:#f6f4ec !important; font-weight:600 !important; }
+  main.calm .card.plan .newev { background:#2b3d39 !important; border-color:#45605a !important; color:#f6f4ec !important; }
+  main.calm .card.plan .newev svg { color:#f6f4ec; }
+  main.calm .pcol { color:#dcd8c8 !important; font-size:13px !important; letter-spacing:1px !important; }
+  main.calm .pcol::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c); margin-right:7px; vertical-align:1px; }
+  main.calm .plr.holy { background:rgba(255,255,255,.04) !important; }
+  main.calm .plr.today { background:rgba(109,136,131,.24) !important; }
+  main.calm .plr.red .daychip > span:not(.holi) { color:#c9a3a8 !important; }
+  main.calm .evchip { border-left-width:3px; background:rgba(22,28,28,.86); }
+  main.calm .evchip.vac, main.calm .evchip.vacf, main.calm .evchip.meet { color:#f6f4ec; background:rgba(38,50,48,.92); }
+  main.calm .evchip.imp { background:rgba(74,50,54,.9); }
   .evchip.meet { background:rgba(46,74,84,.94); color:#d9eef4; }
   .evchip.imp { background:rgba(108,58,66,.92); }
   .lbl { font-size:11.5px; font-weight:600; letter-spacing:2.2px; color:#a7a7ad; text-transform:uppercase; }
@@ -1829,7 +1847,7 @@
       const C = this.cfg.calendar;
       // De første dæmpede kalenderfarver vises i den lysere udgave, der kan læses på de mørke felter
       const lift = { "#8fc0cb": "#92c7cf", "#c9b866": "#d8c36e", "#d8a36a": "#dda473", "#c77d8b": "#df8da4", "#8fb3ad": "#9dc5b4" };
-      const m = (C.members || []).filter((x) => x && x.calendar).map((x) => ({ ...x, color: lift[String(x.color).toLowerCase()] || x.color }));
+      const m = (C.members || []).filter((x) => x && x.calendar).map((x) => ({ ...x, color: (!C.calm && lift[String(x.color).toLowerCase()]) || x.color }));
       if (m.length) return m;
       const pal = ["#6d8883", "#8fc0cb", "#c9b866", "#dedcc3", "#a6984f"];
       return (C.shared || []).map((c, i) => ({ name: this.a(c, "friendly_name") || c, calendar: c, color: pal[i % pal.length] }));
@@ -2551,6 +2569,7 @@
       let bgEl = null;
       if (this.page === "cal") { const sd = this.ui.calDay instanceof Date ? this.ui.calDay : now; bgEl = this._calBg(sd, now); }
       mainEl.classList.toggle("season", this.page === "cal");
+      mainEl.classList.toggle("calm", this.page === "cal" && !!this.cfg.calendar.calm);
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
       else if (this.page === "camlog" && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).mount(mainEl, this._cams());
@@ -2569,6 +2588,7 @@
       if (this.page === "cal") this._fitPlan(mainEl);
       if (bgEl) {
         if (!bgEl.isConnected) mainEl.before(bgEl);
+        bgEl.classList.toggle("calm", !!this.cfg.calendar.calm);
         bgEl.classList.toggle("dim", !mainEl.classList.contains("plan"));
         bgEl.classList.toggle("still", !!this.saver);
       }
@@ -3433,7 +3453,7 @@
       const head = `<div class="between" style="height:36px"><div class="row" style="gap:12px;align-items:baseline;min-width:0;padding-left:${inset}px"><span class="caltitle" style="font-size:${view === "plan" ? 28 : 23}px;line-height:36px">${title}</span><span class="ellipsis" style="font-size:15px;color:#e9e3cf;text-shadow:0 1px 6px rgba(0,0,0,.5)">${moodTxt || (view === "week" ? [] : ["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"])[(sd || now).getMonth()] || ""}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:${view === "plan" ? 128 : 0}px"><span class="muted ellipsis" style="margin-right:auto;min-width:0;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for en ny aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}${this._vacPeople().length ? `<button data-a="vacation" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #8fb3ad;background:rgba(109,136,131,.22);color:#d3e3dc">🏖️ Ferie</button>` : ""}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:${view === "plan" ? 128 : 0}px"><span class="muted ellipsis" style="margin-right:auto;min-width:0;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for en ny aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" class="calbtn" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}${this._vacPeople().length ? `<button data-a="vacation" class="calbtn" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #8fb3ad;background:rgba(109,136,131,.22);color:#d3e3dc">🏖️ Ferie</button>` : ""}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -3883,7 +3903,7 @@
             return `<div ${vb && !items.length ? `${this._evTap(vb)} class="plc"` : ncal ? `data-a="calnew" data-v="${d.getTime()}|${esc(ncal)}" class="pcell plc"` : `class="plc"`} style="position:relative;flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;overflow:hidden;border-left:1px solid rgba(255,255,255,.1)">${barHtml}<div class="plw" style="display:flex;align-items:center;gap:4px;height:100%;margin:0 ${4 + padR}px 0 ${bars.length ? 11 : 5}px">${items.join("")}</div>${badge}</div>`;
           })
           .join("");
-        body += `<button data-a="calplan" data-v="${d.getTime()}" class="plr" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid rgba(255,255,255,${dow === 1 ? 0.38 : 0.1});background:${isT ? "rgba(216,195,110,.15)" : h?.red ? "rgba(223,141,164,.1)" : weekend ? "rgba(0,0,0,.12)" : "transparent"}">
+        body += `<button data-a="calplan" data-v="${d.getTime()}" class="plr${isT ? " today" : h?.red ? " holy" : ""}${red ? " red" : ""}" style="position:relative;display:flex;width:100%;height:${RH}px;text-align:left;border-top:1px solid rgba(255,255,255,${dow === 1 ? 0.38 : 0.1});background:${isT ? "rgba(216,195,110,.15)" : h?.red ? "rgba(223,141,164,.1)" : weekend ? "rgba(0,0,0,.12)" : "transparent"}">
           <div style="width:${dayW}px;flex:none;display:flex;align-items:center;gap:6px;padding-left:6px;overflow:hidden">
             <span style="width:20px;font-size:13px;color:#b9b7aa">${dow === 1 ? isoWeek(d) : ""}</span>
             <span class="daychip" style="height:${RH - 3}px"><span style="width:26px;text-align:right;font-weight:700;font-size:18px;line-height:1;color:${red ? "#e59ab0" : "#f6f4ec"}">${isT ? `<span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#d8c36e;color:#16140c;align-items:center;justify-content:center;font-size:14.5px">${d.getDate()}</span>` : d.getDate()}</span>
@@ -3896,7 +3916,7 @@
       }
       const colHead = `<div style="display:flex;margin-top:6px;height:26px;align-items:flex-end;padding-bottom:4px">
         <div style="width:${dayW}px;flex:none;padding-left:6px;font-size:13px;color:#dcd8c8">UGE · DAG</div>
-        ${allCols.map((c) => `<div style="flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;box-sizing:border-box;padding-left:9px;font-size:15px;font-weight:700;letter-spacing:.4px;white-space:nowrap;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
+        ${allCols.map((c) => `<div class="pcol" style="--c:${esc(c.color)};flex:${c === fam ? 1.15 : 1} 1 0;width:0;min-width:0;box-sizing:border-box;padding-left:9px;font-size:15px;font-weight:700;letter-spacing:.4px;white-space:nowrap;color:${esc(c.color)};text-transform:uppercase">${esc(c.name)}</div>`).join("")}</div>`;
       return `<div class="card plan" style="left:0;top:0;width:1248px;height:672px">
         <div style="position:relative">${head}<button data-a="dialog" data-v="event" class="btn newev" style="position:absolute;right:0;top:46px;height:34px;padding:0 16px;background:#a6984f;border-color:#c9b866;color:#16140c;font-weight:700;font-size:13.5px">${I.plus(14)} Ny aftale</button></div>
         ${colHead}<div style="border-bottom:1px solid rgba(255,255,255,.1)">${body}</div></div>`;
