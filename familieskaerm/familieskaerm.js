@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.07";
+  const VERSION = "1.08";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1019,6 +1019,10 @@
   const DAYS_SHORT = ["søn", "man", "tir", "ons", "tor", "fre", "lør"];
   const MONTHS = ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"];
   // Søjler og målere på alle faner deler de samme dæmpede toner: lavt/godt, normalt, over middel, højt/kritisk
+  // Varmepumpens tidsplaner: Daikins ugedage, tilstande og højst antal tidspunkter pr. dag
+  const HP_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+  const HP_MODES = { heating: "Varme", cooling: "Køling", auto: "Auto", dry: "Affugter", fanOnly: "Blæser", off: "Slukket" };
+  const HP_MAX = 6;
   const TONE = { low: "#5b8a78", mid: "#73807a", over: "#93706d", high: "#aa5f67" };
   const toneRgb = (k) => [1, 3, 5].map((i) => parseInt(TONE[k].slice(i, i + 2), 16));
   // Lysere udgave til tal og tynde streger, så de kan læses på den mørke bund
@@ -1655,6 +1659,8 @@
   .dialog h3 { margin:0 0 14px; font-size:20px; }
   .dialog input, .dialog select { width:100%; height:44px; border-radius:10px; border:1px solid #3a3a3f; background:var(--card2); color:#fff; padding:0 12px; font:inherit; font-size:15px; margin-bottom:10px; }
   .dialog .row { gap:10px; }
+  .dialog input[data-ch=hptime]::-webkit-calendar-picker-indicator { position:absolute; inset:0; width:100%; height:100%; opacity:0; }
+  .dialog input[data-ch=hptime] { position:relative; }
   .mcell > * { flex:none; }
   form.dialog:has([name=allday]:checked) .times { display:none; }
   .dialog input:checked + .who { background:color-mix(in srgb, var(--c) 30%, transparent); }
@@ -1774,6 +1780,7 @@
         if (t?.dataset?.prev && ["event", "evedit"].includes(t.form?.dataset.f)) this._editFollow(t);
         if (t?.name === "type" && t.form) this._vacPick(t.form);
         if (t?.name === "scope" || t?.name === "cal") { const b = t.form?.querySelector('[data-a="evdel"]'); if (b) { delete b.dataset.ask; b.textContent = "🗑 Slet"; } }
+        if (t?.dataset?.ch === "hptime") { t.blur(); this._hpEdit("time", t.dataset.v, t.value); this._render(); }
         if (t?.dataset?.ch === "lset") {
           this._sliding = false;
           t.blur(); // ellers tegnes skærmen ikke om, så længe skyderen har fokus
@@ -2703,6 +2710,8 @@
       const toasts = [...ov.querySelectorAll(".toast")];
       // En åben aftale-formular tegnes ikke om, når Home Assistant sender nyt – ellers forsvinder det indtastede
       if (!this.saver && ["event", "evedit"].includes(this.ui.dialog) && ov.querySelector(`form[data-f="${this.ui.dialog}"]`)) return;
+      // Et åbent tidsfelt må heller ikke tegnes om, mens der vælges
+      if (!this.saver && this.ui.dialog === "hpplan" && ov.contains(this.shadowRoot.activeElement) && this.shadowRoot.activeElement.matches("input")) return;
       let html = "";
       if (this.saver) html = this.vSaver(now);
       else if (this.ui.dialog === "event") html = this.vEventDialog();
@@ -2714,6 +2723,7 @@
       else if (this.ui.dialog === "netto") html = this.vNetto();
       else if (this.ui.dialog === "sportfav") html = this.vSportFav();
       else if (this.ui.dialog === "robotmap") html = this.vRobotMap();
+      else if (this.ui.dialog === "hpplan") html = this.vPumpDialog();
       this._swap(ov, html, this.saver ? "saver" : this.ui.dialog);
       this._robotFill(ov);
       const vf = ov.querySelector("form.isvac");
@@ -2791,11 +2801,11 @@
     _scaleStops() {
       return [[0, toneRgb("low")], [0.25, [102, 124, 117]], [0.6, toneRgb("mid")], [0.75, toneRgb("over")], [1, toneRgb("high")]];
     }
-    _priceColor(list) {
+    _priceColor(list, minSpan) {
       const stops = this._scaleStops();
       const lo = Math.min(...list), hi = Math.max(...list), mid = (lo + hi) / 2;
       // Er værdierne næsten ens, holdes farverne på midten
-      const span = Math.max(hi - lo, Math.abs(mid) * 0.25, 0.01);
+      const span = Math.max(hi - lo, minSpan ?? Math.abs(mid) * 0.25, 0.01);
       return (v, light = 0) => {
         const x = Math.max(0, Math.min(1, 0.5 + (v - mid) / span));
         const i = Math.max(1, stops.findIndex(([at]) => x <= at));
@@ -3188,8 +3198,8 @@
       const pref = [this.cfg.heating.overview?.[0], ...rooms.map((r) => r.name)].map((n) => rooms.find((r) => r.name === n)).filter(Boolean);
       if (!this.ui.room && pref[0] && rooms.some((r) => this._hass.states[r.climate])) this.ui.room = (pref.find((r) => this._roomInfo(r).cur != null) || pref[0]).name;
       const sel = rooms.find((r) => r.name === this.ui.room) || rooms[0];
-      if (sel && !this.data.roomHist[sel.name] && !this._histLoading?.[sel.name]) {
-        this._histLoading = { ...(this._histLoading || {}), [sel.name]: true };
+      if (sel && Date.now() - (this._histLoading?.[sel.name] || 0) > 6e5) {
+        this._histLoading = { ...(this._histLoading || {}), [sel.name]: Date.now() };
         this._loadRoomHist(sel);
       }
       const floors = this.cfg.heating.floors || [];
@@ -3197,13 +3207,15 @@
       const plan = floors
         .slice(0, 2)
         .map((f, fi) => {
-          const FW = f.w || 100, FH = f.h || 60;
+          // Rum uden for stueplanen (udestuen) får målene fra opsætningen eller 3D-huset
+          const extra = fi ? [] : (this.cfg.heating.extra || []).map((r) => (r.x != null ? r : { ...HOUSE3D.rooms.find((q) => q.name === r.name && !q.part), ...r })).filter((r) => r.climate && r.x != null);
+          const FW = Math.max(f.w || 100, ...extra.map((r) => r.x + r.w)), FH = Math.max(f.h || 60, ...extra.map((r) => r.y + r.h));
           const fW = one ? 780 : 620;
           const fH = Math.min(one ? 520 : 290, (fW * FH) / FW);
           const sx = fW / FW, sy = fH / FH;
           let rects = "";
           let labels = "";
-          for (const r of f.rooms || []) {
+          for (const r of [...(f.rooms || []), ...extra]) {
             const x = r.x * sx, y = r.y * sy, w = r.w * sx, h = r.h * sy;
             if (r.outdoor) {
               rects += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hatch)" stroke="#3a3a3f" stroke-dasharray="3 3"/>`;
@@ -3222,10 +3234,10 @@
               const nm = tiny ? r.name.replace(/værelse/i, "v.") : r.name;
               labels += `<g pointer-events="none"><text x="${cx}" y="${cy - (small ? 16 : 24)}" text-anchor="middle" fill="#e8e8ea" font-size="${tiny ? 8.5 : 10.5}" font-weight="700" letter-spacing="${tiny ? 0.8 : 1.8}">${esc(nm.toUpperCase())}</text>
                 <text x="${cx}" y="${cy + (small ? 6 : 12)}" text-anchor="middle" fill="#fff" font-size="${tiny ? 17 : small ? 22 : 32}" font-weight="700">${nf(info.cur, 1)}°</text>
-                <text x="${cx}" y="${cy + (small ? 22 : 34)}" text-anchor="middle" fill="#dedcc3" font-size="${tiny ? 9.5 : 11}">${info.status === "Ingen data" ? "ingen data" : `${info.heating ? "● " : ""}mål ${nf(info.tgt, 1)}°`}</text></g>`;
+                <text x="${cx}" y="${cy + (small ? 22 : 34)}" text-anchor="middle" fill="#dedcc3" font-size="${tiny ? 9.5 : 11}">${info.status === "Ingen data" ? "ingen data" : this.v(r.climate) === "off" ? "slukket" : `${info.heating ? "● " : ""}mål ${nf(info.tgt, 1)}°`}</text></g>`;
             } else labels += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#6b6b70" font-size="10" letter-spacing="1.6" pointer-events="none">${esc(r.name.toUpperCase())}</text>`;
           }
-          return `<div style="margin:${fi ? 16 : one ? 130 : 0}px 0 0 ${one ? 24 : 100}px"><div class="lbl" style="font-size:10.5px;margin-bottom:10px">${esc(f.name)}${fi === 0 ? ` <span style="text-transform:none;letter-spacing:0;color:#6b6b70">· tryk på et farvet rum</span>` : ""}</div>
+          return `<div style="margin:${fi ? 16 : one ? (extra.length ? 90 : 130) : 0}px 0 0 ${one ? 24 : 100}px"><div class="lbl" style="font-size:10.5px;margin-bottom:10px">${esc(f.name)}${fi === 0 ? ` <span style="text-transform:none;letter-spacing:0;color:#6b6b70">· tryk på et farvet rum</span>` : ""}</div>
             <svg width="${fW}" height="${fH}" viewBox="-4 -4 ${fW + 8} ${fH + 8}" style="overflow:visible">
             <defs><radialGradient id="gBeige"><stop offset="0" stop-color="#3b524d"/><stop offset="1" stop-color="#1d2826"/></radialGradient>
             <radialGradient id="gOrange"><stop offset="0" stop-color="#5e3a3f"/><stop offset="1" stop-color="#2a1c1f"/></radialGradient>
@@ -3235,6 +3247,7 @@
         })
         .join("");
       const si = sel ? this._roomInfo(sel) : {};
+      const pump = !!sel && this._isPump(sel.climate);
       const hist = sel ? this.data.roomHist[sel.name] || [] : [];
       const all = rooms.map((r) => ({ r, i: this._roomInfo(r) })).filter((x) => x.i.cur != null);
       const avg = all.length ? all.reduce((a, b) => a + b.i.cur, 0) / all.length : null;
@@ -3249,18 +3262,17 @@
           <span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#885359"></i> Over mål</span></div>
         ${plan}
       </div>
-      <div class="card" style="left:841px;top:0;width:407px;height:404px">
+      ${pump ? this.vPump(sel, si, hist) : `<div class="card" style="left:841px;top:0;width:407px;height:404px">
         <div class="between"><span class="lbl">Valgt rum</span><span class="pill">${si.status === "Ingen data" ? "Ingen data" : si.heating ? "Varmer" : "Hviler"}</span></div>
         <div style="font-size:24px;font-weight:700;margin-top:4px">${esc(sel?.name || "–")}</div>
         <div class="muted" style="font-size:13px">${esc(sel?.desc || "")}</div>
         <div class="row" style="align-items:flex-end;gap:10px;margin-top:2px"><span class="big" style="font-size:56px;line-height:1.05">${nf(si.cur, 1)}°</span><span style="color:#dedcc3;font-weight:600;font-size:14px;margin-bottom:14px">${si.status === "Ingen data" ? "Ingen termostat i Home Assistant" : esc(si.status || "")}</span></div>
         <div class="tile between" style="margin-top:6px;padding:12px 14px"><div><div class="k">Måltemperatur</div><div style="font-size:23px;font-weight:700"><span style="color:#c9b866;font-size:14px">●</span> ${nf(si.tgt, 1)}°</div></div>
           <div class="row" style="gap:10px"><button data-a="room_t" data-v="-0.5" class="btn" ${si.tgt == null ? "disabled" : ""} style="width:58px;height:58px;font-size:24px;${tempBtn(0, false)};opacity:${si.tgt == null ? 0.3 : 1}">−</button><button data-a="room_t" data-v="0.5" class="btn" ${si.tgt == null ? "disabled" : ""} style="width:58px;height:58px;font-size:24px;${tempBtn(1, false)};opacity:${si.tgt == null ? 0.3 : 1}">+</button></div></div>
-        <div class="between" style="margin-top:10px;font-size:13px"><span class="muted">Seneste døgn</span><span class="muted">${hist.length ? `min ${nf(Math.min(...hist.map((x) => x.v)), 1)}° · max ${nf(Math.max(...hist.map((x) => x.v)), 1)}°` : ""}</span></div>
-        ${this.vSpark(hist, si.tgt, 370, 64)}
-        <div class="between muted" style="font-size:11.5px;margin-top:2px"><span>-24 t</span><span>-12 t</span><span>nu</span></div>
+        ${this.vTempBars(hist, si.tgt, 84)}
       </div>
-      <div class="card" style="left:841px;top:413px;width:407px;height:235px">
+`}
+      ${pump && this._hpSelect(sel.climate) ? this.vPumpPlan(sel) : `<div class="card" style="left:841px;top:413px;width:407px;height:235px">
         <div class="lbl">Hele huset</div>
         <div class="hh" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
           <div class="tile"><div class="k">Gennemsnit</div><div class="v">${nf(avg, 1)}°</div><div class="k">${all.length} ${all.length === 1 ? "zone" : "zoner"}</div></div>
@@ -3268,27 +3280,252 @@
           <div class="tile"><div class="k">Koldeste</div><div class="v">${nf(cold?.i.cur, 1)}°</div><div class="k">${esc(cold?.r.name || "–")}</div></div>
           <div class="tile"><div class="k">Varmeste</div><div class="v">${nf(warm?.i.cur, 1)}°</div><div class="k">${esc(warm?.r.name || "–")}</div></div>
         </div>
+      </div>`}`;
+    }
+
+    // Seneste døgn som timesøjler i samme farveskala som elpris og forbrug; måltemperaturen er den stiplede linje
+    vTempBars(pts, target, height) {
+      const head = (t) => `<div class="between" style="margin-top:10px;font-size:13px"><span class="muted">Seneste døgn</span><span class="muted">${t}</span></div>`;
+      const HR = 3600000, now = Date.now(), first = new Date().setMinutes(0, 0, 0) - 23 * HR;
+      // Gennemsnit pr. time, vægtet efter hvor længe hver måling gjaldt
+      const bars = Array.from({ length: 24 }, (_, i) => {
+        const a = first + i * HR, b = Math.min(a + HR, now);
+        let sum = 0, dur = 0;
+        pts.forEach((p, k) => {
+          const d = Math.min(b, pts[k + 1]?.t ?? now) - Math.max(a, p.t);
+          if (d > 0) { sum += p.v * d; dur += d; }
+        });
+        return { v: dur ? sum / dur : null, h: new Date(a).getHours() };
+      });
+      const vals = bars.map((x) => x.v).filter((v) => v != null);
+      if (!vals.length) return head("") + `<div class="muted" style="height:${height}px;font-size:13px;padding-top:20px;text-align:center">Ingen målinger</div>`;
+      // Temperaturer ligger tæt, så søjlerne begynder lidt under den laveste værdi i stedet for ved 0°
+      const all = target == null ? vals : [...vals, target];
+      const lo = Math.min(...all) - 1, hi = Math.max(...all), H = height - 32;
+      const px = (v) => Math.max(5, ((v - lo) / (hi - lo)) * H);
+      const color = this._priceColor(vals, 2), w = 100 / 24;
+      const marks = Math.max(...vals) - Math.min(...vals) < 0.2 ? { low: [], high: [] } : this._priceMarks(bars.map((x) => x.v ?? NaN));
+      const html = bars.map((x, i) => {
+        if (x.v == null) return "";
+        const y = Math.max(...[i - 1, i, i + 1].map((j) => (bars[j]?.v == null ? 0 : px(bars[j].v))));
+        const mark = marks.low[0] === i || marks.high[0] === i ? `<div style="position:absolute;left:clamp(13px,${(i + 0.37) * w}%,calc(100% - 13px));bottom:${18 + y}px;transform:translateX(-50%);font-size:11.5px;line-height:14px;font-weight:700;color:${color(x.v, 0.35)}">${nf(x.v, 1)}°</div>` : "";
+        return `${mark}<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:17px;height:${px(x.v)}px;background:${color(x.v)};border-radius:4px"></div>`;
+      }).join("");
+      const ticks = bars.map((x, i) => (x.h % 3 ? "" : `<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:0;display:flex;justify-content:center;font-size:11px;line-height:13px;color:#8e8e93">${pad(x.h)}</div>`)).join("");
+      const line = target == null ? "" : `<div style="position:absolute;left:0;right:0;bottom:${17 + px(target)}px;border-top:1.5px dashed #c9b866"></div>`;
+      const v = pts.map((x) => x.v);
+      return head(`min ${nf(Math.min(...v), 1)}° · max ${nf(Math.max(...v), 1)}°`) + `<div style="position:relative;height:${height}px">${html}${line}${ticks}</div>`;
+    }
+
+    // ------------------------------------------------------------------ varmepumpe (Daikin Onecta)
+    _isPump(id) {
+      return (this.a(id, "hvac_modes") || []).includes("cool");
+    }
+    // Enhedens øvrige entiteter: valg af tidsplan (select) og kontoens opdater-knap
+    _hpSelect(id) {
+      const R = this._hass.entities || {}, dev = R[id]?.device_id;
+      return dev ? Object.values(R).find((e) => e.device_id === dev && e.platform === "daikin_onecta" && e.translation_key === "schedule")?.entity_id : undefined;
+    }
+    async _hpFetch(id) {
+      const r = await this._hass.callWS({ type: "call_service", domain: "daikin_onecta", service: "get_schedule_data", target: { entity_id: id }, return_response: true });
+      const plans = r?.response?.[id]?.schedules;
+      if (!plans) throw new Error("Daikin sendte ingen tidsplaner");
+      (this.data.hp ||= {})[id] = plans;
+      return plans;
+    }
+    // Beder Daikins sky om de nyeste data, så ændringer fra appen er med
+    async _hpRefresh(wait) {
+      const b = Object.values(this._hass.entities || {}).find((e) => e.platform === "daikin_onecta" && e.translation_key === "refresh");
+      if (!b) return;
+      const press = () => this._hass.callService("button", "press", { entity_id: b.entity_id });
+      try { await press(); } catch (e) {
+        // Lige efter en kommando beder integrationen om op til et halvt minuts pause, før den henter igen
+        const s = +(/(\d+)\s*se[ck]/.exec(e.message || "")?.[1] || 0);
+        if (!wait || !s || s > 60) throw e;
+        await new Promise((r) => setTimeout(r, (s + 1) * 1000));
+        await press();
+      }
+    }
+    // Planerne i rækkefølge. opt = navnet i select-entiteten (planens navn eller nummer)
+    _hpPlans(id, src) {
+      const data = src || this.data.hp?.[id];
+      const mode = data && ("any" in data ? "any" : Object.keys(data)[0]);
+      if (!mode) return [];
+      const opts = (this.a(this._hpSelect(id), "options") || []).filter((o) => o !== "off");
+      return Object.entries(data[mode]).map(([sid, p], i) => {
+        const name = p.name?.value && p.name.value !== "undefined" ? p.name.value : "";
+        return { mode, sid, p, name: name || `Tidsplan ${i + 1}`, short: name || String(i + 1), opt: opts.includes(name || sid) ? name || sid : opts[i], locked: !!p.meta?.isReadOnly };
+      });
+    }
+    _hpActs(p, day) {
+      return Object.entries(p.actions?.[day] || {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, x]) => ({ t, min: +t.slice(0, 2) * 60 + +t.slice(3, 5), x }));
+    }
+    _hpText(x) {
+      if (!x) return "–";
+      const quiet = x.fanSpeed?.currentMode === "quiet" ? " · stille" : "";
+      return x.operationMode === "off" ? "Slukker" : `${HP_MODES[x.operationMode] || x.operationMode}${x.roomTemperature != null ? ` ${nf(x.roomTemperature, x.roomTemperature % 1 ? 1 : 0)}°` : ""}${quiet}`;
+    }
+    // Døgnet som et bånd: hvert felt varer til næste tidspunkt, og natten arver fra dagen før
+    _hpStrip(p, di, height, nowMin) {
+      let prev = null;
+      for (let k = 1; k <= 7 && !prev; k++) prev = this._hpActs(p, HP_DAYS[(di + 7 - k) % 7]).pop()?.x || null;
+      const acts = this._hpActs(p, HP_DAYS[di]);
+      const segs = [{ min: 0, x: prev }, ...acts].map((a, i, l) => ({ ...a, to: l[i + 1]?.min ?? 1440 })).filter((a) => a.to > a.min);
+      return `<div style="position:relative;height:${height}px;border-radius:8px;overflow:hidden;background:rgba(10,14,13,.38)">${segs.map(({ min, to, x }) => {
+        const m = x?.operationMode, off = !m || m === "off", pc = (to - min) / 14.4;
+        const bg = off ? "transparent" : m === "cooling" ? "rgb(111,146,163)" : m.startsWith("heating") ? `rgb(${tempCol(((x.roomTemperature ?? 20) - 14) / 9).join(",")})` : "#6d8883";
+        const lab = pc < 7 ? "" : off ? "fra" : x.roomTemperature != null ? `${nf(x.roomTemperature, x.roomTemperature % 1 ? 1 : 0)}°` : HP_MODES[m] || "";
+        return `<div style="position:absolute;left:${min / 14.4}%;width:${pc}%;top:0;bottom:0;background:${bg};border-left:${min ? "1.5px solid #121817" : "0"};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:${off ? "#8e8e93" : "#fff"}">${lab}</div>`;
+      }).join("")}${nowMin == null ? "" : `<div style="position:absolute;left:${nowMin / 14.4}%;top:0;bottom:0;border-left:2px dotted #fff"></div>`}</div>`;
+    }
+    _hpNext(p) {
+      const n = new Date(), m = n.getHours() * 60 + n.getMinutes(), di = (n.getDay() + 6) % 7;
+      for (let k = 0; k <= 7; k++) {
+        const a = this._hpActs(p, HP_DAYS[(di + k) % 7]).find((x) => k || x.min > m);
+        if (a) return `${k === 0 ? "" : k === 1 ? "i morgen " : `${DAYS[(di + k + 1) % 7]} `}kl. ${a.t.slice(0, 5).replace(":", ".")} · ${this._hpText(a.x)}`;
+      }
+      return null;
+    }
+
+    vPump(r, si, hist) {
+      const id = r.climate, st = this.v(id), gone = !st || st === "unavailable" || st === "unknown", on = !gone && st !== "off", has = this.a(id, "hvac_modes") || [];
+      const names = { heat: "Varme", cool: "Køling", heat_cool: "Auto", auto: "Auto", dry: "Affugter", fan_only: "Blæser" };
+      const modes = ["heat", "cool", "heat_cool", "auto"].filter((m) => has.includes(m));
+      const noT = gone || si.tgt == null;
+      const step = (d, t, c) => `<button data-a="room_t" data-v="${d}" class="btn" ${noT ? "disabled" : ""} aria-label="${d < 0 ? "Koldere" : "Varmere"}" style="width:58px;height:52px;font-size:24px;${tempBtn(c, false)};opacity:${noT ? 0.3 : 1}">${t}</button>`;
+      return `<div class="card" style="left:841px;top:0;width:407px;height:404px">
+        <div class="between"><span class="lbl">Valgt rum</span><span class="pill">${gone ? "Ingen forbindelse" : on ? `Tændt · ${names[st] || esc(st)}` : "Slukket"}</span></div>
+        <div class="between" style="margin-top:4px"><div style="min-width:0"><div style="font-size:24px;font-weight:700">${esc(r.name)}</div><div class="muted ellipsis" style="font-size:13px">Varmepumpe${on && si.status ? ` · ${esc(si.status.toLowerCase())}` : ""}</div></div><span class="big" style="font-size:50px;line-height:1.05">${nf(si.cur, 1)}°</span></div>
+        <div class="row" style="gap:8px;margin-top:10px"><button data-a="hpmode" data-e="${esc(id)}" data-v="${on ? "off" : "on"}" class="btn ${on ? "c-down" : "c-up"}" ${gone ? "disabled" : ""} style="width:92px;height:44px">${on ? "Sluk" : "Tænd"}</button>
+          <div class="lseg" style="flex:1">${modes.map((m) => `<button data-a="hpmode" data-e="${esc(id)}" data-v="${m}" class="${st === m ? "on" : ""}" ${gone ? "disabled" : ""} aria-pressed="${st === m}">${names[m]}</button>`).join("")}</div></div>
+        <div class="tile between" style="margin-top:10px;padding:9px 14px"><div><div class="k">Måltemperatur</div><div style="font-size:23px;font-weight:700"><span style="color:#c9b866;font-size:14px">●</span> ${nf(si.tgt, 1)}°</div></div>
+          <div class="row" style="gap:10px">${step(-0.5, "−", 0)}${step(0.5, "+", 1)}</div></div>
+        ${this.vTempBars(hist, si.tgt, 100)}
       </div>`;
     }
 
-    vSpark(pts, target, w, h) {
-      if (!pts.length) return `<div style="height:${h}px" class="muted"></div>`;
-      const t1 = Date.now(), t0 = t1 - 24 * 3600000;
-      const vals = pts.map((p) => p.v).concat(target != null ? [target] : []);
-      const mn = Math.min(...vals) - 0.3, mx = Math.max(...vals) + 0.3;
-      const X = (t) => ((Math.max(t, t0) - t0) / (t1 - t0)) * w;
-      const Y = (v) => h - ((v - mn) / (mx - mn)) * (h - 6) - 3;
-      let d = "";
-      pts.forEach((p, i) => {
-        const x = X(p.t).toFixed(1), y = Y(p.v).toFixed(1);
-        d += i ? ` H${x} V${y}` : `M${x} ${y}`;
-      });
-      d += ` H${w}`;
-      const area = d + ` V${h} H${X(pts[0].t).toFixed(1)} Z`;
-      return `<svg width="100%" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="margin-top:6px">
-        <defs><linearGradient id="sp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dedcc3" stop-opacity=".35"/><stop offset="1" stop-color="#dedcc3" stop-opacity="0"/></linearGradient></defs>
-        <path d="${area}" fill="url(#sp)"/><path d="${d}" fill="none" stroke="#dedcc3" stroke-width="1.6"/>
-        ${target != null ? `<line x1="0" x2="${w}" y1="${Y(target)}" y2="${Y(target)}" stroke="#c9b866" stroke-dasharray="4 4" stroke-width="1"/>` : ""}</svg>`;
+    vPumpPlan(r) {
+      const id = r.climate, sel = this._hpSelect(id), cur = this.v(sel), plans = this._hpPlans(id);
+      if (Date.now() - (this._hpAt?.[id] || 0) > 6e5) {
+        (this._hpAt ||= {})[id] = Date.now();
+        this._hpFetch(id).then(() => { this._hpErr = null; }, (e) => { this._hpErr = e.message || "fejl"; }).then(() => this._schedule());
+      }
+      const act = plans.find((x) => x.opt === cur), n = new Date();
+      const chip = (o, t) => `<button data-a="hpuse" data-e="${esc(sel)}" data-v="${esc(o)}" class="${cur === o ? "on" : ""} ellipsis" aria-pressed="${cur === o}">${esc(t)}</button>`;
+      const body = act
+        ? `<div style="margin-top:12px">${this._hpStrip(act.p, (n.getDay() + 6) % 7, 34, n.getHours() * 60 + n.getMinutes())}</div>
+          <div class="between muted" style="font-size:11px;margin-top:3px"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+          <div class="ellipsis" style="font-size:14px;margin-top:8px"><span class="muted">Næste:</span> ${esc(this._hpNext(act.p) || "ingen tidspunkter")}</div>`
+        : `<div class="muted" style="font-size:13.5px;margin-top:22px;line-height:1.5">${plans.length ? (cur === "off" ? "Ingen tidsplan er slået til. Varmepumpen følger kun knapperne ovenfor." : "Kan ikke se, hvilken tidsplan der er i brug.") : this._hpErr ? `Kunne ikke hente tidsplaner: ${esc(this._hpErr)}` : "Henter tidsplaner …"}</div>`;
+      return `<div class="card" style="left:841px;top:413px;width:407px;height:235px">
+        <div class="between"><span class="lbl">Tidsplan</span>${plans.length ? `<button data-a="hpopen" data-e="${esc(id)}" class="btn" style="height:36px;padding:0 14px;font-size:13px;margin:-8px 0">Se og ret ›</button>` : ""}</div>
+        ${plans.length ? `<div class="lseg" style="margin-top:14px">${chip("off", "Fra")}${plans.filter((x) => x.opt).map((x) => chip(x.opt, x.short)).join("")}</div>` : ""}
+        ${body}
+      </div>`;
+    }
+
+    async _hpOpen(id) {
+      const X = (this.ui.hp = { id, day: (new Date().getDay() + 6) % 7, busy: "Henter fra Daikin …" });
+      this.ui.dialog = "hpplan";
+      try { await this._hpRefresh(); } catch (e) { X.warn = "Viser de senest hentede planer. Daikin kunne ikke spørges igen lige nu."; }
+      try {
+        const data = await this._hpFetch(id), plans = this._hpPlans(id), cur = this.v(this._hpSelect(id));
+        Object.assign(X, { base: data, draft: JSON.parse(JSON.stringify(data)), sid: (plans.find((x) => x.opt === cur) || plans[0])?.sid, at: Date.now() });
+      } catch (e) { X.warn = "Kunne ikke hente tidsplaner: " + (e.message || "fejl"); }
+      X.busy = null;
+      this._schedule();
+    }
+    _hpChanged(X) {
+      return X.draft ? this._hpPlans(X.id, X.draft).filter((x) => JSON.stringify(x.p) !== JSON.stringify(X.base[x.mode][x.sid])) : [];
+    }
+    // Rettelser sker i en kopi, og intet sendes til Daikin, før der trykkes Gem
+    _hpEdit(what, key, x) {
+      const X = this.ui.hp;
+      if (!X?.draft || X.busy) return;
+      if (what === "plan") return void (X.sid = key);
+      if (what === "day") return void (X.day = +key);
+      const P = this._hpPlans(X.id, X.draft).find((q) => q.sid === X.sid), day = HP_DAYS[X.day];
+      if (!P || P.locked) return;
+      const all = (P.p.actions ||= {}), D = (all[day] ||= {}), A = D[key];
+      if (what === "time") {
+        const t = /^\d\d:\d\d$/.test(x || "") ? `${x}:00` : null;
+        if (!A || !t || t === key) return;
+        if (D[t]) return this._toast(`Der er allerede et tidspunkt kl. ${x.replace(":", ".")}`);
+        delete D[key];
+        D[t] = A;
+      } else if (what === "mode" && A) {
+        if (x === "off") D[key] = { operationMode: "off" };
+        else D[key] = { ...A, operationMode: x, roomTemperature: this._hpClamp(X.id, x, A.roomTemperature ?? 20), fanSpeed: A.fanSpeed || { currentMode: "auto" } };
+      } else if (what === "temp" && A?.roomTemperature != null) A.roomTemperature = this._hpClamp(X.id, A.operationMode, A.roomTemperature + +x);
+      else if (what === "fan" && A) A.fanSpeed = { currentMode: A.fanSpeed?.currentMode === "quiet" ? "auto" : "quiet" };
+      else if (what === "del") delete D[key];
+      else if (what === "add") {
+        const free = ["07:00:00", "22:00:00", "16:00:00", "09:00:00", "12:00:00", "19:00:00", "14:00:00"].find((t) => !D[t]);
+        if (Object.keys(D).length < HP_MAX && free) D[free] = { operationMode: "heating", roomTemperature: 20, fanSpeed: { currentMode: "auto" } };
+      } else if (what === "copy") {
+        for (const d of key === "all" ? HP_DAYS : HP_DAYS.slice(0, 5)) if (d !== day) all[d] = JSON.parse(JSON.stringify(D));
+        this._toast(key === "all" ? "Kopieret til alle dage" : "Kopieret til hverdagene");
+      }
+    }
+    _hpClamp(id, mode, t) {
+      // Daikin tillader ikke køling eller auto under 18°
+      const lo = Math.max(this.a(id, "min_temp") ?? 10, mode.startsWith("heating") ? 0 : 18), hi = this.a(id, "max_temp") ?? 30;
+      return Math.min(hi, Math.max(lo, Math.round(t * 2) / 2));
+    }
+    async _hpSave() {
+      const X = this.ui.hp, mine = X && !X.busy ? this._hpChanged(X) : [];
+      if (!mine.length) return;
+      X.busy = "Gemmer hos Daikin …";
+      this._render();
+      try {
+        // Daikin erstatter alle planer på én gang: hent de nyeste, og læg kun de rettede planer ind i dem
+        if (X.warn || Date.now() - X.at > 60000) await this._hpRefresh(true);
+        const now = JSON.parse(JSON.stringify(await this._hpFetch(X.id)));
+        if (mine.some((m) => JSON.stringify(now[m.mode]?.[m.sid]) !== JSON.stringify(X.base[m.mode][m.sid]))) throw new Error("planen er ændret i Daikin-appen imens. Luk, og åbn den igen");
+        const send = {};
+        for (const m of mine) (send[m.mode] ||= now[m.mode])[m.sid] = m.p;
+        await this._hass.callService("daikin_onecta", "set_schedule_data", { entity_id: X.id, schedules: send });
+        await this._hpFetch(X.id);
+        if (this.ui.hp === X) this.ui.dialog = null;
+        this._toast("Tidsplanen er gemt hos Daikin");
+      } catch (e) {
+        X.busy = null;
+        this._toast("Ikke gemt: " + (e.message || e.code || "fejl"));
+      }
+    }
+
+    vPumpDialog() {
+      const X = this.ui.hp || {}, plans = X.draft ? this._hpPlans(X.id, X.draft) : [], P = plans.find((x) => x.sid === X.sid);
+      const sel = this._hpSelect(X.id), cur = this.v(sel), dirty = this._hpChanged(X), room = this._rooms().find((r) => r.climate === X.id);
+      const b = (what, key, x, t, cls = "", css = "", more = "") => `<button type="button" data-a="hpe" data-v="${what}" data-e="${esc(key)}" ${x == null ? "" : `data-x="${esc(x)}"`} class="${cls}" style="${css}" ${more}>${t}</button>`;
+      const top = `<div class="between" style="margin-bottom:14px"><h3 style="margin:0">Tidsplaner · ${esc(room?.name || "varmepumpe")}</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>`;
+      if (!P) return `<div class="overlay"><div class="dialog" style="width:1120px">${top}<div class="muted" style="height:380px;display:flex;align-items:center;justify-content:center;font-size:15px">${esc(X.busy || X.warn || "Ingen tidsplaner")}</div></div></div>`;
+      const day = HP_DAYS[X.day], acts = this._hpActs(P.p, day);
+      const week = HP_DAYS.map((d, i) => `<button type="button" data-a="hpe" data-v="day" data-e="${i}" aria-pressed="${i === X.day}" style="display:grid;grid-template-columns:84px 1fr;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:12px;text-align:left;${i === X.day ? "background:#2b3d39" : ""}"><span style="font-size:14px;font-weight:${i === X.day ? 700 : 500}">${cap(DAYS[(i + 1) % 7])}</span>${this._hpStrip(P.p, i, 32)}</button>`).join("");
+      const off = P.locked ? "disabled" : "";
+      const rows = acts.map(({ t, x }) => {
+        const m = x.operationMode, opts = [["heating", "Varme"], ["cooling", "Køling"], ["auto", "Auto"], ["off", "Sluk"]];
+        if (!opts.some(([k]) => k === m)) opts.splice(3, 0, [m, HP_MODES[m] || m]);
+        const temp = m === "off" || x.roomTemperature == null ? "" : `${b("temp", t, -0.5, "−", "btn", `width:40px;height:40px;font-size:20px;${tempBtn(0, false)};opacity:1`, `${off} aria-label="Koldere"`)}<b style="width:48px;text-align:center;font-size:16px">${nf(x.roomTemperature, 1)}°</b>${b("temp", t, 0.5, "+", "btn", `width:40px;height:40px;font-size:20px;${tempBtn(1, false)};opacity:1`, `${off} aria-label="Varmere"`)}`;
+        const quiet = x.fanSpeed?.currentMode === "quiet";
+        return `<div class="tile" style="padding:9px 10px;display:grid;grid-template-columns:104px 1fr 40px;gap:8px 10px;align-items:center">
+          <input type="time" data-ch="hptime" data-v="${esc(t)}" value="${esc(t.slice(0, 5))}" ${off} aria-label="Tidspunkt" style="margin:0;height:40px;padding:0 6px;text-align:center;font-weight:600">
+          <div class="lseg" style="padding:3px">${opts.map(([k, n]) => b("mode", t, k, esc(n), m === k ? "on" : "", "", `${off} aria-pressed="${m === k}"`)).join("")}</div>
+          ${b("del", t, null, "×", "btn c-down", "width:40px;height:40px;font-size:20px", `${off} aria-label="Slet tidspunkt"`)}
+          ${m === "off" ? "" : `<div class="row" style="grid-column:2/4;gap:6px;justify-content:space-between"><div class="row" style="gap:6px">${temp}</div>${b("fan", t, null, quiet ? "Stille blæser" : "Normal blæser", `btn ${quiet ? "on" : ""}`, "height:40px;padding:0 14px;font-size:13px", `${off} aria-pressed="${quiet}"`)}</div>`}</div>`;
+      }).join("");
+      const note = X.busy || X.warn || (P.locked ? "Denne plan kan kun ændres i Daikin-appen." : dirty.length ? `Ikke gemt: ${dirty.map((x) => x.name).join(", ")}` : "Ændringer gælder også i Daikin-appen.");
+      return `<div class="overlay"><div class="dialog" style="width:1120px;padding:20px">${top}
+        <div class="between" style="margin-bottom:12px"><div class="lseg" style="min-width:540px">${plans.map((x) => b("plan", x.sid, null, `${esc(x.name)}${x.opt === cur ? ' <span style="color:#c9b866">· i brug</span>' : ""}`, x.sid === X.sid ? "on" : "", "padding:0 10px;white-space:nowrap")).join("")}</div>
+          ${P.opt === cur ? `<button type="button" data-a="hpuse" data-e="${esc(sel)}" data-v="off" class="btn c-down" style="padding:0 16px">Slå tidsplan fra</button>` : P.opt ? `<button type="button" data-a="hpuse" data-e="${esc(sel)}" data-v="${esc(P.opt)}" class="btn c-up" style="padding:0 16px">Brug ${esc(P.name)}</button>` : ""}</div>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 500px;gap:20px;height:440px">
+          <div><div style="display:flex;flex-direction:column;gap:6px">${week}</div><div class="between muted" style="font-size:11px;margin:4px 10px 0 104px"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>
+          <div style="display:flex;flex-direction:column;min-height:0">
+            <div class="between" style="margin-bottom:8px"><b style="font-size:16px">${cap(DAYS[(X.day + 1) % 7])}</b>${b("add", "", null, "+ Tidspunkt", "btn c-up", `height:38px;padding:0 14px;font-size:13px;${acts.length >= HP_MAX ? "opacity:.35" : ""}`, acts.length >= HP_MAX ? "disabled" : off)}</div>
+            <div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px">${rows || `<div class="muted" style="font-size:14px;padding:30px 0;text-align:center">Ingen tidspunkter denne dag</div>`}</div>
+            <div class="row" style="gap:8px;margin-top:10px"><span class="muted" style="font-size:13px">Kopiér dagen til</span>${b("copy", "week", null, "Hverdage", "btn", "flex:1;height:38px;font-size:13px", off)}${b("copy", "all", null, "Alle dage", "btn", "flex:1;height:38px;font-size:13px", off)}</div></div></div>
+        <div class="between" style="margin-top:14px"><span style="font-size:13.5px;color:${X.warn ? "#d79a9f" : dirty.length ? "#c9b866" : "#a7a7ad"}">${esc(note)}</span>
+          <div class="row" style="gap:10px"><button type="button" data-a="close" class="btn" style="height:46px;padding:0 20px">${dirty.length ? "Fortryd" : "Luk"}</button><button type="button" data-a="hpsave" class="btn c-up sel" ${dirty.length && !X.busy ? "" : "disabled"} style="height:46px;padding:0 24px;${dirty.length && !X.busy ? "" : "opacity:.35"}">Gem</button></div></div></div></div>`;
     }
 
     _elDate() {
@@ -6856,6 +7093,21 @@
         case "close":
           this.shadowRoot.activeElement?.blur?.();
           this.ui.dialog = null;
+          break;
+        case "hpmode":
+          this.call("climate", v === "off" ? "turn_off" : v === "on" ? "turn_on" : "set_hvac_mode", { entity_id: ent, ...(v === "on" || v === "off" ? {} : { hvac_mode: v }) });
+          break;
+        case "hpuse":
+          this.call("select", "select_option", { entity_id: ent, option: v });
+          break;
+        case "hpopen":
+          this._hpOpen(ent);
+          break;
+        case "hpe":
+          this._hpEdit(v, ent, el.dataset.x);
+          break;
+        case "hpsave":
+          await this._hpSave();
           break;
         case "robotmap":
           this.ui.robot = v;
