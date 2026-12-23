@@ -25,6 +25,7 @@
 
   const QUEUE_MAX = 100; // så mange løse sange lægges højst i køen ad gangen
   const RADIO_KEY = "fs_radio_brugt";
+  const NAME_KEY = "fs_radio_navne";
   const SLEEP_KEY = "fs_sovetimer";
   const SECTIONS = [
     ["recent", "Senest spillet"], ["radio", "Radio"], ["playlists", "Playlister"], ["mood", "Stemning"], ["artists", "Kunstnere"],
@@ -254,14 +255,24 @@
     }
     _isSonos(id = this._id()) { return this.host._sonosList().some((x) => x.entity === id); }
     _attr() { return this.host.s(this._id())?.attributes || {}; }
+    _isRadio(a = this._attr()) { return this._isSonos() && /^(x-rincon-mp3radio|x-sonosapi-(stream|radio|hls)|aac:|hls|https?:)/.test(a.media_content_id || ""); }
     // Radio og tv har ingen kø, og højttaleren afviser i stilhed at blande dem
     _canShuffle() {
       const a = this._attr();
-      return this._isSonos() ? a.queue_position != null : !!((a.supported_features || 0) & 32768);
+      return this._isSonos() ? a.queue_position != null && !this._isRadio(a) : !!((a.supported_features || 0) & 32768);
     }
     async _svc(domain, service, data) { return this.hass.callService(domain, service, data); }
     async _try(fn) {
       try { return await fn(); } catch (e) { this.host._toast(e?.message || "Det lykkedes ikke"); }
+    }
+    // Når der er slået bland til, tæller Sonos pladserne i den blandede rækkefølge. Slå derfor bland fra,
+    // vælg sangen, og slå det til igen. Bland afvises også, så længe højttaleren står på radio eller tv
+    async _playAt(id, at, shuffle) {
+      const was = this._canShuffle() && !!this._attr().shuffle, on = shuffle ?? was;
+      (this._want ||= {}).shuffle = { v: on, t: Date.now() };
+      if (this.host.a(id, "shuffle")) await this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: false });
+      await this._svc("sonos", "play_queue", { entity_id: id, queue_position: at });
+      await this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: on });
     }
     async _getQueue(id) {
       const r = await this.hass.callWS({ type: "call_service", domain: "sonos", service: "get_queue", service_data: {}, target: { entity_id: id }, return_response: true });
@@ -271,12 +282,12 @@
     update() {
       const h = this.host, id = this._id(), a = this._attr(), st = h.v(id), playing = st === "playing";
       const put = (k, v) => { if (this.k[k].textContent !== v) this.k[k].textContent = v; };
-      const can = this._canShuffle(), radio = this._isSonos(id) && !can && !!(a.media_title || a.media_channel);
+      const can = this._canShuffle(), radio = this._isRadio(a), sta = radio ? this._station(id, a) : null;
       const name = h._sonosList().find((x) => x.entity === id)?.name;
       put("state", `${playing ? "Spiller" : "Pause"}${name ? ` · ${name}` : ""}`);
-      put("title", a.media_title || a.media_channel || (a.source === "TV" ? "TV" : "Intet afspilles"));
-      put("artist", a.media_artist || (a.media_channel !== a.media_title && a.media_channel) || (a.media_title ? "" : "Vælg noget til højre"));
-      const pic = safeUrl(a.entity_picture) || "";
+      put("title", sta?.title || a.media_title || a.media_channel || (a.source === "TV" ? "TV" : "Intet afspilles"));
+      put("artist", radio ? [a.media_title, (a.media_artist || "").replace(/^[\s/]+/, "")].filter(Boolean).join(" · ") || "Direkte radio" : a.media_artist || (a.media_channel !== a.media_title && a.media_channel) || (a.media_title ? "" : "Vælg noget til højre"));
+      const pic = safeUrl(a.entity_picture) || safeUrl(sta?.thumbnail) || "";
       if (this.sig.pic !== pic) {
         this.sig.pic = pic;
         this.root.querySelector(".cover").innerHTML = pic ? `<img src="${esc(pic)}" alt="">` : I.note(44);
@@ -320,7 +331,7 @@
         clearTimeout(this._qt);
         this._qt = setTimeout(() => this._loadQueue(id), 700);
       }
-      const qs = [a.queue_position, on, radio, this.queue.length].join("|");
+      const qs = [a.queue_position, a.media_title, on, radio, this.queue.length].join("|");
       if (this.sig.qs !== qs) { this.sig.qs = qs; this._drawQueue(); }
       this._library();
     }
@@ -350,8 +361,10 @@
       this._drawQueue();
     }
     _drawQueue() {
-      const a = this._attr(), cur = (a.queue_position ?? 0) - 1, on = this._canShuffle() && a.shuffle, n = this.queue.length;
-      this.k.qinfo.textContent = !this._canShuffle() ? (n ? "Radio eller tv spiller uden kø" : "") : n ? `${cur >= 0 ? `${cur + 1} af ` : ""}${n}${on ? " · blandet rækkefølge" : ""}` : "";
+      const a = this._attr(), can = this._canShuffle(), on = can && a.shuffle, n = this.queue.length;
+      // I blandet rækkefølge er pladsen ikke sangens nummer på listen, så find den på navnet
+      const cur = !can ? -1 : on ? this.queue.findIndex((x) => x.media_title === a.media_title && x.media_artist === a.media_artist) : a.queue_position - 1;
+      this.k.qinfo.textContent = !can ? (n ? "Radio eller tv spiller uden kø" : "") : n ? `${a.queue_position} af ${n}${on ? " · blandet rækkefølge" : ""}` : "";
       this.qEl.innerHTML = n
         ? this.queue.map((x, i) => `<div class="q${i === cur ? " cur" : ""}"><button data-m="qplay" data-v="${i}"><i>${i === cur ? "♪" : i + 1}</i><span class="tt"><b>${esc(x.media_title || "Ukendt")}</b><small>${esc(x.media_artist || "")}</small></span></button><button class="x" data-m="qdel" data-v="${i}" aria-label="Fjern ${esc(x.media_title)} fra køen">${I.close(15)}</button></div>`).join("")
         : `<div class="msg" style="padding:6px 8px">Køen er tom. Tryk på en sang til højre.</div>`;
@@ -455,8 +468,20 @@
     _radioUsed() {
       try { return JSON.parse(localStorage.getItem(RADIO_KEY) || "[]"); } catch (e) { return []; }
     }
+    // Højttaleren kender ikke stationens navn, så husk det ud fra streamens adresse
+    _station(id, a) {
+      try { this._names ||= JSON.parse(localStorage.getItem(NAME_KEY) || "{}"); } catch (e) { this._names = {}; }
+      const p = this._newSt, u = a.media_content_id;
+      if (p && p.id === id && p.old !== u) {
+        this._names[u] = { title: p.title, thumbnail: p.thumbnail };
+        this._newSt = null;
+        try { localStorage.setItem(NAME_KEY, JSON.stringify(this._names)); } catch (e) {}
+      }
+      return this._names[u];
+    }
     async _playStation(it) {
       this.run = (this.run || 0) + 1;
+      this._newSt = { id: this._id(), old: this._attr().media_content_id, title: it.title, thumbnail: it.thumbnail };
       await this._svc("media_player", "play_media", { entity_id: this._id(), media_content_id: it.media_content_id, media_content_type: it.mime || "music" });
       try { localStorage.setItem(RADIO_KEY, JSON.stringify([it.media_content_id, ...this._radioUsed().filter((x) => x !== it.media_content_id)].slice(0, 12))); } catch (e) {}
     }
@@ -503,9 +528,7 @@
         if (!hits.length) return false;
         at = hits.sort((x, y) => Math.abs(x - near) - Math.abs(y - near))[0];
       } else at = Math.floor(Math.random() * Math.max(1, q.length));
-      await this._svc("sonos", "play_queue", { entity_id: id, queue_position: at });
-      // Først nu: højttaleren afviser at blande, mens den stadig står på radio eller tv
-      if (shuffle != null) await this._shuffleTo(shuffle);
+      await this._playAt(id, at, shuffle);
       return true;
     }
 
@@ -525,7 +548,7 @@
     async _enqueue(it, enqueue) {
       const empty = !this.queue.length;
       await this._svc("media_player", "play_media", this._media(it, { enqueue: empty ? "replace" : enqueue }));
-      this.host._toast(empty ? `Spiller ${it.title}` : enqueue === "next" ? `${it.title} spiller som den næste` : `${it.title} er lagt i køen`);
+      this.host._toast(empty ? `Spiller ${it.title}` : enqueue === "next" && !(this._canShuffle() && this._attr().shuffle) ? `${it.title} spiller som den næste` : `${it.title} er lagt i køen`);
     }
 
     // ================================================================ kunstner og radio ud fra en sang
@@ -721,7 +744,7 @@
           const { items, ctx } = this.lists[l];
           return void go(() => (ctx ? this._playContext(ctx, { shuffle: v === "1" }) : this._playTracks(items, 0, v === "1")));
         }
-        case "qplay": return void go(() => this._svc("sonos", "play_queue", { entity_id: id, queue_position: +v }));
+        case "qplay": return void go(() => this._playAt(id, +v));
         case "qdel":
           this.queue.splice(+v, 1);
           this._drawQueue();
