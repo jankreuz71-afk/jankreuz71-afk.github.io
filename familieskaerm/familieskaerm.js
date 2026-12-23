@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.09";
+  const VERSION = "1.10";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1120,6 +1120,11 @@
     return WX.teal;
   };
   const outCol = (t) => (t == null || isNaN(t) ? "#f4f4f5" : t <= 0 ? "#abd6df" : t < 8 ? "#b4d3cf" : t < 15 ? "#dedcc3" : t < 23 ? "#c9b866" : "#cf9299");
+  // Fiskevejr på vejrsiden: fisken vises, når den viste vind (hele m/s) er 0-4
+  const FISH_MAX = 4;
+  const fishWind = (w) => w != null && !isNaN(w) && Math.round(w) <= FISH_MAX;
+  const fishIcon = (w) =>
+    `<svg class="fish" role="img" aria-label="Fiskevejr" width="${w}" height="${Math.round(w * 0.6)}" viewBox="0 0 40 24" style="flex:none;display:block"><path d="M12 7.5C14.5 3.6 18 2 22 2.2L25.5 6z" fill="#a6984f"/><path d="M29 12 38.5 4.2C36.8 9.6 36.8 14.4 38.5 19.8z" fill="#a6984f"/><path d="M1.5 12.6C6 6.4 12 4.8 17.5 4.8 23.6 4.8 28 8.6 31.5 12 28 15.4 23.6 19.2 17.5 19.2 12 19.2 6 18 1.5 12.6z" fill="#c9b866"/><path d="M12.2 6.4C14.6 10 14.6 14.4 12.2 17.9" fill="none" stroke="#7d7239" stroke-width="1.5" stroke-linecap="round"/><path d="M17 14.6C19 17 21.6 17 23.4 15.4L19.4 12.4z" fill="#a6984f"/><circle cx="8" cy="10.6" r="1.5" fill="#1c1c1e"/></svg>`;
   const isoWeek = (d) => {
     const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
     const dn = t.getUTCDay() || 7;
@@ -4362,10 +4367,10 @@
         `<div class="tile" style="height:85px;position:relative;padding:7px 14px 7px 16px;background:linear-gradient(120deg,rgba(${tone},.26),rgba(${tone},.09)),var(--card2);box-shadow:inset 3px 0 0 rgba(${tone},.85)"><div class="k" style="color:#c4c4c4">${k}</div><div style="font-size:24px;font-weight:700;line-height:1.3">${v}<span style="font-size:14px;color:#a7a7ad;font-weight:500"> ${u}</span></div><div class="k" style="font-size:12.5px;color:#b4b4b8">${sub}</div>${extra}</div>`;
       return `
       <div class="card" style="left:0;top:0;width:762px;height:336px;background:radial-gradient(90% 120% at 12% 20%,rgba(${hot},.34),rgba(${hot},.08) 75%),var(--cardbg)">
-        <div class="between"><span class="lbl">${esc(W.location)} · lige nu</span>${rainToday != null ? `<span class="pill" style="background:rgba(171,214,223,.16);color:#abd6df">Regn i dag ${nf(rainToday, 0)} %</span>` : ""}</div>
+        <div class="between"><span class="lbl">${esc(W.location)} · lige nu</span><span style="display:flex;gap:8px">${fishWind(wind) ? `<span class="pill" style="display:inline-flex;align-items:center;gap:7px;background:rgba(166,152,79,.24);color:#dedcc3">${fishIcon(24)}Fiskevejr</span>` : ""}${rainToday != null ? `<span class="pill" style="background:rgba(171,214,223,.16);color:#abd6df">Regn i dag ${nf(rainToday, 0)} %</span>` : ""}</span></div>
         <div class="row" style="gap:18px;margin-top:4px">${wIcon(st?.state, 96, isNight)}<span class="big" style="font-size:70px;color:${outCol(a.temperature)}">${nf(a.temperature, 0)}°</span>
           <div><div style="font-size:22px;font-weight:600">${esc(COND[st?.state] || st?.state || "–")}</div><div class="muted" style="font-size:13.5px;color:#b4b4b8">Min ${nf(d0.templow, 0)}° · Max ${nf(d0.temperature, 0)}° · Vind ${nf(wind, 0)} m/s</div></div></div>
-        <div class="lbl" style="margin-top:10px;font-size:11px">Næste 12 timer</div>
+        <div class="lbl" style="margin-top:2px;font-size:11px">Næste 12 timer</div>
         <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:6px;margin-top:8px;text-align:center">
           ${hourly
             .map((h) => {
@@ -4373,11 +4378,12 @@
               const pp = h.precipitation_probability;
               const mm = h.precipitation;
               const pct = pp != null ? pp : mm != null ? Math.min(100, mm * 50) : 0;
+              const ws = this._wind(h.wind_speed, a.wind_speed_unit);
               return `<div><div class="muted" style="font-size:12px">${pad(t.getHours())}</div><div style="height:34px;display:flex;justify-content:center;margin-top:2px">${wIcon(h.condition, 32, t.getHours() < 7 || t.getHours() > 17)}</div>
               <div style="font-weight:700;font-size:14px;color:${outCol(h.temperature)}">${nf(h.temperature, 0)}°</div>
               <div style="height:4px;border-radius:2px;background:rgba(171,214,223,.16);margin:6px 4px 0"><i style="display:block;height:100%;width:${pct}%;background:#abd6df;border-radius:2px"></i></div>
               <div style="font-size:11.5px;margin-top:3px;color:${pct >= 50 ? "#abd6df" : "#a0a0a5"}">${pp != null ? nf(pp, 0) + "%" : mm != null ? nf(mm, 1) + " mm" : ""}</div>
-              <div class="muted" style="font-size:11.5px">${nf(this._wind(h.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
+              <div class="muted" style="font-size:11.5px">${nf(ws, 0)} m/s</div>${fishWind(ws) ? `<div style="display:flex;justify-content:center;margin-top:1px">${fishIcon(22)}</div>` : ""}</div>`;
             })
             .join("")}
         </div>
@@ -4405,7 +4411,8 @@
               const right = Math.max(left + 8, Math.min(100, ((hi + 5) / 25) * 100));
               const pp = d.precipitation_probability;
               const tone = wxTone(d.condition);
-              return `<div class="tile" style="height:240px;padding-top:8px;padding-bottom:6px;text-align:center;background:linear-gradient(180deg,rgba(${tone},${i === 0 ? ".42" : ".26"}),rgba(${tone},.07)),var(--card2);${i === 0 ? "box-shadow:inset 0 0 0 1.5px rgba(143,179,173,.75)" : ""}">
+              const ws = this._wind(d.wind_speed, a.wind_speed_unit);
+              return `<div class="tile" style="height:240px;position:relative;padding-top:8px;padding-bottom:6px;text-align:center;background:linear-gradient(180deg,rgba(${tone},${i === 0 ? ".42" : ".26"}),rgba(${tone},.07)),var(--card2);${i === 0 ? "box-shadow:inset 0 0 0 1.5px rgba(143,179,173,.75)" : ""}">
                 <div style="font-weight:700;font-size:15px;margin-top:2px;${i === 0 ? "color:var(--accent)" : ""}">${i === 0 ? "I dag" : cap(DAYS_SHORT[t.getDay()])}</div>
                 <div class="muted" style="font-size:12.5px;color:#b4b4b8">${t.getDate()}/${t.getMonth() + 1}</div>
                 <div style="height:56px;display:flex;justify-content:center;margin-top:8px">${wIcon(d.condition, 54)}</div>
@@ -4413,7 +4420,7 @@
                 <div style="font-size:20px;font-weight:700;margin-top:2px;color:${outCol(hi)}">${nf(hi, 0)}° <span class="muted" style="font-size:15px;font-weight:500">${nf(lo, 0)}°</span></div>
                 <div style="height:5px;border-radius:3px;background:rgba(255,255,255,.1);margin:7px 14px 0;position:relative"><i style="position:absolute;left:${left}%;width:${right - left}%;height:100%;border-radius:3px;background:linear-gradient(90deg,${outCol(lo)},${outCol(hi)})"></i></div>
                 <div style="font-size:13px;font-weight:600;color:#abd6df;margin-top:8px">${pp != null ? nf(pp, 0) + " % regn" : d.precipitation != null ? nf(d.precipitation, 1) + " mm regn" : ""}</div>
-                <div class="muted" style="font-size:12.5px;color:#b4b4b8">${nf(this._wind(d.wind_speed, a.wind_speed_unit), 0)} m/s</div></div>`;
+                <div class="muted" style="font-size:12.5px;color:#b4b4b8">${nf(ws, 0)} m/s</div>${fishWind(ws) ? `<span style="position:absolute;right:14px;top:14px">${fishIcon(32)}</span>` : ""}</div>`;
             })
             .join("")}
         </div>
