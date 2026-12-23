@@ -12,8 +12,9 @@
   const PHOTOS_PER_PAGE = 32;
   const BATCH = 100;
   const FADE = 1900;
-  const SINGLE_TIME = 5 * 60000; // et enkelt billede lukker selv, så skærmen ikke bliver stående på det
-  const MEMORY_TIME = 15 * 60000; // så længe står de samme minder på forsiden
+  const SINGLE_TIME = 5 * 60000; // et åbnet minde lukker selv, så skærmen ikke bliver stående på det
+  const MEMORY_TIME = 30000; // så tit skifter ét af de to minder på forsiden
+  const MEMORY_FADE = 3000;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = (n) => Number(n || 0).toLocaleString("da-DK");
@@ -180,6 +181,7 @@
   .fspf.ui .ctl { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
   .fspf.ui .x { opacity:1; pointer-events:auto; }
   .fspf.ui .txt, .fspf.ui .time { transform:translateY(-76px); }
+  .fspf .ctl .nr { min-width:58px; text-align:center; font-size:15px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .fspf .ctl .sh { padding:0 18px; font-size:16px; font-weight:600; background:rgba(255,255,255,.16); }
   .fspf.single .layer.fit .mv { inset:3.5% 3.5% 92px; }
   .fspf.single .layer img { -webkit-touch-callout:default; user-select:auto; -webkit-user-select:auto; }
@@ -522,7 +524,12 @@
       }
       this._style(this.host.shadowRoot);
       this._updateMemories();
-      return this.mem.el;
+      const m = this.mem;
+      m.timer ||= setInterval(() => {
+        if (!m.el.isConnected) m.timer = clearInterval(m.timer);
+        else if (!this.frame) this._updateMemories();
+      }, 5000);
+      return m.el;
     }
 
     async _updateMemories() {
@@ -545,20 +552,25 @@
       }
     }
 
+    // Alle billeder med hjerte i det valgte udsnit (et album med hjerte tæller ikke for hvert billede)
+    async _hearts(scope) {
+      const list = [];
+      for (let offset = 0, total = 1; offset < Math.min(total, 6000); offset += 200) {
+        const res = await this.query("photos", { ...scope, offset, limit: 200 });
+        total = res.total;
+        list.push(...res.items.filter((p) => p.fav));
+      }
+      return list;
+    }
+
     // Kun billeder med hjerte vises, for telefonernes album rummer også kvitteringer, skærmbilleder og lignende.
     // Først fra selve datoen, så fra dagene omkring og til sidst blandt alle favoritter.
     async _pickMemories(now) {
       let found = [];
       for (const scope of [{ source: "day", spread: 0 }, { source: "day", spread: 3 }, { source: "day", spread: 7 }, { source: "favourites" }]) {
-        const list = [];
-        for (let offset = 0, total = 1; offset < Math.min(total, 6000); offset += 200) {
-          const res = await this.query("photos", { ...scope, offset, limit: 200 });
-          total = res.total;
-          res.items.forEach((p) => {
-            const years = age(p, now);
-            if (p.fav && years) list.push({ ...p, age: years, luck: hash(p.key + now.toDateString()) });
-          });
-        }
+        const list = (await this._hearts(scope))
+          .map((p) => ({ ...p, age: age(p, now), luck: hash(p.key + now.toDateString()) }))
+          .filter((p) => p.age);
         if (list.length > found.length) found = list;
         if (found.length > 1) break;
       }
@@ -579,16 +591,22 @@
       }
       const count = Math.min(2, picks.length);
       const ready = [];
-      // Kan et billede ikke hentes, bruges det næste i rækken
-      for (let i = 0; i < Math.min(picks.length, 8) && ready.length < count; i++) {
-        const p = picks[(slot * count + i) % picks.length];
-        const img = new Image();
-        try {
-          img.src = await this.thumbs.get(this.hass, p.key, count > 1 ? "thumb" : "screen");
-          await img.decode();
-          ready.push({ p, img });
-        } catch (e) {
-          // prøv det næste
+      // De to felter skifter på skift, så kun ét billede ændrer sig ad gangen
+      const starts = count > 1 ? [2 * Math.floor((slot + 1) / 2), 2 * Math.floor(slot / 2) + 1] : [slot];
+      for (const start of starts) {
+        // Kan et billede ikke hentes, bruges det næste i rækken
+        for (let i = 0; i < Math.min(picks.length, 8); i++) {
+          const p = picks[(start + i) % picks.length];
+          if (ready.some((r) => r.p === p)) continue;
+          const img = new Image();
+          try {
+            img.src = await this.thumbs.get(this.hass, p.key, count > 1 ? "thumb" : "screen");
+            await img.decode();
+            ready.push({ p, img });
+            break;
+          } catch (e) {
+            // prøv det næste
+          }
         }
       }
       if (!ready.length) throw new Error("Ingen af billederne kunne hentes");
@@ -611,13 +629,13 @@
       pic.insertAdjacentHTML("beforeend", `<span class="when"><small>${ago}</small><b>${esc(dateText(p))}</b></span>`);
       const old = [...cell.children];
       cell.appendChild(pic);
-      pic.animate([{ opacity: 0 }, { opacity: 1 }], { duration: old.length ? FADE : 500, easing: "ease" });
-      setTimeout(() => old.forEach((o) => o.remove()), FADE + 100);
+      pic.animate([{ opacity: 0 }, { opacity: 1 }], { duration: old.length ? MEMORY_FADE : 500, easing: "ease-in-out" });
+      setTimeout(() => old.forEach((o) => o.remove()), MEMORY_FADE + 100);
     }
 
     // ================================================================ fotoramme
     // opt: source, album, q, spread, sort + at (nummer på det valgte billede) + saver
-    // eller item: kun dette ene billede, uden at bladre videre
+    // eller item: et minde, hvorfra der kun kan bladres mellem billederne med hjerte i samme album
     async play(opt = {}) {
       if (this.frame) return;
       if (!this.status) await this.refresh();
@@ -642,12 +660,30 @@
       this._time();
       this._controls();
       if (!saver) this._ui();
-      if (item) return this._show(0);
+      if (item) {
+        this._show(0);
+        return this._albumHearts(f);
+      }
       f.first = Math.max(0, (at || 0) - 20);
       await this._more();
       if (this.frame !== f) return;
       if (!f.queue.length) return this._message();
       this._show(at === undefined ? 0 : at - f.first);
+    }
+
+    // Albummets øvrige billeder med hjerte, i den rækkefølge de er taget
+    async _albumHearts(f) {
+      const item = f.queue[0];
+      if (!item.album) return;
+      try {
+        const rest = (await this._hearts({ source: "favourites" })).filter((p) => p.album === item.album && p.key !== item.key);
+        if (this.frame !== f) return;
+        f.queue = [item, ...rest].sort((a, b) => (a.taken || "").localeCompare(b.taken || "") || a.key.localeCompare(b.key));
+        f.idx = f.queue.indexOf(item);
+        this._controls();
+      } catch (e) {
+        // så vises kun det ene billede
+      }
     }
 
     stop() {
@@ -710,7 +746,11 @@
     async step(dir) {
       const f = this.frame;
       if (!f || f.stepping) return;
-      if (f.single) return f.errors ? this._show(0) : undefined;
+      if (f.single) {
+        const n = f.queue.length;
+        if (n > 1 || f.errors) this._show((f.idx + dir + n) % n);
+        return;
+      }
       f.stepping = true;
       clearTimeout(f.timer);
       try {
@@ -835,7 +875,13 @@
       const b = (a, icon, label, cls = "") => `<button data-f="${a}" class="${cls}" aria-label="${label}">${icon}</button>`;
       const fav = b("fav", IC.heart(23), "Favorit", item?.fav ? "on" : "");
       const share = b("share", `${IC.share(22)}Del`, "Del billedet", "sh");
-      if (f.single) return void (f.el.querySelector(".ctl").innerHTML = fav + share);
+      if (f.single) {
+        const n = f.queue.length;
+        f.el.querySelector(".ctl").innerHTML = n > 1
+          ? b("prev", IC.prev(26), "Forrige favorit") + `<span class="nr">${f.idx + 1} af ${n}</span>` + b("next", IC.next(26), "Næste favorit") + fav + share
+          : fav + share;
+        return;
+      }
       f.el.querySelector(".ctl").innerHTML = b("shuffle", IC.shuffle(22), "Bland", f.shuffle ? "on" : "") + b("prev", IC.prev(26), "Forrige")
         + b("toggle", f.playing ? IC.pause(26) : IC.play(26), f.playing ? "Pause" : "Afspil", "pp") + b("next", IC.next(26), "Næste")
         + fav + b("share", IC.share(23), "Del billedet") + b("interval", `${IC.clock(18)}${secs(this.settings.interval)}`, "Skift interval", "iv");
@@ -844,7 +890,7 @@
       const f = this.frame;
       f.el.classList.add("ui");
       clearTimeout(f.hide);
-      if (f.single) return; // knapperne bliver stående ved et enkelt billede
+      if (f.single) return; // knapperne bliver stående ved et minde
       f.hide = setTimeout(() => f.el.classList.remove("ui"), 4500);
     }
 
@@ -933,7 +979,9 @@
 
     _gestures(el) {
       let from = null;
-      el.addEventListener("pointerdown", (e) => (from = { x: e.clientX, y: e.clientY }));
+      el.addEventListener("pointerdown", (e) => (from = { x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse" }));
+      // Med mus ville browseren ellers trække i selve billedet i stedet for at bladre
+      el.addEventListener("dragstart", (e) => from?.mouse && e.preventDefault());
       el.addEventListener("click", (e) => {
         e.stopPropagation(); // trykket må ikke ramme familieskærmen bagved
         const b = e.target.closest("[data-f]");
