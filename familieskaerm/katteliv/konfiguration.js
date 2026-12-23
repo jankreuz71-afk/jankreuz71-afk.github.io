@@ -8,7 +8,7 @@ export default (K) => {
     fun: 1, // hyppigheden af sjældne og skøre hændelser
     off: [], // kategorier, der er slået fra, fx ["absurd"]
     presence: [], // entiteter, der ved om en kat er ude eller inde, i samme rækkefølge som names
-    on_saver: true, // en af kattene sover på pauseskærmen
+    on_saver: true, // kattene fra kalenderen dukker op på pauseskærmen
     kitten_out: true, // killingen må også komme ud. false = den bliver inde
     bow: 0.35, // hvor stor en del af tiden killingen har sløjfe i håret. 0 = aldrig
     scarf: true, // halstørklæder i december, januar og februar. false = aldrig
