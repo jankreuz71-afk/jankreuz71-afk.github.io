@@ -55,14 +55,14 @@
   // ---- Find det øjeblik i en optagelse, hvor Protects lille billede er taget.
   // Protect oplyser ikke tidspunktet, men billedet er et kvadratisk udsnit af optagelsen og kan derfor genkendes i den
   const FØR = 5; // så mange sekunder før billedet starter afspilningen
-  const FB = 256; // bredde på de små gråtonebilleder, der sammenlignes
+  const FB = 384; // bredde på de små gråtonebilleder, der sammenlignes
   const lærred = document.createElement("canvas");
   function gråt(kilde, b, h) {
     lærred.width = b; lærred.height = h;
     const g = lærred.getContext("2d", { willReadFrequently: true });
     g.imageSmoothingQuality = "high";
     g.drawImage(kilde, 0, 0, b, h);
-    const d = g.getImageData(0, 0, b, h).data, ud = new Float32Array(b * h);
+    const d = g.getImageData(0, 0, b, h).data, ud = new Uint8Array(b * h);
     for (let i = 0; i < ud.length; i++) ud[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
     return ud;
   }
@@ -106,19 +106,19 @@
     } finally { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); }
   }
   // → sekunder inde i optagelsen, eller null når billedet ikke kan genkendes
-  async function findBillede(url, mini, stop) {
+  async function findBillede(url, mini, felt, stop) {
     const s = await skim(url, stop);
     if (!s) return null;
     const { h, ud } = s, mønstre = new Map();
     const mønster = (n) => mønstre.get(n) || (mønstre.set(n, gråt(mini, n, n)), mønstre.get(n));
-    // 1) Groft, i halv størrelse og cirka ét billede i sekundet: hvor i billedet er udsnittet, og hvor stort er det?
-    const hb = FB / 2, hh = h >> 1;
+    // 1) Groft, i en tredjedels størrelse og cirka ét billede i sekundet: hvor i billedet er udsnittet, og hvor stort er det?
+    const hb = FB / 3, hh = Math.floor(h / 3);
     let bedst = { l: 0 }, næste = 0;
     for (const b of ud) {
       if (b.t < næste) continue;
       næste = b.t + 0.9;
       const f = new Float32Array(hb * hh);
-      for (let y = 0; y < hh; y++) for (let x = 0; x < hb; x++) { const i = y * 2 * FB + x * 2; f[y * hb + x] = (b.f[i] + b.f[i + 1] + b.f[i + FB] + b.f[i + FB + 1]) / 4; }
+      for (let y = 0; y < hh; y++) for (let x = 0; x < hb; x++) { const i = y * 3 * FB + x * 3; let sum = 0; for (let k = 0; k < 9; k++) sum += b.f[i + (k % 3) + Math.floor(k / 3) * FB]; f[y * hb + x] = sum / 9; }
       for (let n = 14; n <= hh; n = Math.max(n + 1, Math.round(n * 1.1))) {
         const m = mønster(n), trin = n > 28 ? 2 : 1, spring = n > 40 ? 3 : n > 20 ? 2 : 1;
         for (let y = 0; y <= hh - n; y += trin) for (let x = 0; x <= hb - n; x += trin) { const l = lighed(m, n, f, hb, x, y, spring); if (l > bedst.l) bedst = { l, x, y, n, b }; }
@@ -130,18 +130,27 @@
     if (bedst.l < 0.5) return null;
     // 2) Fint: ret udsnittet til i fuld størrelse
     let fin = { l: 0 };
-    for (let n = bedst.n * 2 - 8; n <= bedst.n * 2 + 8; n++)
-      for (let y = bedst.y * 2 - 6; y <= bedst.y * 2 + 6; y++)
-        for (let x = bedst.x * 2 - 6; x <= bedst.x * 2 + 6; x++) {
+    for (let n = bedst.n * 3 - 12; n <= bedst.n * 3 + 12; n += 2)
+      for (let y = bedst.y * 3 - 8; y <= bedst.y * 3 + 8; y += 2)
+        for (let x = bedst.x * 3 - 8; x <= bedst.x * 3 + 8; x += 2) {
           if (n < 20 || x < 0 || y < 0 || x + n > FB || y + n > h) continue;
-          const l = lighed(mønster(n), n, bedst.b.f, FB, x, y, n > 60 ? 3 : 2);
+          const l = lighed(mønster(n), n, bedst.b.f, FB, x, y, n > 90 ? 5 : 3);
           if (l > fin.l) fin = { l, x, y, n };
         }
     if (!fin.l) return null;
-    // 3) Kameraet står stille, så udsnittet ligger samme sted hele vejen: find det billede, der ligner mest
+    // 3) Kameraet står stille, så udsnittet ligger samme sted hele vejen. Baggrunden ligner altid, så der sammenlignes
+    // kun dér, hvor Protect har set personen eller dyret (felt, i brøkdele af udsnittet), med lidt luft omkring
+    const { x, y, n } = fin, m = mønster(n), [fx, fy, fw, fh] = felt || [0, 0, 1, 1];
+    const x0 = Math.max(0, Math.floor((fx - fw * 0.2) * n)), x1 = Math.min(n, Math.ceil((fx + fw * 1.2) * n));
+    const y0 = Math.max(0, Math.floor((fy - fh * 0.2) * n)), y1 = Math.min(n, Math.ceil((fy + fh * 1.2) * n));
     let top = { l: 0 };
-    for (const b of ud) { const l = lighed(mønster(fin.n), fin.n, b.f, FB, fin.x, fin.y, 1); if (l > top.l) top = { l, t: b.t }; }
-    return top.l > 0.85 ? Math.round(top.t * 10) / 10 : null;
+    for (const b of ud) {
+      let a = 0, aa = 0, c = 0, cc = 0, ac = 0, k = 0;
+      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const u = m[j * n + i], v = b.f[(y + j) * FB + x + i]; a += u; aa += u * u; c += v; cc += v * v; ac += u * v; k++; }
+      const q = Math.sqrt((aa - (a * a) / k) * (cc - (c * c) / k)), l = q > 1 ? (ac - (a * c) / k) / q : 0;
+      if (l > top.l) top = { l, t: b.t };
+    }
+    return top.l > 0.75 ? Math.round(top.t * 10) / 10 : null;
   }
 
   const CSS = `
@@ -178,7 +187,7 @@
       Object.assign(this, { host, dage: 0, type: "alle", kamera: "", vis: SIDE, valgt: null, poster: [], fejl: [], henter: false, tur: 0, hentet: 0, lyd: false });
       this.signeret = new Map();
       this.tider = new Map(); // id → sekunder inde i optagelsen, hvor det lille billede er taget (null = ukendt)
-      try { this.tider = new Map(JSON.parse(localStorage.getItem("fs_kamera_tider") || "[]")); } catch (e) { /* starter forfra */ }
+      try { this.tider = new Map(JSON.parse(localStorage.getItem("fs_kamera_tider2") || "[]")); } catch (e) { /* starter forfra */ }
     }
     ws(besked) { return this.host._hass.callWS(besked); }
 
@@ -279,6 +288,7 @@
       if (this.småEl.parentNode !== parent) parent.replaceChildren(this.småEl);
       this.småEl.querySelectorAll("[data-t]").forEach((b) => { const t = siden(+b.dataset.t); if (b.textContent !== t) b.textContent = t; });
       if (!this.småHenter && Date.now() - (this.småTid || 0) > 120000) this.hentSmå();
+      else if (this.små.length) this.forbered();
     }
     async hentSmå() {
       this.småHenter = true;
@@ -316,9 +326,9 @@
       this.forbereder = true;
       const fri = () => this.småEl.isConnected && !document.hidden;
       for (const p of this.små.slice(0, 16)) {
+        if (!p.sign || this.tider.has(p.id)) continue;
         await vent(1500);
         if (!fri()) break;
-        if (!p.sign || this.tider.has(p.id)) continue;
         let url;
         try { url = await this.klip(p); await this.øjeblik(p, url, () => !fri()); } catch (e) { /* prøves igen næste gang */ }
         if (url) URL.revokeObjectURL(url);
@@ -327,14 +337,22 @@
     }
     async øjeblik(p, url, stop) {
       if (this.tider.has(p.id)) return this.tider.get(p.id);
-      const mini = new Image();
-      mini.src = (await this.ws({ type: "auth/sign_path", path: p.mini.split("?")[0], expires: 600 })).path;
-      await mini.decode();
-      const t = await findBillede(url, mini, stop);
+      const svar = await fetch((await this.ws({ type: "auth/sign_path", path: p.mini.split("?")[0], expires: 600 })).path);
+      if (!svar.ok) throw new Error(`Protect svarede ${svar.status}`);
+      const fil = await svar.blob(), mini = new Image(), lok = URL.createObjectURL(fil);
+      let t;
+      try {
+        mini.src = lok;
+        await mini.decode();
+        // Protect skriver i selve billedfilen, hvor i billedet personen eller dyret er
+        const f = (await fil.slice(0, 4096).text()).match(/"bbox":(\{[^}]*\})/), o = f && JSON.parse(f[1]);
+        const felt = o && [o.x / mini.naturalWidth, o.y / mini.naturalHeight, o.width / mini.naturalWidth, o.height / mini.naturalHeight];
+        t = await findBillede(url, mini, felt?.every((z) => z >= 0) ? felt : null, stop);
+      } finally { URL.revokeObjectURL(lok); }
       if (stop()) return null;
       this.tider.set(p.id, t);
       if (this.tider.size > 150) this.tider.delete(this.tider.keys().next().value);
-      try { localStorage.setItem("fs_kamera_tider", JSON.stringify([...this.tider])); } catch (e) { /* huskes kun, til siden genindlæses */ }
+      try { localStorage.setItem("fs_kamera_tider2", JSON.stringify([...this.tider])); } catch (e) { /* huskes kun, til siden genindlæses */ }
       return t;
     }
     // Henter Protect-optagelsen, så der kan springes i den. Fra de små billeder tages lidt med før hændelsen
