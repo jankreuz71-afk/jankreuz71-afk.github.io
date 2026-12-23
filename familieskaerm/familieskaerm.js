@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.06";
+  const VERSION = "1.07";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1729,6 +1729,13 @@
         }
       };
       this.shadowRoot.addEventListener("pointerdown", wake, true);
+      // Rulning med finger eller hjul udsætter næste gentegning et øjeblik (se _schedule)
+      this.shadowRoot.addEventListener("scroll", (e) => {
+        const l = e.target;
+        if (l._fsTop != null && Math.abs(l.scrollTop - l._fsTop) < 1) return void (l._fsTop = null); // skærmen satte den selv
+        l._fsTop = null;
+        this._rolling = Date.now() + 500;
+      }, true);
       this._build();
     }
     disconnectedCallback() {
@@ -1868,7 +1875,7 @@
       const nowTo = addDays(new Date(), 60);
       const end = to > nowTo ? to : nowTo;
       const start = from < startOfDay(new Date()) ? from : startOfDay(new Date());
-      const out = [];
+      const out = [], miss = []; // miss = kalendere, der ikke kunne hentes i denne omgang
       for (const mem of this._members()) {
         const cal = mem.calendar;
         try {
@@ -1881,15 +1888,26 @@
           }
         } catch (err) {
           console.warn("Familieskærm: kalender", cal, err);
+          this._evKeep(out, miss, cal, mem.name);
         }
       }
-      await this._loadWork(start, end, out);
-      await this._loadWaste(start, end, out);
+      await this._loadWork(start, end, out, miss);
+      await this._loadWaste(start, end, out, miss);
       out.sort((a, b) => a.start - b.start);
       this.data.events = out;
+      this.data.evMiss = miss;
+    }
+    // En kalender svarede ikke: behold de aftaler, der sidst blev hentet, og husk at sige det på skærmen
+    _evKeep(out, miss, cal, name) {
+      out.push(...this.data.events.filter((e) => e.cal === cal));
+      if (!miss.includes(name)) miss.push(name);
+    }
+    vEvMiss() {
+      const m = this.data.evMiss || [];
+      return m.length ? `<span class="ellipsis" style="color:#e6bcc0;font-weight:600">⚠ Kan ikke hente ${esc(m.join(", "))}. Aftaler kan mangle.</span>` : "";
     }
 
-    async _loadWaste(start, end, out) {
+    async _loadWaste(start, end, out, miss) {
       // Affaldstømning som almindelige heldagsnoter med Odense-piktogrammer (calendar.waste = { calendar, member })
       const Wc = this.cfg.calendar.waste || {};
       const cal = Wc.calendar || Object.keys(this._hass.states).find((k) => k.startsWith("calendar.affalddk"));
@@ -1905,10 +1923,11 @@
         }
       } catch (err) {
         console.warn("Familieskærm: affaldskalender", err);
+        this._evKeep(out, miss, cal, "affaldsdage");
       }
     }
 
-    async _loadWork(start, end, out) {
+    async _loadWork(start, end, out, miss) {
       // Arbejdskalender → kun "Far i <by>" på heldagsaftaler. Titler, tider og deltagere bruges ikke.
       const W = this.cfg.calendar.work;
       if (!W || !W.calendar || !this._hass.states[W.calendar]) return;
@@ -1936,6 +1955,7 @@
         }
       } catch (err) {
         console.warn("Familieskærm: arbejdskalender", err);
+        this._evKeep(out, miss, W.calendar, `${mem.name}s rejsedage`);
       }
     }
 
@@ -2309,10 +2329,22 @@
 
     _schedule() {
       if (this._pending) return;
-      this._pending = setTimeout(() => {
+      const latest = Date.now() + 5000;
+      const run = () => {
+        // Vent (højst 5 sekunder), mens der rulles i en liste: tegnes den om under fingeren, stopper rulningen
+        if (Date.now() < Math.min(this._rolling || 0, latest)) return void (this._pending = setTimeout(run, 200));
         this._pending = null;
         this._render();
-      }, 250);
+      };
+      this._pending = setTimeout(run, 250);
+    }
+    // Skifter indholdet, men lader listerne blive, hvor man har rullet hen. key = samme visning som sidst
+    _swap(root, html, key) {
+      const lists = () => [...root.querySelectorAll('[style*="overflow:auto"],[style*="overflow-y:auto"]')];
+      const top = root._fsKey === key ? lists().map((l) => l.scrollTop) : [];
+      root._fsKey = key;
+      root.innerHTML = html;
+      if (top.some(Boolean)) lists().forEach((l, i) => { if (top[i]) { l.scrollTop = top[i]; l._fsTop = l.scrollTop; } });
     }
 
     // --- state helpers
@@ -2323,19 +2355,71 @@
       // Vis derfor sidst kendte værdi (gemt på iPad'en) i stedet for tomme felter.
       const cp = this.cfg?.car?.prefix;
       if (!cp || !id.includes(cp)) return st;
-      this._carLast = this._carLast || (() => { try { return JSON.parse(localStorage.getItem("fs_car_last") || "{}"); } catch (e) { return {}; } })();
+      const last = this._carStore();
       const bad = !st || st.state === "unknown" || st.state === "unavailable";
-      if (!bad) {
-        const old = this._carLast[id];
-        if (!old || old.state !== st.state || old.t !== st.last_updated) {
-          this._carLast[id] = { state: st.state, attributes: st.attributes, t: st.last_updated };
-          clearTimeout(this._carLastT);
-          this._carLastT = setTimeout(() => { try { localStorage.setItem("fs_car_last", JSON.stringify(this._carLast)); } catch (e) {} }, 2000);
+      // Bagklap og frunk melder "open", når Home Assistant endnu ikke har hørt fra bilen. Tro kun på dem, når låsen er kendt.
+      const blind = !bad && /^cover\./.test(id) && !this._carHeard();
+      if (!bad && !blind) {
+        if (last[id]?.state !== st.state || last[id]?.t !== st.last_updated) {
+          last[id] = { state: st.state, attributes: st.attributes, t: st.last_updated };
+          this._carSave();
         }
         return st;
       }
-      const c = this._carLast[id];
-      return c ? { entity_id: id, state: c.state, attributes: c.attributes || {}, last_updated: c.t, stale: true } : st;
+      const c = last[id];
+      if (c) return { entity_id: id, state: c.state, attributes: c.attributes || {}, last_updated: c.t, stale: true };
+      return blind ? { ...st, state: "unknown" } : st;
+    }
+    // Sidst kendte bilværdier på denne skærm. "_seen" = hvornår bilen selv sidst sendte data
+    _carStore() {
+      if (this._carLast) return this._carLast;
+      let c = {};
+      try { c = JSON.parse(localStorage.getItem("fs_car_last") || "{}") || {}; } catch (e) {}
+      if (!c._v) {
+        // Fra før v1.07: falsk "open" fra bagklap og frunk kan være gemt, og tidspunktet var genstarten af Home Assistant
+        for (const k of ["trunk", "frunk"]) delete c[this.ce(k)];
+        c._v = 2;
+        c._seen = ["lock", "cable", "climate"].map((k) => c[this.ce(k)]?.t).filter(Boolean).sort().pop() || null;
+      }
+      return (this._carLast = c);
+    }
+    _carSave() {
+      clearTimeout(this._carLastT);
+      this._carLastT = setTimeout(() => { try { localStorage.setItem("fs_car_last", JSON.stringify(this._carLast)); } catch (e) {} }, 2000);
+    }
+    // Har Home Assistant hørt fra bilen siden sin egen genstart? Låsen får først en værdi, når bilen svarer
+    _carHeard() {
+      const l = this._hass?.states?.[this.ce("lock")];
+      return !l || (l.state !== "unknown" && l.state !== "unavailable");
+    }
+    // Hvornår bilen sidst selv sendte data (ikke hvornår Home Assistant genstartede)
+    _carSeen() {
+      const last = this._carStore(), st = this._hass?.states?.[this.ce("status")];
+      if (this._carHeard() && st) {
+        const t = st.state === "on" ? new Date().toISOString() : st.state === "off" ? st.last_changed : null;
+        if (t && (!last._seen || new Date(t) - new Date(last._seen) > 60000)) {
+          last._seen = t;
+          this._carSave();
+        }
+      }
+      return last._seen ? new Date(last._seen) : null;
+    }
+    // Åben, lukket eller ukendt. Findes en samlet dørsensor ikke, bruges bilens enkelte døre
+    _carOpen(key) {
+      let ids = [this.ce(key)];
+      if (key === "doors" && !this._hass?.states?.[ids[0]]) ids = Object.keys(this._hass?.states || {}).filter((k) => k.startsWith(`binary_sensor.${this.cfg.car.prefix}_`) && this._hass.states[k].attributes?.device_class === "door");
+      const v = ids.map((k) => this.v(k));
+      if (v.some((x) => x === "open" || x === "on")) return true;
+      return v.length && v.every((x) => x === "closed" || x === "off") ? false : null;
+    }
+    _carLockPill() {
+      const l = this.v(this.ce("lock"));
+      return `<span class="pill warn">${l === "locked" ? I.lock(12) + " Låst" : l === "unlocked" ? I.unlock(12) + " Ulåst" : I.lock(12) + " Lås ukendt"}</span>`;
+    }
+    // Ladekablet: true, false eller null, når det ikke vides
+    _carCable() {
+      const c = this.v(this.ce("cable"));
+      return c === "on" ? true : c === "off" ? false : null;
     }
     v(id) {
       return this.s(id)?.state;
@@ -2579,9 +2663,7 @@
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
       else if (this.page === "camlog" && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).mount(mainEl, this._cams());
       else {
-        const top = this.shadowRoot.getElementById("lside")?.scrollTop; // lyspanelet bliver, hvor man har rullet hen
-        mainEl.innerHTML = html;
-        if (top) { const l = this.shadowRoot.getElementById("lside"); if (l) l.scrollTop = top; }
+        this._swap(mainEl, html, [this.page, this.ui.sportView, this.ui.sportKind].join("|"));
       }
       this._robotFill(mainEl);
       const snaps = mainEl.querySelector("[data-snaps]");
@@ -2632,7 +2714,7 @@
       else if (this.ui.dialog === "netto") html = this.vNetto();
       else if (this.ui.dialog === "sportfav") html = this.vSportFav();
       else if (this.ui.dialog === "robotmap") html = this.vRobotMap();
-      ov.innerHTML = html;
+      this._swap(ov, html, this.saver ? "saver" : this.ui.dialog);
       this._robotFill(ov);
       const vf = ov.querySelector("form.isvac");
       if (vf) this._vacPick(vf);
@@ -2821,7 +2903,7 @@
       const cur = r.sensor ? this.n(r.sensor) : parseFloat(this.a(r.climate, "current_temperature"));
       const tgt = parseFloat(this.a(r.climate, "temperature"));
       const heating = this.a(r.climate, "hvac_action") === "heating";
-      let status = "Ved mål";
+      let status = isNaN(cur) ? "Ingen data" : "";
       if (!isNaN(cur) && !isNaN(tgt)) status = cur < tgt - 0.3 ? "Under mål" : cur > tgt + 0.3 ? "Over mål" : "Ved mål";
       return { cur: isNaN(cur) ? null : cur, tgt: isNaN(tgt) ? null : tgt, heating, status };
     }
@@ -2836,7 +2918,7 @@
         return `<button data-a="room" data-v="${esc(r.name)}" style="min-width:0;padding:0 2px;border-radius:10px;text-align:center;line-height:1;display:flex;flex-direction:column;justify-content:center;gap:3px;background:${i.heating ? "rgba(109,136,131,.45)" : "rgba(10,14,13,.38)"}">
           <span class="ellipsis" style="width:100%;font-size:10.8px;letter-spacing:-.25px;line-height:13px;color:#d0d5d3">${esc(r.name)}</span>
           <b style="font-size:15px;color:${i.heating ? "#a9cbc5" : "#f4f4f5"}">${nf(i.cur, 1)}°</b>
-          <span class="muted" style="font-size:10.5px">mål ${nf(i.tgt, 1)}°</span></button>`;
+          <span class="muted" style="font-size:10.5px">${i.status === "Ingen data" ? "ingen data" : `mål ${nf(i.tgt, 1)}°`}</span></button>`;
       };
       return `<div style="height:100%;display:flex;flex-direction:column;gap:7px">
         <div class="between"><span class="lbl">Varme</span><span style="font-size:12.5px"><span style="color:var(--accent)">● ${heating} varmer</span> <button data-a="page" data-v="heat" class="muted">· Indstil ›</button></span></div>
@@ -2879,12 +2961,12 @@
     // ------------------------------------------------------------------ pages
     pHome(now) {
       const today = this._todayAllDay(now);
-      const up = this._upcoming(now, 4).filter((e) => e !== today);
+      const up = this._upcoming(now, 4).filter((e) => e !== today).slice(0, this.vEvMiss() && today ? 3 : 4);
       const bat = this.n(this.ce("battery"));
-      const cab = this.v(this.ce("cable")) === "on";
+      const cab = this._carCable();
       const inside = this.n(this.ce("inside_temp"));
       const locked = this.v(this.ce("lock")) === "locked";
-      const climOn = this.v(this.ce("climate")) && this.v(this.ce("climate")) !== "off";
+      const climOn = !/^(off|unknown|unavailable|undefined)$/.test(String(this.v(this.ce("climate"))));
       const isOn = (k) => !/^(off|fra|unknown|unavailable|undefined|null|)$/i.test(String(this.v(this.ce(k))));
       const seatOn = isOn("seat_fl");
       const charging = this.v(this.ce("charge_switch")) === "on";
@@ -2900,6 +2982,7 @@
       return `
       <div class="card" style="left:${C1}px;width:${W}px;${R1}">
         <div class="between"><span class="lbl accent">Kommende · fælles</span><button data-a="page" data-v="cal" class="muted" style="font-size:12.5px">Kalender ›</button></div>
+        ${this.vEvMiss() ? `<div class="row" style="font-size:12.5px;margin-top:6px">${this.vEvMiss()}</div>` : ""}
         ${
           today
             ? `<div style="margin-top:14px;border-radius:12px;padding:12px 16px;background:linear-gradient(90deg,#9cbdb7,#6d8883)"><div style="font-size:12.5px;color:#0f1c1a">I DAG · ${today.allDay ? "Hele dagen" : hhmm(today.start)}</div><div style="font-size:21px;font-weight:700;color:#0b1513">${esc(today.title)}</div></div>`
@@ -2931,10 +3014,10 @@
       <div class="card" style="left:${C2}px;width:${W}px;${R1}">${this.vPrice(now)}<div style="position:absolute;left:18px;right:18px;bottom:12px">${this.vPriceBars(now, 134)}</div></div>
 
       <div class="card" style="left:${C2}px;width:${W}px;${R23}">
-        <div class="between"><span class="row" style="gap:10px"><span class="lbl">${esc(this.cfg.car.name)}</span></span><span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></div>
+        <div class="between"><span class="row" style="gap:10px"><span class="lbl">${esc(this.cfg.car.name)}</span></span>${this._carLockPill()}</div>
         <div class="row" style="justify-content:space-between;height:80px;margin-top:0">
           <div style="white-space:nowrap"><span class="big" style="font-size:38px">${nf(bat, 0)}</span><span style="color:var(--accent);font-weight:700;font-size:18px">%</span>${range ? `<span class="muted" style="font-size:13px;margin-left:8px">${nf(range, 0)} km</span>` : ""}
-            <div class="muted" style="font-size:12.5px;margin-top:4px">${charging ? "Lader" : cab ? "Tilsluttet" : "Ikke tilsluttet"} · Kabine ${nf(inside, 0)}°</div></div>
+            <div class="muted" style="font-size:12.5px;margin-top:4px">${charging ? "Lader" : cab ? "Tilsluttet" : cab == null ? "Kabel ukendt" : "Ikke tilsluttet"} · Kabine ${nf(inside, 0)}°</div></div>
           <div style="width:200px;height:76px;margin-right:16px">${this.carVis()}</div></div>
         <div class="bar" style="margin-top:9px"><i style="width:${bat || 0}%"></i></div>
         <div style="position:absolute;left:18px;right:18px;bottom:14px;display:grid;grid-template-columns:repeat(4,1fr);gap:7px">
@@ -2967,7 +3050,7 @@
       const bat = this.n(e("battery"));
       const limit = this.n(e("charge_limit"));
       const amps = this.n(e("charge_current"));
-      const cab = this.v(e("cable")) === "on";
+      const cab = this._carCable();
       const inside = this.n(e("inside_temp"));
       const locked = this.v(e("lock")) === "locked";
       const power = this.n(e("charger_power"));
@@ -2978,7 +3061,7 @@
       const added = this.n(e("charge_energy"));
       const addedR = this.n(e("charge_range"));
       const clim = this.s(e("climate"));
-      const climOn = clim && clim.state !== "off";
+      const climOn = !!clim && !/^(off|unknown|unavailable)$/.test(clim.state);
       const tgt = clim?.attributes?.temperature;
       const defrost = this.v(e("defrost")) === "on";
       // Dæktryk vises altid i bar. Home Assistant kan levere psi eller kPa; mangler enheden, afgøres den af tallets størrelse
@@ -3001,28 +3084,25 @@
           })
           .join("")}</div>`;
       };
-      const secRow = (k, open, txt) =>
-        `<div class="between" style="font-size:14px;margin-top:8px"><span>${k}</span><b style="color:${open ? "#b9737b" : "#8db596"}">${txt || (open ? "Åben" : "Lukket")}</b></div>`;
-      const opn = (id) => {
-        const s = this.v(id);
-        return s === "open" || s === "on";
+      const secRow = (k, key) => {
+        const o = this._carOpen(key);
+        return `<div class="between" style="font-size:14px;margin-top:8px"><span>${k}</span><b style="color:${o == null ? "#8e8e93" : o ? "#b9737b" : "#8db596"}">${o == null ? "Ukendt" : o ? "Åben" : "Lukket"}</b></div>`;
       };
       const fmtTtf = ttf ? `${Math.floor(ttf)} t ${Math.round((ttf % 1) * 60)} min` : "–";
       const live = this._hass?.states?.[e("status")]?.state;
-      const batSt = this.s(e("battery"));
       const asleep = live !== "on";
-      const since = batSt?.last_updated ? new Date(batSt.last_updated) : null;
+      const since = this._carSeen();
       const sinceTxt = since ? (sameDay(since, new Date()) ? "kl. " : `${since.getDate()}/${since.getMonth() + 1} kl. `) + hhmm(since) : "";
       const sleepPill = asleep
-        ? `<button data-a="press" data-e="${esc(e("wake"))}" class="pill" style="background:var(--card2);border:1px solid #45605a;color:#8fb3ad;cursor:pointer" title="Vækker bilen, så data hentes">💤 Sover${sinceTxt ? " · data " + sinceTxt : ""} · Væk</button>`
+        ? `<button data-a="press" data-e="${esc(e("wake"))}" class="pill" style="background:var(--card2);border:1px solid #45605a;color:#8fb3ad;cursor:pointer" title="Vækker bilen, så data hentes">💤 Sover · Væk bilen</button>`
         : "";
       return `
       <div class="card" style="left:0;top:0;width:411px;height:648px">
-        <div class="between"><span class="lbl">${esc(this.cfg.car.name)}</span><span class="row" style="gap:6px">${sleepPill}<span class="pill warn">${locked ? I.lock(12) + " Låst" : I.unlock(12) + " Ulåst"}</span></span></div>
+        <div class="between"><span class="lbl">${esc(this.cfg.car.name)}</span><span class="row" style="gap:6px">${sleepPill}${this._carLockPill()}</span></div>
         <div style="height:200px;margin:6px 20px 0">${this.carVis()}</div>
         <div class="between" style="align-items:baseline;margin-top:6px"><div><span class="big" style="font-size:52px">${nf(bat, 0)}</span> <span style="color:var(--accent);font-weight:700;font-size:20px">%</span></div><span class="muted" style="font-size:13px">Ladegrænse ${nf(limit, 0)} %</span></div>
         <div class="bar" style="height:9px;margin-top:4px"><i style="width:${bat || 0}%"></i></div>
-        <div style="font-size:13px;margin-top:8px;color:#ddd">${cab ? "Tilsluttet" : "Ikke tilsluttet"} · Kabine ${nf(inside, 0)}°</div>
+        <div style="font-size:13px;margin-top:8px;color:#ddd">${cab ? "Tilsluttet" : cab == null ? "Kabel ukendt" : "Ikke tilsluttet"} · Kabine ${nf(inside, 0)}°${asleep && sinceTxt ? `<span class="muted"> · data fra ${sinceTxt}</span>` : ""}</div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px">
           <div class="tile"><div class="k">Kørt</div><div class="v">${odo == null ? "–" : nf(odo, 0) + " km"}</div></div>
           <div class="tile"><div class="k">Sidste ladning</div><div class="v">${added == null ? "–" : nf(added, 1) + " kWh"}</div></div>
@@ -3037,12 +3117,12 @@
       </div>
 
       <div class="card" style="left:419px;top:0;width:411px;height:370px">
-        <div class="between"><span class="lbl">Ladning</span><span class="pill">● ${charging ? "Lader" : cab ? "Tilsluttet" : "Ledig"}</span></div>
-        <div style="font-size:14px;margin-top:12px;color:#ddd">${esc(this.cfg.car.charger_name)} · ${cab ? "kabel tilsluttet" : "kabel ikke tilsluttet"}</div>
+        <div class="between"><span class="lbl">Ladning</span><span class="pill">● ${charging ? "Lader" : cab ? "Tilsluttet" : cab == null ? "Ukendt" : "Ledig"}</span></div>
+        <div style="font-size:14px;margin-top:12px;color:#ddd">${esc(this.cfg.car.charger_name)} · ${cab ? "kabel tilsluttet" : cab == null ? "kabel ukendt" : "kabel ikke tilsluttet"}</div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">
-          <div class="tile"><div class="k">Effekt</div><div class="v">${nf(power ?? 0, 1)} kW</div></div>
+          <div class="tile"><div class="k">Effekt</div><div class="v">${nf(power, 1)} kW</div></div>
           <div class="tile"><div class="k">Tid tilbage</div><div class="v">${charging ? fmtTtf : "–"}</div></div>
-          <div class="tile"><div class="k">Status</div><div class="v ellipsis">${esc(CHG[String(chargingState).toLowerCase()] || (chargingState ? cap(String(chargingState)) : "–"))}</div></div>
+          <div class="tile"><div class="k">Status</div><div class="v ellipsis">${esc(CHG[String(chargingState).toLowerCase()] || (chargingState && !/^(unknown|unavailable)$/.test(chargingState) ? cap(String(chargingState)) : "–"))}</div></div>
         </div>
         <div class="muted" style="font-size:12.5px;margin-top:10px">Sidste ladning ${added == null ? "–" : nf(added, 1) + " kWh"}</div>
         ${[
@@ -3095,16 +3175,18 @@
       <div class="card" style="left:837px;top:498px;width:411px;height:150px">
         <div class="lbl">Sikkerhed</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin-top:6px">
-          ${secRow("Døre", opn(e("doors")))}${secRow("Bagklap", opn(e("trunk")))}
-          ${secRow("Vinduer", opn(e("windows")))}${secRow("Frunk", opn(e("frunk")))}
-          <div class="between" style="font-size:14px;margin-top:8px"><span>Sentry</span><button data-a="toggle" data-e="${esc(e("sentry"))}"><b style="color:${this.v(e("sentry")) === "on" ? "#8db596" : "#8e8e93"}">${this.v(e("sentry")) === "on" ? "Til" : "Fra"}</b></button></div>
+          ${secRow("Døre", "doors")}${secRow("Bagklap", "trunk")}
+          ${secRow("Vinduer", "windows")}${secRow("Frunk", "frunk")}
+          <div class="between" style="font-size:14px;margin-top:8px"><span>Sentry</span><button data-a="toggle" data-e="${esc(e("sentry"))}"><b style="color:${this.v(e("sentry")) === "on" ? "#8db596" : "#8e8e93"}">${{ on: "Til", off: "Fra" }[this.v(e("sentry"))] || "Ukendt"}</b></button></div>
         </div>
       </div>`;
     }
 
     pHeat() {
       const rooms = this._rooms();
-      if (!this.ui.room && rooms[0]) this.ui.room = this.cfg.heating.overview?.[0] || rooms[0].name;
+      // Start på et rum med data: først det foretrukne, ellers det første, der har en termostat
+      const pref = [this.cfg.heating.overview?.[0], ...rooms.map((r) => r.name)].map((n) => rooms.find((r) => r.name === n)).filter(Boolean);
+      if (!this.ui.room && pref[0] && rooms.some((r) => this._hass.states[r.climate])) this.ui.room = (pref.find((r) => this._roomInfo(r).cur != null) || pref[0]).name;
       const sel = rooms.find((r) => r.name === this.ui.room) || rooms[0];
       if (sel && !this.data.roomHist[sel.name] && !this._histLoading?.[sel.name]) {
         this._histLoading = { ...(this._histLoading || {}), [sel.name]: true };
@@ -3130,7 +3212,7 @@
             }
             const info = r.climate ? this._roomInfo(r) : null;
             const selected = sel && r.name === sel.name && r.climate;
-            const fill = !info ? "#17201e" : info.status === "Under mål" ? "url(#gBlue)" : info.status === "Over mål" ? "url(#gOrange)" : "url(#gBeige)";
+            const fill = !info ? "#17201e" : info.status === "Under mål" ? "url(#gBlue)" : info.status === "Over mål" ? "url(#gOrange)" : info.status === "Ved mål" ? "url(#gBeige)" : "#1a201f";
             rects += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${selected ? "#6d8883" : "#7c7f86"}" stroke-width="${selected ? 3 : 4}" ${r.climate ? `data-a="room" data-v="${esc(r.name)}" style="cursor:pointer"` : ""}/>`;
             if (r.part) continue;
             const cx = x + w / 2, cy = y + h / 2;
@@ -3140,7 +3222,7 @@
               const nm = tiny ? r.name.replace(/værelse/i, "v.") : r.name;
               labels += `<g pointer-events="none"><text x="${cx}" y="${cy - (small ? 16 : 24)}" text-anchor="middle" fill="#e8e8ea" font-size="${tiny ? 8.5 : 10.5}" font-weight="700" letter-spacing="${tiny ? 0.8 : 1.8}">${esc(nm.toUpperCase())}</text>
                 <text x="${cx}" y="${cy + (small ? 6 : 12)}" text-anchor="middle" fill="#fff" font-size="${tiny ? 17 : small ? 22 : 32}" font-weight="700">${nf(info.cur, 1)}°</text>
-                <text x="${cx}" y="${cy + (small ? 22 : 34)}" text-anchor="middle" fill="#dedcc3" font-size="${tiny ? 9.5 : 11}">${info.heating ? "● " : ""}mål ${nf(info.tgt, 1)}°</text></g>`;
+                <text x="${cx}" y="${cy + (small ? 22 : 34)}" text-anchor="middle" fill="#dedcc3" font-size="${tiny ? 9.5 : 11}">${info.status === "Ingen data" ? "ingen data" : `${info.heating ? "● " : ""}mål ${nf(info.tgt, 1)}°`}</text></g>`;
             } else labels += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#6b6b70" font-size="10" letter-spacing="1.6" pointer-events="none">${esc(r.name.toUpperCase())}</text>`;
           }
           return `<div style="margin:${fi ? 16 : one ? 130 : 0}px 0 0 ${one ? 24 : 100}px"><div class="lbl" style="font-size:10.5px;margin-bottom:10px">${esc(f.name)}${fi === 0 ? ` <span style="text-transform:none;letter-spacing:0;color:#6b6b70">· tryk på et farvet rum</span>` : ""}</div>
@@ -3168,12 +3250,12 @@
         ${plan}
       </div>
       <div class="card" style="left:841px;top:0;width:407px;height:404px">
-        <div class="between"><span class="lbl">Valgt rum</span><span class="pill">${si.heating ? "Varmer" : "Hviler"}</span></div>
+        <div class="between"><span class="lbl">Valgt rum</span><span class="pill">${si.status === "Ingen data" ? "Ingen data" : si.heating ? "Varmer" : "Hviler"}</span></div>
         <div style="font-size:24px;font-weight:700;margin-top:4px">${esc(sel?.name || "–")}</div>
         <div class="muted" style="font-size:13px">${esc(sel?.desc || "")}</div>
-        <div class="row" style="align-items:flex-end;gap:10px;margin-top:2px"><span class="big" style="font-size:56px;line-height:1.05">${nf(si.cur, 1)}°</span><span style="color:#dedcc3;font-weight:600;font-size:14px;margin-bottom:14px">${esc(si.status || "")}</span></div>
+        <div class="row" style="align-items:flex-end;gap:10px;margin-top:2px"><span class="big" style="font-size:56px;line-height:1.05">${nf(si.cur, 1)}°</span><span style="color:#dedcc3;font-weight:600;font-size:14px;margin-bottom:14px">${si.status === "Ingen data" ? "Ingen termostat i Home Assistant" : esc(si.status || "")}</span></div>
         <div class="tile between" style="margin-top:6px;padding:12px 14px"><div><div class="k">Måltemperatur</div><div style="font-size:23px;font-weight:700"><span style="color:#c9b866;font-size:14px">●</span> ${nf(si.tgt, 1)}°</div></div>
-          <div class="row" style="gap:10px"><button data-a="room_t" data-v="-0.5" class="btn" style="width:58px;height:58px;font-size:24px;${tempBtn(0, false)};opacity:1">−</button><button data-a="room_t" data-v="0.5" class="btn" style="width:58px;height:58px;font-size:24px;${tempBtn(1, false)};opacity:1">+</button></div></div>
+          <div class="row" style="gap:10px"><button data-a="room_t" data-v="-0.5" class="btn" ${si.tgt == null ? "disabled" : ""} style="width:58px;height:58px;font-size:24px;${tempBtn(0, false)};opacity:${si.tgt == null ? 0.3 : 1}">−</button><button data-a="room_t" data-v="0.5" class="btn" ${si.tgt == null ? "disabled" : ""} style="width:58px;height:58px;font-size:24px;${tempBtn(1, false)};opacity:${si.tgt == null ? 0.3 : 1}">+</button></div></div>
         <div class="between" style="margin-top:10px;font-size:13px"><span class="muted">Seneste døgn</span><span class="muted">${hist.length ? `min ${nf(Math.min(...hist.map((x) => x.v)), 1)}° · max ${nf(Math.max(...hist.map((x) => x.v)), 1)}°` : ""}</span></div>
         ${this.vSpark(hist, si.tgt, 370, 64)}
         <div class="between muted" style="font-size:11.5px;margin-top:2px"><span>-24 t</span><span>-12 t</span><span>nu</span></div>
@@ -3181,7 +3263,7 @@
       <div class="card" style="left:841px;top:413px;width:407px;height:235px">
         <div class="lbl">Hele huset</div>
         <div class="hh" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
-          <div class="tile"><div class="k">Gennemsnit</div><div class="v">${nf(avg, 1)}°</div><div class="k">${all.length} zoner</div></div>
+          <div class="tile"><div class="k">Gennemsnit</div><div class="v">${nf(avg, 1)}°</div><div class="k">${all.length} ${all.length === 1 ? "zone" : "zoner"}</div></div>
           <div class="tile"><div class="k">Varmer nu</div><div class="v"><span style="color:var(--accent)">${heatingRooms.length}</span> <small>/ ${all.length}</small></div><div class="k ellipsis">${esc(heatingRooms.map((x) => x.r.name).join(", ") || "Ingen")}</div></div>
           <div class="tile"><div class="k">Koldeste</div><div class="v">${nf(cold?.i.cur, 1)}°</div><div class="k">${esc(cold?.r.name || "–")}</div></div>
           <div class="tile"><div class="k">Varmeste</div><div class="v">${nf(warm?.i.cur, 1)}°</div><div class="k">${esc(warm?.r.name || "–")}</div></div>
@@ -3389,9 +3471,8 @@
       return `
       <div class="card" style="left:0;top:0;width:411px;height:229px">${this.vPrice(now)}</div>
       <div class="card" style="left:419px;top:0;width:411px;height:229px">
-        <div class="between"><span class="lbl">Seneste døgn</span><span class="muted" style="font-size:12.5px">Eloverblik</span></div>
-        <div style="font-size:13px;color:#ccc;margin-top:12px">${dayTxt}</div>
-        <div class="row" style="align-items:baseline;gap:8px"><span class="big" style="font-size:40px">${nf(total, 1)}</span><span class="muted" style="font-size:16px">kWh</span><span style="font-size:27px;font-weight:700;color:#c9b866;margin-left:12px">${krSum == null ? "" : nf(krSum, 0) + " kr"}</span></div>
+        <div class="between"><span class="lbl">Seneste døgn</span><span class="muted" style="font-size:12.5px">${dayTxt} · Eloverblik</span></div>
+        <div class="row" style="align-items:baseline;gap:8px;margin-top:8px"><span class="big" style="font-size:40px">${nf(total, 1)}</span><span class="muted" style="font-size:16px">kWh</span><span style="font-size:27px;font-weight:700;color:#c9b866;margin-left:12px">${krSum == null ? "" : nf(krSum, 0) + " kr"}</span></div>
         <div style="font-size:13px;color:#ccc;margin-top:8px">Gns. pris betalt <b>${krSum != null && total ? nf(krSum / total, 2) + " kr/kWh" : "–"}</b></div>
         <div style="font-size:13px;color:#ccc;margin-top:4px">Største forbrug kl. ${peak >= 0 ? `${pad(peak)}–${pad(peak + 1)}: <b>${nf(peakV, 1)} kWh</b>` : "–"}</div>
         ${this.vSolar()}
@@ -3411,19 +3492,41 @@
       </div>`;
     }
 
+    // Tal fra Growatt. Findes de valgte sensorer ikke, findes de selv ud fra integrationen growatt_server
+    _solar() {
+      const S = this.cfg.solar || {}, st = this._hass.states, ents = this._hass.entities || {};
+      const by = {};
+      for (const k in ents) if (ents[k].platform === "growatt_server" && st[k]) by[ents[k].translation_key] ??= k;
+      const num = (...ids) => { for (const id of ids) { const v = id && st[id] ? this.n(id) : null; if (v != null) return v; } return null; };
+      const watt = (id) => { const v = num(id); return v != null && /kw/i.test(st[id].attributes?.unit_of_measurement || "") ? v * 1000 : v; };
+      const w = (k) => watt(by[k]);
+      const p1 = w("mix_wattage_pv_1"), p2 = w("mix_wattage_pv_2");
+      const time = by.mix_last_update ? new Date(st[by.mix_last_update].state) : null;
+      return {
+        // Panelerne hver for sig er mest præcise; den samlede sensor viser 0 ved lidt lys
+        now: watt(S.power) ?? (p1 != null || p2 != null ? (p1 || 0) + (p2 || 0) : w("mix_wattage_pv_all") ?? w("total_output_power")),
+        today: num(S.today, by.mix_solar_generation_today, by.total_energy_today),
+        soc: num(by.mix_statement_of_charge), charge: w("mix_battery_charge"), discharge: w("mix_battery_discharge_w"),
+        out: w("mix_export_to_grid"), in: w("mix_import_from_grid"),
+        sold: num(by.mix_export_to_grid_today),
+        old: time && !isNaN(time) && Date.now() - time > 2 * 3600000 ? time : null,
+      };
+    }
+
     vSolar() {
       const S = this.cfg.solar || {};
       if (!S.enabled) return "";
-      const pst = this.s(S.power);
-      let kw = this.n(S.power);
-      if (kw != null && !/kw/i.test(pst?.attributes?.unit_of_measurement || "")) kw = kw / 1000;
-      const today = this.n(S.today);
-      const exp = this.n(S.export);
-      if (kw == null && today == null && exp == null) return "";
-      return `<div style="position:absolute;left:18px;right:18px;bottom:14px;display:flex;align-items:center;gap:14px;font-size:13px;color:#ccc;border-top:1px solid #2c2c2e;padding-top:9px;white-space:nowrap">
-        <span style="color:#c9b866">☀ <b style="color:#eee">${esc(S.label || "Solceller")}</b></span>
-        <span>nu <b>${nf(kw, 1)} kW</b></span><span>i dag <b>${nf(today, 1)} kWh</b></span>${exp != null ? `<span>solgt <b>${nf(exp, 1)} kWh</b></span>` : ""}
-        ${exp == null ? `<span class="muted" style="margin-left:auto;font-size:11.5px">${esc(S.source || "")}</span>` : ""}</div>`;
+      const G = this._solar(), exp = this.n(S.export);
+      if (G.now == null && G.today == null && G.soc == null && exp == null) return "";
+      const kw = (v) => (v == null ? "–" : v < 1000 ? `${nf(v, 0)} W` : `${nf(v / 1000, 1)} kW`);
+      const on = (v) => v != null && v >= 10; // småstrøm er støj
+      const bat = on(G.charge) ? `lader ${kw(G.charge)}` : on(G.discharge) ? `giver ${kw(G.discharge)}` : "hviler";
+      const net = on(G.out) ? `sælger <b>${kw(G.out)}</b>` : on(G.in) ? `køber <b>${kw(G.in)}</b>` : "";
+      const old = G.old ? `<span style="color:#d79a9f">data ${sameDay(G.old, new Date()) ? "" : `${G.old.getDate()}/${G.old.getMonth() + 1} `}kl. ${hhmm(G.old)}</span>` : "";
+      const line = (a) => `<div class="row" style="gap:14px;height:19px">${a.filter(Boolean).join("")}</div>`;
+      return `<div style="position:absolute;left:18px;right:18px;bottom:8px;font-size:13px;color:#ccc;border-top:1px solid #2c2c2e;padding-top:5px;white-space:nowrap">
+        ${line([`<span style="color:#c9b866">☀ <b style="color:#eee">${esc(S.label || "Solceller")}</b></span>`, `<span>nu <b>${kw(G.now)}</b></span>`, `<span>i dag <b>${nf(G.today, 1)} kWh</b></span>`, G.soc == null && exp != null ? `<span>solgt <b>${nf(exp, 1)} kWh</b></span>` : ""])}
+        ${G.soc == null ? "" : line([`<span>Batteri <b>${nf(G.soc, 0)} %</b> · ${bat}</span>`, old || (net ? `<span>${net}</span>` : ""), G.sold != null && !old ? `<span>solgt i dag <b>${nf(G.sold, 1)}</b></span>` : ""])}</div>`;
     }
 
     pCal(now) {
@@ -3470,7 +3573,7 @@
       const head = `<div class="between" style="height:36px"><div class="row" style="gap:12px;align-items:baseline;min-width:0;padding-left:${inset}px"><span class="caltitle" style="font-size:${view === "plan" ? 28 : 23}px;line-height:36px">${title}</span><span class="ellipsis" style="font-size:15px;color:#e9e3cf;text-shadow:0 1px 6px rgba(0,0,0,.5)">${moodTxt || (view === "week" ? [] : ["Vintertid ❄️","Vinter · vintergækker","Forår på vej 🌱","Forår · blomstring 🌸","Lyse maj-dage 🌼","Sommer ved vandet ⛵","Sommerferie ☀️","Sensommer · høst 🌾","Æblehøst 🍎","Efterår 🍂","November-hygge 🕯️","Juletid ✨"])[(sd || now).getMonth()] || ""}</span></div>
           <div class="row" style="gap:6px">${seg("plan", "Plan")}${seg("month", "Måned")}${seg("week", "Uge")}${seg("day", "Dag")}
           <span style="width:8px"></span><button data-a="calnav" data-v="-1" class="btn" style="width:44px;height:34px">‹</button><button data-a="caltoday" class="btn" style="height:34px;padding:0 12px;font-size:13.5px">I dag</button><button data-a="calnav" data-v="1" class="btn" style="width:44px;height:34px">›</button></div></div>
-        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:${view === "plan" ? 128 : 0}px"><span class="muted ellipsis" style="margin-right:auto;min-width:0;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">Tryk på en tom plads for en ny aftale · tryk på en aftale for at rette den</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" class="calbtn" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}${this._vacPeople().length ? `<button data-a="vacation" class="calbtn" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #8fb3ad;background:rgba(109,136,131,.22);color:#d3e3dc">🏖️ Ferie</button>` : ""}</div>`;
+        <div class="row" style="gap:8px;margin-top:10px;min-height:34px;justify-content:flex-end;padding-right:${view === "plan" ? 128 : 0}px"><span class="muted ellipsis" style="margin-right:auto;min-width:0;padding-left:${inset}px;font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.7)">${this.vEvMiss() || "Tryk på en tom plads for en ny aftale · tryk på en aftale for at rette den"}</span>${(this.cfg.calendar.plan_columns || []).filter((c) => c && c.hours).map((c) => `<button data-a="timesheet" data-v="${esc(c.name)}" class="calbtn" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #b7ae66;background:rgba(183,174,102,.16);color:#e8dfa6;height:34px">${c.icon || "🕒"} Timer · ${esc(c.name)}</button>`).join("")}${this._vacPeople().length ? `<button data-a="vacation" class="calbtn" style="white-space:nowrap;flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;border:1.5px solid #8fb3ad;background:rgba(109,136,131,.22);color:#d3e3dc">🏖️ Ferie</button>` : ""}</div>`;
 
       // ---- tidsgitter (uge/dag)
       const grid = (days, height) => {
@@ -5336,6 +5439,7 @@
       const y0 = new Date(mo.getFullYear(), 0, 1);
       const end = new Date(mo.getFullYear(), mo.getMonth() + 1, 1);
       const out = [];
+      let failed = false;
       for (const cal of cals) {
         try {
           const evs = await this._hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(y0.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
@@ -5343,10 +5447,13 @@
             if (e.start?.date) continue;
             out.push({ title: e.summary || "", start: new Date(e.start.dateTime), end: new Date(e.end.dateTime), cal, uid: e.uid, rid: e.recurrence_id, rrule: e.rrule, desc: e.description || "" });
           }
-        } catch (err) {}
+        } catch (err) {
+          console.warn("Familieskærm: timer", cal, err);
+          failed = true;
+        }
       }
       out.sort((a, b) => a.start - b.start);
-      this.data.ts = { key: `${this.ui.tsName}|${mo.getTime()}`, evs: out };
+      this.data.ts = { key: `${this.ui.tsName}|${mo.getTime()}`, evs: out, failed };
       this._render();
     }
     vTimesheet() {
@@ -5371,6 +5478,7 @@
           <div class="tile"><div class="k">Planlagt i ${MONTHS[mo.getMonth()]}</div><div class="v">${hcell(mTot.p)}</div></div>
           <div class="tile"><div class="k">Faktisk i ${MONTHS[mo.getMonth()]}</div><div class="v">${hcell(mTot.f)}</div></div>
           <div class="tile"><div class="k">Saldo i år (til i dag)</div><div class="v" style="color:${ytd.d > 0 ? "#e3d68e" : ytd.d < 0 ? "#a9c8d6" : "#eee"}">${fmtDiff(ytd.d)}</div></div></div>
+        ${ready && ts.failed ? `<div style="color:#e6bcc0;font-weight:600;margin-bottom:10px">⚠ Kalenderen kunne ikke hentes. Timerne er ikke rigtige lige nu.</div>` : ""}
         ${!ready ? `<div class="muted">Henter vagter …</div>` : `
         <div class="row" style="padding:0 4px 6px;font-size:11.5px;letter-spacing:1px;color:#8e8e93"><span style="flex:1.3">UGE</span><span style="flex:1;text-align:right">PLANLAGT</span><span style="flex:1;text-align:right">FAKTISK</span><span style="flex:1.2;text-align:right">OVER / UNDER</span></div>
         ${Object.keys(weeks).map((w) => row(`Uge ${w}`, sum(weeks[w]))).join("")}
@@ -5484,7 +5592,7 @@
           .join("")}</div>
         <div class="row"><input name="date" type="date" value="${iso}" data-prev="${iso}" required><span class="vaconly muted" style="margin-bottom:10px;white-space:nowrap">til og med</span><input class="vaconly" name="dend" type="date" value="${iso}"><input class="aptonly" name="time" type="time" placeholder="Fra"><input class="aptonly" name="tend" type="time" placeholder="Til"></div>
         <div class="vaconly muted" style="font-size:12px;margin:-4px 0 8px">Kun hverdage tæller. Weekender og helligdage trækkes ikke fra.</div>
-        <div class="aptonly"><div class="muted" style="font-size:12px;margin:-4px 0 8px">Uden klokkeslæt bliver det en heldagsaftale. Uden sluttid varer den en time.</div>
+        <div class="aptonly"><div class="muted" style="font-size:12px;margin:-4px 0 8px">Uden klokkeslæt bliver det en heldagsaftale. Uden sluttid varer den en time. Er sluttiden før starttiden, slutter den næste dag.</div>
         <div class="row" style="gap:8px;align-items:center"><span class="muted" style="font-size:12.5px;width:64px">Gentag</span>
           <select name="rep" style="flex:1.4;margin:0">${[["", "Ingen gentagelse"], ["FREQ=DAILY", "Hver dag"], ["FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "Hverdage (man–fre)"], ["FREQ=WEEKLY", "Hver uge"], ["FREQ=WEEKLY;INTERVAL=2", "Hver 2. uge"], ["FREQ=MONTHLY", "Hver måned (samme dato)"], ["MONTHLY_POS", "Hver måned (fx 2. tirsdag)"], ["FREQ=YEARLY", "Hvert år"]].map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
           <select name="repend" style="flex:1;margin:0"><option value="">Uden slut</option><option value="count">Antal gange …</option><option value="until">Indtil dato …</option></select></div>
@@ -6965,7 +7073,8 @@
           const s = new Date(`${date}T${time}`);
           const tend = fd.get("tend");
           let en = tend ? new Date(`${date}T${tend}`) : new Date(s.getTime() + 60 * 60000);
-          if (en <= s) en = new Date(s.getTime() + 60 * 60000);
+          if (+en === +s) en = new Date(s.getTime() + 60 * 60000);
+          else if (en < s) en.setDate(en.getDate() + 1); // hen over midnat
           const loc = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
           data.start_date_time = loc(s);
           data.end_date_time = loc(en);
@@ -6975,29 +7084,33 @@
           data.start_date = date;
           data.end_date = `${en.getFullYear()}-${pad(en.getMonth() + 1)}-${pad(en.getDate())}`;
         }
-        this.ui.dialog = null;
+        const btn = form.querySelector('[type="submit"]');
+        btn.disabled = true;
         this.shadowRoot.activeElement?.blur?.();
-        let rep = fd.get("rep") || "";
-        if (rep) {
-          const sd0 = new Date(`${date}T${time || "00:00"}`);
-          if (rep === "MONTHLY_POS") {
-            const n = Math.ceil(sd0.getDate() / 7);
-            rep = `FREQ=MONTHLY;BYDAY=${n >= 5 ? -1 : n}${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][sd0.getDay()]}`;
-          }
-          const n = parseInt(fd.get("repn"), 10), u = fd.get("repuntil");
-          if (n > 0) rep += `;COUNT=${n}`;
-          else if (u) rep += `;UNTIL=${u.replace(/-/g, "")}${time ? "T235959" : ""}`;
-          const ev = { summary: title, rrule: rep };
-          if (data.location) ev.location = data.location;
-          if (time) { ev.dtstart = isoTz(new Date(data.start_date_time.replace(" ", "T"))); ev.dtend = isoTz(new Date(data.end_date_time.replace(" ", "T"))); }
-          else { ev.dtstart = data.start_date; ev.dtend = data.end_date; }
-          try {
+        let rep = fd.get("rep") || "", done = "Aftalen er oprettet";
+        try {
+          if (rep) {
+            const sd0 = new Date(`${date}T${time || "00:00"}`);
+            if (rep === "MONTHLY_POS") {
+              const n = Math.ceil(sd0.getDate() / 7);
+              rep = `FREQ=MONTHLY;BYDAY=${n >= 5 ? -1 : n}${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][sd0.getDay()]}`;
+            }
+            const n = parseInt(fd.get("repn"), 10), u = fd.get("repuntil");
+            if (n > 0) rep += `;COUNT=${n}`;
+            else if (u) rep += `;UNTIL=${u.replace(/-/g, "")}${time ? "T235959" : ""}`;
+            const ev = { summary: title, rrule: rep };
+            if (data.location) ev.location = data.location;
+            if (time) { ev.dtstart = isoTz(new Date(data.start_date_time.replace(" ", "T"))); ev.dtend = isoTz(new Date(data.end_date_time.replace(" ", "T"))); }
+            else { ev.dtstart = data.start_date; ev.dtend = data.end_date; }
             await this._hass.callWS({ type: "calendar/event/create", entity_id: data.entity_id, event: ev });
-            this._toast("Gentagen aftale oprettet");
-          } catch (e) {
-            this._toast("Kunne ikke oprette: " + (e.message || e.code || "fejl"));
-          }
-        } else await this.call("calendar", "create_event", data);
+            done = "Gentagen aftale oprettet";
+          } else await this._hass.callService("calendar", "create_event", data);
+        } catch (e) {
+          btn.disabled = false;
+          return void this._toast("Kunne ikke oprette: " + (e.message || e.code || "fejl")); // formularen bliver stående
+        }
+        this.ui.dialog = null;
+        this._toast(done);
         await this._loadEvents();
       } else if (f === "evedit") {
         const ev = this.ui.editEv, allDay = !!vac || !!fd.get("allday");
