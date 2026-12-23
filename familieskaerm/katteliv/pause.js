@@ -150,7 +150,8 @@ export default (K) => {
       if (chance(0.5)) { const e = vælg(l); e.kig = { x: e.x, y: e.y }; yield 1; e.side = vælg([-1, 1]); e.blinke = 0.45; yield 1.6; e.kig = null; } yield rnd(4, 12); for (const e of l) { e.mål = 0; yield rnd(0.2, 1.4); }
     }
     *smil() { // øjnene viser sig at høre til nogen
-      const n = vælg(["vink", "favn", "wow"]); if (!(yield* this.hent(n))) return; const m = K.PAUSEKATTE[n], k = 0.72, s = this.fri(m.w * k * 0.55, m.h * k * 0.5); if (!s) return;
+      const lille = /^(lur|wow|kig|sov|strut|spring|forskraekket|hat|gaver)$/, fremme = this.figurer.map((f) => f.navn); // der er kun to store og en lille, så ingen må være to steder
+      const n = !fremme.length ? vælg(["vink", "favn", "wow"]) : fremme.includes("bunke") ? null : fremme.some((e) => lille.test(e)) ? (fremme.length < 2 ? "vink" : null) : "wow"; if (!n || !(yield* this.hent(n))) return; const m = K.PAUSEKATTE[n], k = 0.72, s = this.fri(m.w * k * 0.55, m.h * k * 0.5); if (!s) return;
       const f = new Figur(this, n, s[0], { y: s[1] + m.h * k * 0.5, luft: true, op: 1, k, lys: 0, kunØjne: 1, vend: s[0] > this.W / 2 !== /favn|wow/.test(n) }); f.holdLukket = true; f.lukket = 1; f.lys = 1; yield 0.3; f.holdLukket = false; yield rnd(3, 5);
       yield* f.over(1.8, (t) => (f.kunØjne = 1 - t)); yield 1.6; yield* f.vip(2, 0.03); f.holdLukket = true; yield 1.3; f.holdLukket = false; yield 1.2; yield* f.over(2, (t) => (f.kunØjne = t)); yield rnd(1.5, 3); f.holdLukket = true; yield 0.4; f.væk();
     }
@@ -181,7 +182,7 @@ export default (K) => {
       }; step();
     }
     trin(dt) {
-      if (!this.scene && (this.næste -= dt) < 0) { const n = this.optrin(); this.forrige = n; this.scene = this.kør(this[n]()); }
+      if (!this.scene && !(this.bag && this.forrigeBag === "smil") && (this.næste -= dt) < 0) { const n = this.optrin(); this.forrige = n; this.scene = this.kør(this[n]()); }
       if (!this.bag && (this.næsteBag -= dt) < 0) { const n = this.bagved(); this.forrigeBag = n; this.bag = this.kør(this[n]()); }
       for (const o of this.opg.slice()) if (o.trin(dt)) this.opg.splice(this.opg.indexOf(o), 1);
       if (this.scene && !this.opg.includes(this.scene)) { this.scene = null; this.næste = this.nat ? rnd(120, 400) : rnd(5, 22); }
