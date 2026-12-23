@@ -9,4 +9,6 @@ await fresh("katteliv/index.js").catch((e) => console.warn("Familieskærm: katte
 await fresh("robotter.js").catch((e) => console.warn("Familieskærm: robotter.js", e));
 // Kamerahistorik er et tillæg. Uden det skjules undersiden Historik.
 await fresh("kamerahistorik.js").catch((e) => console.warn("Familieskærm: kamerahistorik.js", e));
+// Spotify og radio. Uden den viser fanen Spotify en besked.
+await fresh("musik.js").catch((e) => console.warn("Familieskærm: musik.js", e));
 await fresh("familieskaerm.js");
