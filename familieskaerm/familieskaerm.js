@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.13.1";
+  const VERSION = "1.14";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1250,6 +1250,8 @@
     bulb: (s) => svg(`<path fill="currentColor" d="M12 2.5a7 7 0 0 0-4.2 12.6c.7.5 1.2 1.3 1.2 2.2v.7h6v-.7c0-.9.5-1.7 1.2-2.2A7 7 0 0 0 12 2.5zM9 19.5h6v.5a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z"/>`, s),
     thermo: (s) =>
       svg(`<path fill="currentColor" d="M9.5 4.5a2.5 2.5 0 0 1 5 0v8.7a4.6 4.6 0 1 1-5 0z"/>`, s),
+    meter: (s) => // måler: strøm, varme, fjernvarme og vand samlet
+      svg(`<path fill="currentColor" fill-rule="evenodd" d="M12 3.6A10 10 0 0 0 4.2 19.9c.4.4.9.6 1.4.6h12.8c.5 0 1-.2 1.4-.6A10 10 0 0 0 12 3.6zM12 6.1a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM5.9 12.4a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM18.1 12.4a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM7.7 8.1a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM17.3 8.5l-3.3 6.3a2.3 2.3 0 1 1-1.5-1.1z"/>`, s),
     bolt: (s) => svg(`<path fill="currentColor" d="M13.5 2 4.5 13.6h6.2L9.6 22l9.4-12.4h-6.3z"/>`, s),
     cal: (s) =>
       svg(
@@ -2685,7 +2687,7 @@
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
-        <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "bolt" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "meter" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
       const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
       let html = "";
