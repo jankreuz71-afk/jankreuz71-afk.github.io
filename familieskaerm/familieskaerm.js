@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.95";
+  const VERSION = "0.95.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1182,8 +1182,8 @@
   const I = {
     net: (s) =>
       svg(`<path fill="currentColor" d="M12 4.5c3.6 0 6.9 1.4 9.4 3.7l-1.6 1.7A11.3 11.3 0 0 0 12 6.8c-2.9 0-5.6 1.1-7.8 3.1L2.6 8.2A13.6 13.6 0 0 1 12 4.5zm0 4.6c2.4 0 4.5.9 6.2 2.4l-1.6 1.7A6.7 6.7 0 0 0 12 11.4c-1.7 0-3.3.7-4.6 1.8l-1.6-1.7A9 9 0 0 1 12 9.1zm0 4.6c1.1 0 2.2.4 3 1.2L12 18l-3-3.1c.8-.8 1.9-1.2 3-1.2z"/>`, s),
-    house: (s) =>
-      svg(`<path fill="currentColor" fill-rule="evenodd" d="M4 7.5A2.5 2.5 0 0 1 6.5 5h8A2.5 2.5 0 0 1 17 7.5v1.3l3.4-2.1A1 1 0 0 1 22 7.6v8.8a1 1 0 0 1-1.6.9L17 15.2v1.3a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 4 16.5z"/>`, s),
+    house: (s) => // skjold med wifi: tryghed (kameraer) + netværk samlet
+      svg(`<path fill="currentColor" fill-rule="evenodd" d="M12 2 4 5.2v6.3c0 4.9 3.4 9.2 8 10.5 4.6-1.3 8-5.6 8-10.5V5.2zM12 13.7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8.82 12.02A4.5 4.5 0 0 1 15.18 12.02L14.12 13.08A3 3 0 0 0 9.88 13.08zM6.70 9.90A7.5 7.5 0 0 1 17.30 9.90L16.24 10.96A6 6 0 0 0 7.76 10.96z"/>`, s),
     appl: (s) => // opvaskemaskine: knapper, lågekant og vanddråbe
       svg(`<path fill="currentColor" fill-rule="evenodd" d="M6 2.5h12a2 2 0 0 1 2 2v2.7H4V4.5a2 2 0 0 1 2-2zM7.3 3.8a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zM10.8 3.8a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zM4 8.7h16v10.8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 10.4c-1.7 2.2-3 3.9-3 5.6a3 3 0 0 0 6 0c0-1.7-1.3-3.4-3-5.6z"/>`, s),
     home: (s) => svg(`<path fill="currentColor" d="M3 11.2 12 3.5l9 7.7V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1z"/>`, s),
