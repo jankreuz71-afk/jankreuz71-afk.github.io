@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.02";
+  const VERSION = "1.03";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2700,9 +2700,9 @@
       return best;
     }
 
-    // Glidende farve fra billig/lidt (mørkegrøn) over grøn og en smal gul overgang til dyr/meget (rød)
+    // Dæmpet skala: det laveste er støvet grønt, det normale grågrønt, og kun det høje bliver rødbrunt
     _scaleStops() {
-      return [[0, [52, 108, 80]], [0.28, [88, 146, 110]], [0.5, [136, 178, 134]], [0.54, [198, 172, 118]], [0.61, [194, 104, 94]], [1, [178, 72, 84]]];
+      return [[0, [91, 138, 120]], [0.25, [102, 124, 117]], [0.6, [115, 128, 122]], [0.75, [147, 112, 109]], [1, [170, 95, 103]]];
     }
     _priceColor(list) {
       const stops = this._scaleStops();
@@ -2754,7 +2754,7 @@
         if (high || marks.low.includes(i)) {
           // Mærket står over den højeste af søjlen og dens naboer, så det aldrig ligger oven i en søjle
           const y = Math.max(...[i - 1, i, i + 1].filter((j) => bars[j]).map((j) => barH(bars[j].p)));
-          html += `<div style="position:absolute;left:clamp(13px,${(i + 0.37) * w}%,calc(100% - 13px));bottom:${24 + y}px;transform:translateX(-50%);font-size:11.5px;line-height:14px;font-weight:700;z-index:1;color:${high ? "#e3a9a6" : "#a9d2bb"}">${nf(b.p, 2)}</div>`;
+          html += `<div style="position:absolute;left:clamp(13px,${(i + 0.37) * w}%,calc(100% - 13px));bottom:${24 + y}px;transform:translateX(-50%);font-size:11.5px;line-height:14px;font-weight:700;z-index:1;color:${color(b.p, 0.35)}">${nf(b.p, 2)}</div>`;
         }
         html += `<div style="position:absolute;left:${i * w}%;width:${w * 0.74}%;bottom:22px;height:${hh}px;background:${col};border-radius:4px"></div>`;
         if (b.t.getTime() === curH)
