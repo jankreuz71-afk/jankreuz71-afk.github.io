@@ -1,6 +1,6 @@
 /*
  * Familieskærm – Jukebox
- * Samme musik, kø, søgning og radio som Spotify-siden (musik.js), men vist som en jukebox med neonrør,
+ * Samme musik, kø, søgning og radio som Spotify-siden (musik.js), men vist som en jukebox med lysrør, krom og mursten,
  * pladespiller og rum, der tændes og slukkes. Indlæses af loader.js efter musik.js.
  */
 (() => {
@@ -18,132 +18,149 @@
   ];
   const BOX = svg('<rect x="6" y="3" width="12" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01" stroke-width="2.6"/>', 20);
 
-  // ---- kabinettet: rør, krom og træ tegnet i ét stillestående billede
-  const ARCH = "M31 236 C31 92 150 31 330 31 H918 C1098 31 1217 92 1217 236";
-  const FOOT = "M31 560 C31 632 70 653 140 653 H1108 C1178 653 1217 632 1217 560";
-  const tube = (d, g) =>
-    `<path d="${d}" stroke="url(#${g})" stroke-width="58" opacity=".13"/><path d="${d}" stroke="url(#${g})" stroke-width="48" opacity=".2"/>
-     <path d="${d}" stroke="#1a0f0a" stroke-width="40"/><path d="${d}" stroke="url(#jkChrome)" stroke-width="37"/><path d="${d}" stroke="#140d12" stroke-width="31"/>
-     <path d="${d}" stroke="url(#${g})" stroke-width="27"/><path d="${d}" stroke="#fff" stroke-width="13" opacity=".28"/><path d="${d}" stroke="#fff" stroke-width="5" opacity=".75"/>`;
+  // ---- kabinettet: mursten, mahogni, lysrør og krom tegnet i ét stillestående billede
+  const FRAME = "M91 690 V262 C91 100 190 38 380 38 H868 C1058 38 1157 100 1157 262 V690";
+  const tube = `<path d="${FRAME}" stroke="#000" stroke-width="76" opacity=".45"/><path d="${FRAME}" stroke="url(#jkWood)" stroke-width="66"/>
+    <path d="${FRAME}" stroke="#120603" stroke-width="50"/><path d="${FRAME}" stroke="url(#jkChrome)" stroke-width="47"/><path d="${FRAME}" stroke="#2a0d05" stroke-width="42"/>
+    <path d="${FRAME}" stroke="url(#jkEdge)" stroke-width="39"/><path d="${FRAME}" stroke="url(#jkGlow)" stroke-width="29"/><path d="${FRAME}" stroke="#fffbe6" stroke-width="20" opacity=".45"/>
+    <path d="${FRAME}" stroke="#d9621c" stroke-width="9" opacity=".65"/><path d="${FRAME}" stroke="#7d1d0b" stroke-width="5"/>`;
   const band = (x, y, rot = 0) =>
-    `<g transform="translate(${x} ${y}) rotate(${rot})">${[-15, 0, 15].map((o) => `<rect x="-25" y="${o - 6}" width="50" height="12" rx="5" fill="url(#jkBand)" stroke="#2b2320" stroke-width="1"/>`).join("")}</g>`;
+    `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-29" y="-25" width="58" height="50" rx="4" fill="#1b0905"/><rect x="-24" y="-12" width="48" height="24" fill="url(#jkRed)"/>${[-20, 0, 20].map((o) => `<rect x="-31" y="${o - 5.5}" width="62" height="11" rx="5" fill="url(#jkBand)" stroke="#1d1512"/>`).join("")}</g>`;
   const stops = (l) => l.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("");
-  const CABINET = `<svg class="cab" viewBox="0 0 1248 684" width="1248" height="684" fill="none" aria-hidden="true"><defs>
-    <linearGradient id="jkTop" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="1228" y2="0">${stops([[0, "#35c6ff"], [0.09, "#4a7dff"], [0.2, "#ff4fd0"], [0.36, "#8d4bff"], [0.5, "#2b5cff"], [0.64, "#8d4bff"], [0.8, "#ff4fd0"], [0.91, "#4a7dff"], [1, "#35c6ff"]])}</linearGradient>
-    <linearGradient id="jkSide" gradientUnits="userSpaceOnUse" x1="0" y1="236" x2="0" y2="560">${stops([[0, "#ffb52e"], [0.3, "#ff8a1f"], [0.52, "#ff3f8e"], [0.72, "#ff8a1f"], [1, "#ffc23d"]])}</linearGradient>
-    <linearGradient id="jkFoot" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="1228" y2="0">${stops([[0, "#38b6ff"], [0.1, "#ff4fd0"], [0.3, "#ff9a2e"], [0.5, "#38b6ff"], [0.7, "#ff9a2e"], [0.9, "#ff4fd0"], [1, "#38b6ff"]])}</linearGradient>
-    <linearGradient id="jkChrome" x1="0" y1="0" x2="1" y2="1">${stops([[0, "#f3e3d0"], [0.3, "#8f6a4a"], [0.55, "#f7e9d8"], [0.8, "#6e4c36"], [1, "#e8cfb4"]])}</linearGradient>
-    <linearGradient id="jkBand" x1="0" y1="0" x2="1" y2="0">${stops([[0, "#6b5a50"], [0.25, "#fff6ea"], [0.5, "#a08a7a"], [0.75, "#fffaf2"], [1, "#5b4a42"]])}</linearGradient>
-    <linearGradient id="jkIn" x1="0" y1="0" x2="0" y2="1">${stops([[0, "#1c0f1e"], [0.4, "#0b0d1a"], [1, "#160c12"]])}</linearGradient></defs>
-    <path d="M31 236 C31 92 150 31 330 31 H918 C1098 31 1217 92 1217 236 V560 C1217 632 1178 653 1108 653 H140 C70 653 31 632 31 560 Z" fill="url(#jkIn)"/>
-    ${tube(ARCH, "jkTop")}${tube(FOOT, "jkFoot")}${tube("M31 236 V560", "jkSide")}${tube("M1217 236 V560", "jkSide")}
-    ${band(31, 236)}${band(1217, 236)}${band(31, 556)}${band(1217, 556)}${band(300, 32, 90)}${band(948, 32, 90)}</svg>`;
+  // Fire skifter mursten, der gentages. Hver sten har sin egen tone
+  const BRICKS = [0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) => {
+    const x = c * 66 - (r % 2) * 33, tone = ["#6b2f1d", "#5a2516", "#7a3822", "#4c1f14", "#63291a", "#70331f"][(r * 7 + c * 5) % 6];
+    return [x, ...(c === 0 && r % 2 ? [x + 264] : [])].map((X) => `<rect x="${X + 1.5}" y="${r * 24 + 1.5}" width="63" height="21" rx="2" fill="${tone}"/><path d="M${X + 3} ${r * 24 + 3}h60" stroke="#c4774f" stroke-opacity=".28" stroke-width="1.5"/><path d="M${X + 3} ${r * 24 + 21.5}h60" stroke="#000" stroke-opacity=".35" stroke-width="2"/>`).join("");
+  }).join("")).join("");
+  const star = Array.from({ length: 16 }, (_, i) => { const a = (i * Math.PI) / 8, r = i % 2 ? 9 : 21; return `${(624 + r * Math.sin(a)).toFixed(1)},${(639 - r * Math.cos(a)).toFixed(1)}`; }).join(" ");
+  const CABINET = `<svg class="cab" viewBox="-16 -8 1280 704" width="1280" height="704" fill="none" aria-hidden="true"><defs>
+    <pattern id="jkBrick" width="264" height="96" patternUnits="userSpaceOnUse" patternTransform="translate(0 -8)"><rect width="264" height="96" fill="#1c0d08"/>${BRICKS}</pattern>
+    <radialGradient id="jkLamp" gradientUnits="userSpaceOnUse" cx="624" cy="330" r="760">${stops([[0, "#ffb45a"], [0.72, "#ff9a3d"], [1, "#000"]]).replace(/\/>/g, ' stop-opacity=".22"/>')}</radialGradient>
+    <linearGradient id="jkDim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c0504" stop-opacity=".9"/><stop offset=".12" stop-color="#0c0504" stop-opacity=".25"/><stop offset=".6" stop-color="#0c0504" stop-opacity=".2"/><stop offset="1" stop-color="#0c0504" stop-opacity=".85"/></linearGradient>
+    <linearGradient id="jkWood" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="690">${stops([[0, "#6a2a16"], [0.3, "#3d140b"], [0.6, "#54200f"], [1, "#260b06"]])}</linearGradient>
+    <linearGradient id="jkEdge" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="690">${stops([[0, "#f08a35"], [0.36, "#ee7d2c"], [0.42, "#b9a648"], [0.75, "#d99a35"], [1, "#e0702a"]])}</linearGradient>
+    <linearGradient id="jkGlow" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="690">${stops([[0, "#ffe9b8"], [0.2, "#ffd9a0"], [0.36, "#ffc285"], [0.43, "#dfe6a0"], [0.62, "#f6eaa6"], [0.82, "#ffe19a"], [1, "#ffb765"]])}</linearGradient>
+    <linearGradient id="jkChrome" x1="0" y1="0" x2="1" y2="1">${stops([[0, "#f6efe4"], [0.3, "#6d6058"], [0.55, "#fffaf0"], [0.8, "#574a43"], [1, "#d9cfc2"]])}</linearGradient>
+    <linearGradient id="jkBand" x1="0" y1="0" x2="0" y2="1">${stops([[0, "#fffdf6"], [0.35, "#b9aea2"], [0.55, "#4b403a"], [0.8, "#d8cec2"], [1, "#6a5d55"]])}</linearGradient>
+    <linearGradient id="jkRed" x1="0" y1="0" x2="1" y2="0">${stops([[0, "#6d0b08"], [0.5, "#f0392a"], [1, "#6d0b08"]])}</linearGradient>
+    <radialGradient id="jkDome" gradientUnits="userSpaceOnUse" cx="624" cy="150" r="430" gradientTransform="matrix(1 0 0 .3 0 105)">${stops([[0, "#ffd77a"], [0.45, "#b8701f"], [1, "#2a1007"]])}</radialGradient>
+    <linearGradient id="jkIn" x1="0" y1="0" x2="0" y2="1">${stops([[0, "#3a170b"], [0.3, "#1d0b06"], [1, "#160804"]])}</linearGradient>
+    <pattern id="jkMesh" width="26" height="30" patternUnits="userSpaceOnUse"><path d="M0 0 26 30M26 0 0 30" stroke="#2a1205" stroke-width="5"/><path d="M0 0 26 30M26 0 0 30" stroke="#e9b65a" stroke-width="2.6"/><circle cx="13" cy="15" r="2.6" fill="#ffe7ae"/></pattern>
+    <linearGradient id="jkCloth" gradientUnits="userSpaceOnUse" x1="128" y1="0" x2="1120" y2="0">${stops([[0, "#3a1a08"], [0.25, "#9a5a18"], [0.5, "#e09a35"], [0.75, "#9a5a18"], [1, "#3a1a08"]])}</linearGradient></defs>
+    <rect x="-16" y="-8" width="1280" height="704" fill="url(#jkBrick)"/><rect x="-16" y="-8" width="1280" height="704" fill="url(#jkLamp)"/><rect x="-16" y="-8" width="1280" height="704" fill="url(#jkDim)"/>
+    <path d="${FRAME} Z" fill="url(#jkIn)"/><path d="M126 150 C150 90 240 69 380 69 H868 C1008 69 1098 90 1122 150 Z" fill="url(#jkDome)"/>
+    ${[0, 1, 2, 3].map((i) => `<path d="M${200 + i * 34} 150 C${225 + i * 34} ${96 + i * 8} ${320 + i * 20} ${80 + i * 10} 430 ${80 + i * 10} H818 C${928 - i * 20} ${80 + i * 10} ${1023 - i * 34} ${96 + i * 8} ${1048 - i * 34} 150" stroke="#ffe2a0" stroke-opacity="${0.5 - i * 0.08}" stroke-width="2"/>`).join("")}
+    ${tube}${band(91, 268)}${band(1157, 268)}${band(91, 598)}${band(1157, 598)}
+    <rect x="126" y="609" width="996" height="60" rx="8" fill="url(#jkCloth)"/><rect x="126" y="609" width="996" height="60" rx="8" fill="url(#jkMesh)"/><rect x="127.5" y="610.5" width="993" height="57" rx="7" stroke="url(#jkBand)" stroke-width="3"/>
+    <circle cx="624" cy="639" r="30" fill="#1d0b06" stroke="url(#jkBand)" stroke-width="4"/><circle cx="624" cy="639" r="25" fill="#b81f14"/><polygon points="${star}" fill="#ffd978"/><circle cx="624" cy="639" r="5" fill="#b81f14"/>
+    <rect x="50" y="674" width="1148" height="26" fill="url(#jkWood)"/><path d="M50 675H1198" stroke="url(#jkBand)" stroke-width="3"/>
+    <path d="M556 3 H692 L672 60 H576 Z" fill="#1b0905"/><path d="M566 6 H682 L665 56 H583 Z" fill="url(#jkRed)"/><path d="M572 10H676" stroke="#ffb3a0" stroke-width="3" opacity=".7"/>
+    ${[560, 624, 688].map((x, i) => `<path d="M${x} 2 L${[578, 624, 670][i]} 60" stroke="#1d1512" stroke-width="12" stroke-linecap="round"/><path d="M${x} 2 L${[578, 624, 670][i]} 60" stroke="#efe6da" stroke-width="8" stroke-linecap="round"/><path d="M${x} 2 L${[578, 624, 670][i]} 60" stroke="#7d7068" stroke-width="2"/>`).join("")}</svg>`;
+  // Skriften på skiltet er Pacifico (SIL Open Font License) som kurver, så den er ens på alle skærme
+  const WORD = `<svg viewBox="-4 -96 366 128" width="172" height="60" role="img" aria-label="Jukebox"><path fill="#8f1510" d="M71 -71Q71 -69 70 -63Q69 -56 69 -56Q60 11 32 11Q24 11 19 6Q15 1 15 -6Q15 -18 25 -28Q36 -38 54 -44Q55 -52 56 -57L57 -72Q51 -73 46 -73Q32 -73 26 -70Q19 -67 19 -61Q19 -58 21 -55Q22 -54 22 -53Q22 -51 19 -49Q17 -47 15 -47Q12 -47 10 -50Q7 -55 7 -61Q7 -85 49 -85Q61 -85 71 -82Q77 -81 77 -77Q77 -74 75 -72Q74 -71 71 -71ZM52 -33Q28 -23 28 -7Q28 -4 29 -2Q31 0 34 0Q38 0 43 -7Q48 -15 52 -33ZM79 -14Q79 -22 80 -28Q81 -34 83 -41Q84 -44 86 -45Q88 -47 92 -47Q94 -47 95 -46Q96 -45 96 -44Q96 -43 95 -38Q94 -35 93 -32Q91 -21 91 -18Q91 -16 92 -15Q92 -14 93 -14Q95 -14 97 -17Q99 -20 102 -26Q104 -32 107 -41Q108 -44 109 -45Q111 -47 114 -47Q116 -47 117 -46Q118 -46 118 -44Q118 -42 116 -30Q113 -18 113 -14Q113 -13 114 -12Q114 -10 116 -10Q118 -10 121 -13Q123 -15 128 -21Q129 -22 131 -22Q132 -22 133 -21Q133 -20 133 -18Q133 -14 132 -12Q127 -6 122 -3Q117 0 111 0Q106 0 104 -3Q102 -7 102 -14Q100 -7 97 -3Q93 0 89 0Q85 0 82 -4Q79 -8 79 -14ZM186 -18Q186 -14 184 -12Q180 -6 175 -3Q170 0 164 0Q156 0 152 -4Q147 -8 147 -16Q147 -20 151 -21Q155 -23 157 -25Q159 -27 159 -30Q159 -32 158 -33Q158 -34 156 -34Q154 -34 151 -30Q147 -26 144 -20Q142 -14 140 -8Q139 -3 138 -1Q136 0 133 0Q130 0 128 -2Q127 -4 126 -9Q126 -13 126 -22Q126 -38 129 -55Q132 -71 138 -83Q145 -94 153 -94Q158 -94 161 -90Q164 -86 164 -80Q164 -70 158 -59Q152 -48 138 -34Q138 -28 138 -23Q143 -35 149 -41Q155 -47 161 -47Q166 -47 169 -43Q172 -40 172 -35Q172 -29 169 -25Q166 -20 159 -16Q160 -14 162 -12Q164 -10 167 -10Q170 -10 173 -13Q176 -15 180 -21Q182 -22 183 -22Q184 -22 185 -21Q186 -20 186 -18ZM140 -46Q146 -53 150 -62Q154 -70 154 -78Q154 -81 153 -82Q152 -84 151 -84Q149 -84 147 -79Q145 -74 143 -65Q141 -56 140 -46ZM225 -18Q225 -14 223 -12Q220 -7 213 -3Q206 0 198 0Q188 0 182 -5Q176 -11 176 -21Q176 -28 179 -34Q182 -40 187 -43Q192 -47 199 -47Q205 -47 208 -43Q212 -40 212 -34Q212 -27 207 -22Q202 -17 190 -14Q192 -10 200 -10Q204 -10 210 -13Q216 -16 220 -21Q221 -22 222 -22Q224 -22 224 -21Q225 -20 225 -18ZM188 -22V-22Q194 -23 198 -26Q201 -29 201 -33Q201 -34 200 -36Q199 -37 197 -37Q194 -37 191 -32Q188 -28 188 -22ZM273 -26Q273 -24 272 -22Q272 -21 270 -20Q264 -18 257 -18Q255 -10 249 -5Q244 0 237 0Q227 0 222 -7Q218 -15 218 -30Q218 -42 221 -58Q224 -73 230 -83Q236 -94 245 -94Q250 -94 252 -90Q255 -86 255 -80Q255 -72 252 -64Q249 -55 242 -46Q248 -46 253 -41Q257 -36 258 -28Q262 -29 269 -30Q270 -31 270 -31Q272 -31 272 -29Q273 -28 273 -26ZM231 -40Q238 -52 242 -61Q246 -70 246 -78Q246 -81 245 -82Q244 -84 243 -84Q241 -84 238 -78Q236 -72 234 -62Q232 -52 231 -40ZM246 -20Q243 -22 241 -26Q240 -29 240 -33Q240 -34 240 -37H240Q236 -37 233 -33Q230 -29 230 -22Q230 -16 232 -13Q235 -10 238 -10Q241 -10 243 -13Q245 -15 246 -20ZM318 -26Q318 -21 315 -20Q309 -18 302 -18Q300 -10 294 -5Q289 0 282 0Q276 0 272 -2Q267 -5 265 -10Q263 -15 263 -20Q263 -28 266 -34Q269 -40 274 -43Q279 -47 285 -47Q293 -47 297 -41Q302 -36 303 -28Q308 -29 314 -30Q315 -31 315 -31Q317 -31 317 -29Q318 -28 318 -26ZM291 -20Q288 -22 287 -26Q285 -29 285 -33Q285 -34 285 -36H285Q281 -36 278 -32Q275 -28 275 -21Q275 -16 278 -13Q280 -10 283 -10Q286 -10 288 -13Q290 -15 291 -20ZM371 -18Q371 -14 369 -12Q364 -6 359 -3Q354 0 347 0Q342 0 338 -1Q334 -3 332 -7Q326 0 318 0Q313 0 310 -3Q306 -6 306 -11Q306 -16 309 -19Q311 -22 315 -22Q319 -22 319 -20Q319 -19 319 -17Q318 -14 318 -13Q318 -10 321 -10Q323 -10 325 -12Q326 -15 327 -19Q329 -22 329 -27Q329 -31 328 -33Q327 -36 326 -36Q324 -36 324 -35Q323 -35 323 -33Q322 -32 321 -31Q320 -30 318 -30Q316 -30 314 -31Q313 -33 313 -36Q313 -41 316 -44Q319 -47 324 -47Q328 -47 332 -45Q335 -43 337 -39Q340 -43 344 -45Q347 -47 351 -47Q355 -47 357 -45Q359 -43 359 -39Q359 -35 357 -32Q356 -30 353 -30Q351 -30 350 -31Q349 -32 349 -33Q349 -34 348 -35Q348 -36 347 -36Q346 -36 344 -33Q343 -31 342 -28Q341 -24 341 -20Q341 -15 343 -13Q346 -10 350 -10Q354 -10 357 -13Q360 -15 365 -21Q366 -22 368 -22Q369 -22 370 -21Q371 -20 371 -18Z"/></svg>`;
 
   // Bobler i siderørene. Faste tal, så de ikke hopper ved gentegning
   const bubbles = (x) => Array.from({ length: 7 }, (_, i) => {
-    const s = 5 + ((i * 5) % 7);
-    return `<i style="left:${x - s / 2 + (((i * 7) % 11) - 5)}px;width:${s}px;height:${s}px;animation-duration:${6 + ((i * 3) % 5)}s;animation-delay:-${(i * 1.7).toFixed(1)}s"></i>`;
+    const s = 4 + ((i * 5) % 6);
+    return `<i style="left:${x + (i % 2 ? 6 : -6 - s) + ((i * 3) % 5) - 2}px;width:${s}px;height:${s}px;animation-duration:${6 + ((i * 3) % 5)}s;animation-delay:-${(i * 1.7).toFixed(1)}s"></i>`;
   }).join("");
   const eq = Array.from({ length: 8 }, (_, i) => `<i style="animation-duration:${0.7 + ((i * 5) % 7) / 10}s;animation-delay:-${((i * 3) % 8) / 5}s"></i>`).join("");
-  const valve = `<span class="valve"><i></i></span>`;
 
+  // Lister og faner er trykte titelstrimler som i en rigtig jukebox: mørk skrift på creme
   const CSS = `
-  .juke { --ice:#5fe3ff; --go:#4dff9a; color:#f5f7ff; height:684px; bottom:auto; }
-  .juke .wall { position:absolute; left:-16px; right:-16px; top:-8px; height:704px; background:
-    radial-gradient(420px 300px at 6% 12%, rgba(255,130,50,.32), transparent 70%), radial-gradient(420px 300px at 94% 12%, rgba(255,130,50,.32), transparent 70%),
-    linear-gradient(180deg, rgba(14,14,15,1) 0, rgba(14,14,15,0) 9%, rgba(14,14,15,0) 92%, rgba(14,14,15,1) 100%),
-    repeating-linear-gradient(90deg, #2c1710 0 44px, #150a07 44px 54px); }
-  .juke .cab { position:absolute; left:0; top:0; }
-  .juke .bub { position:absolute; left:0; top:250px; width:1248px; height:296px; overflow:hidden; pointer-events:none; }
-  .juke .bub i { position:absolute; bottom:-14px; border-radius:50%; background:rgba(255,255,255,.75); animation:jkUp linear infinite; }
-  @keyframes jkUp { 0% { transform:translateY(0); opacity:0; } 12% { opacity:.9; } 88% { opacity:.8; } 100% { transform:translateY(-310px); opacity:0; } }
-  .juke .sign { position:absolute; left:434px; top:16px; width:380px; height:114px; border-radius:58px; background:radial-gradient(circle at 50% 45%, #24101a, #08060c 75%); border:3px solid #c98f5c; box-shadow:0 0 0 3px #2a1710, 0 0 0 5px #8d6242, 0 0 34px rgba(255,80,60,.4), inset 0 0 26px rgba(255,70,60,.28); text-align:center; }
-  .juke .sign small { position:absolute; left:0; right:0; top:11px; font-size:13px; font-weight:700; letter-spacing:3px; text-transform:uppercase; }
-  .juke .sign b { position:absolute; left:0; right:0; top:20px; font:400 58px/72px "Snell Roundhand","Pacifico","Brush Script MT",cursive; color:#ffd9d2; text-shadow:0 0 4px #ff5a45, 0 0 12px #ff2e1f, 0 0 28px #ff2e1f; }
-  .juke .eq { position:absolute; top:72px; width:92px; height:50px; display:flex; align-items:flex-end; gap:4px; }
-  .juke .eq i { flex:1; height:100%; border-radius:2px; background:repeating-linear-gradient(0deg, transparent 0 1.5px, rgba(0,0,0,0) 1.5px 6px), linear-gradient(0deg,#5a7dff,#c65bff 55%,#ff5fb8); transform-origin:50% 100%; transform:scaleY(.14); }
+  .juke { --go:#ffc35a; --ink:#3a130a; --red:#b3241a; color:#fff3dc; height:690px; bottom:auto; }
+  .juke .cab { position:absolute; left:-16px; top:-8px; }
+  .juke .bub { position:absolute; left:0; top:296px; width:1248px; height:276px; overflow:hidden; pointer-events:none; }
+  .juke .bub i { position:absolute; bottom:-14px; border-radius:50%; background:rgba(255,255,255,.9); box-shadow:0 0 0 1px rgba(190,110,30,.45); animation:jkUp linear infinite; }
+  @keyframes jkUp { 0% { transform:translateY(0); opacity:0; } 12% { opacity:.95; } 88% { opacity:.85; } 100% { transform:translateY(-290px); opacity:0; } }
+  .juke .sign { position:absolute; left:474px; top:52px; width:300px; height:90px; border-radius:12px; background:radial-gradient(ellipse at 50% 45%, #fff0b8, #f4c455 60%, #c57f22); border:3px solid #2b1009; box-shadow:0 0 0 3px #e9dfd2, 0 0 0 5px #5c4f47, 0 0 34px rgba(255,190,80,.6), inset 0 0 14px rgba(130,60,10,.55); text-align:center; color:var(--ink); }
+  .juke .sign small { position:absolute; left:0; right:0; top:7px; font-size:10.5px; font-weight:700; letter-spacing:3px; text-transform:uppercase; }
+  .juke .sign svg { position:absolute; left:61px; top:22px; }
+  .juke .eq { position:absolute; top:94px; width:120px; height:46px; display:flex; align-items:flex-end; gap:5px; }
+  .juke .eq i { flex:1; height:100%; border-radius:2px 2px 0 0; background:linear-gradient(0deg,#8f1510,#ff7a2a 45%,#ffe9a8); box-shadow:0 0 0 1px rgba(40,12,4,.6); transform-origin:50% 100%; transform:scaleY(.14); }
   .juke.run .eq i { animation:jkEq ease-in-out infinite alternate; }
   @keyframes jkEq { 0% { transform:scaleY(.15); } 40% { transform:scaleY(.7); } 70% { transform:scaleY(.35); } 100% { transform:scaleY(1); } }
-  .juke .pan { position:absolute; border-radius:18px; background:linear-gradient(180deg,#101a30,#080c18); border:1.5px solid #35507c; box-shadow:0 0 14px rgba(70,150,255,.22), inset 0 0 22px rgba(40,90,190,.18); overflow:hidden; }
-  .juke .now { left:72px; top:142px; width:502px; height:226px; padding:0; display:block; }
-  .juke .que { left:72px; top:378px; width:502px; height:166px; padding:0 14px; display:flex; flex-direction:column; }
-  .juke .lib { left:584px; top:142px; width:592px; height:402px; }
+  .juke .pan { position:absolute; border-radius:12px; background:linear-gradient(180deg,#34140a,#1a0805); border:2px solid #0e0402; box-shadow:0 0 0 2px #a8957f, 0 0 0 3px #3a2b23, inset 0 0 26px rgba(255,150,50,.14); overflow:hidden; }
+  .juke .now { left:132px; top:154px; width:476px; height:220px; padding:0; display:block; border-top-left-radius:40px; }
+  .juke .que { left:132px; top:386px; width:476px; height:156px; padding:0 12px; display:flex; flex-direction:column; }
+  .juke .lib { left:620px; top:154px; width:496px; height:388px; border-top-right-radius:40px; }
 
-  .juke .disc { position:absolute; left:14px; top:13px; width:200px; height:200px; border-radius:50%; box-shadow:0 0 0 2px var(--ice), 0 0 22px rgba(95,227,255,.55); }
-  .juke .vinyl { position:absolute; inset:4px; border-radius:50%; background:repeating-radial-gradient(circle, #15161b 0 1.5px, #0a0a0d 1.5px 3.5px); animation:jkSpin 3.6s linear infinite paused; }
+  .juke .disc { position:absolute; left:12px; top:8px; width:200px; height:200px; border-radius:50%; background:#120603; box-shadow:0 0 0 3px #cbbba6, 0 0 0 5px #4b3a30, 0 0 26px rgba(255,170,70,.4); }
+  .juke .vinyl { position:absolute; inset:4px; border-radius:50%; background:repeating-radial-gradient(circle, #1b1614 0 1.5px, #0a0706 1.5px 3.5px); animation:jkSpin 3.6s linear infinite paused; }
   .juke.run .vinyl { animation-play-state:running; }
-  .juke .shine { position:absolute; inset:4px; border-radius:50%; background:conic-gradient(from 20deg, transparent 0 8%, rgba(255,255,255,.2) 13%, transparent 19% 58%, rgba(255,255,255,.15) 63%, transparent 69%); }
-  .juke .cover { position:absolute; left:56px; top:56px; width:80px; height:80px; border-radius:50%; border:3px solid #050506; background:#7d2733; color:#ffd9d2; }
-  .juke .vinyl::after { content:""; position:absolute; left:91px; top:91px; width:10px; height:10px; border-radius:50%; background:#d9dde4; box-shadow:0 0 0 2px #17181c; }
+  .juke .shine { position:absolute; inset:4px; border-radius:50%; background:conic-gradient(from 20deg, transparent 0 8%, rgba(255,215,150,.26) 13%, transparent 19% 58%, rgba(255,215,150,.18) 63%, transparent 69%); }
+  .juke .cover { position:absolute; left:56px; top:56px; width:80px; height:80px; border-radius:50%; border:3px solid #050303; background:#8f1510; color:#ffe2a0; }
+  .juke .vinyl::after { content:""; position:absolute; left:91px; top:91px; width:10px; height:10px; border-radius:50%; background:#e6ddd0; box-shadow:0 0 0 2px #17100d; }
   .juke .disc.swap .vinyl { animation:jkSwap .8s ease; }
   @keyframes jkSpin { to { transform:rotate(360deg); } }
   @keyframes jkSwap { 0% { transform:none; opacity:1; } 45% { transform:translateX(-215px) rotate(-120deg); opacity:1; } 46% { transform:translateY(-215px); } 100% { transform:none; } }
-  .juke .arm { position:absolute; left:192px; top:20px; width:20px; height:140px; transform-origin:10px 10px; transform:rotate(3deg); transition:transform .9s ease; }
+  .juke .arm { position:absolute; left:190px; top:15px; width:20px; height:140px; transform-origin:10px 10px; transform:rotate(3deg); transition:transform .9s ease; }
   .juke.run .arm { transform:rotate(26deg); }
-  .juke .info { position:absolute; left:236px; right:18px; top:16px; }
+  .juke .info { position:absolute; left:234px; right:16px; top:14px; }
   .juke .info b, .juke .info small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .juke .lbl { color:#8fa8d8; }
-  .juke.run .now .lbl { color:var(--go); text-shadow:0 0 10px rgba(77,255,154,.6); }
-  .juke .info b { font-size:22px; font-weight:700; margin-top:3px; text-shadow:0 0 12px rgba(140,190,255,.5); }
-  .juke .info small { font-size:14px; color:#c3d0ee; }
-  .juke .info .rg { margin-top:9px; }
-  .juke .rg::-webkit-slider-runnable-track { background:linear-gradient(90deg,var(--go) var(--p,0%),#2a3a5c var(--p,0%)); }
-  .juke .rg::-moz-range-track { background:linear-gradient(90deg,var(--go) var(--p,0%),#2a3a5c var(--p,0%)); }
-  .juke .muted, .juke .tt small { color:#a5b4d6; }
-  .juke .ctl { position:absolute; left:230px; right:12px; top:144px; height:70px; margin:0; }
-  .juke .rb { background:linear-gradient(180deg,#1b2947,#0c1326); border:1.5px solid #46649a; color:#eaf2ff; }
-  .juke .rb.on { background:#12683d; border-color:var(--go); color:#eafff2; box-shadow:0 0 14px rgba(77,255,154,.55); }
-  .juke .rb.big { width:68px; height:68px; border-radius:34px; background:radial-gradient(circle,#17614f,#08201c 72%); border:2.5px solid var(--ice); color:#eafffb; box-shadow:0 0 20px rgba(95,227,255,.6), inset 0 0 14px rgba(95,227,255,.4); }
+  .juke .lbl { color:#d3b48c; }
+  .juke.run .now .lbl { color:var(--go); text-shadow:0 0 10px rgba(255,180,70,.6); }
+  .juke .info b { font-size:21px; font-weight:700; margin-top:3px; color:#ffefcc; }
+  .juke .info small { font-size:14px; color:#e2c9a3; }
+  .juke .info .rg { margin-top:7px; }
+  .juke .rg::-webkit-slider-runnable-track { background:linear-gradient(90deg,var(--go) var(--p,0%),#5b3320 var(--p,0%)); }
+  .juke .rg::-moz-range-track { background:linear-gradient(90deg,var(--go) var(--p,0%),#5b3320 var(--p,0%)); }
+  .juke .muted, .juke .tt small { color:#cdb391; }
+  .juke .ctl { position:absolute; left:228px; right:10px; top:140px; height:70px; margin:0; }
+  .juke .rb { width:44px; height:44px; background:linear-gradient(180deg,#fffaf0,#b7a996 48%,#7f7165 52%,#d9cebf); border:1.5px solid #2b1009; color:#3a130a; box-shadow:0 2px 4px rgba(0,0,0,.5); }
+  .juke .rb.on { background:radial-gradient(circle at 50% 35%,#ffe9a8,#ffb547 70%); color:#3a130a; box-shadow:0 0 14px rgba(255,180,70,.8); }
+  .juke .rb.big { width:64px; height:64px; border-radius:32px; background:radial-gradient(circle at 50% 32%,#ff6a50,#c1241a 55%,#7a0f0a); border:3px solid #e6dccd; color:#fff3dc; box-shadow:0 0 0 2px #2b1009, 0 0 20px rgba(255,80,40,.55); }
 
-  .juke .qhead { border:0; margin:0; padding:6px 0 4px; align-items:center; }
+  .juke .qhead { border:0; margin:0; padding:6px 0; align-items:center; }
+  .juke .pb { background:linear-gradient(180deg,#5a2413,#35120a); border-color:#a8835a; color:#ffefcc; }
   .juke .qhead .pb { height:38px; padding:0 12px; font-size:12.5px; }
-  .juke .pb { background:linear-gradient(180deg,#1b2947,#0c1326); border-color:#46649a; }
-  .juke .pb.p { background:#12683d; border-color:var(--go); box-shadow:0 0 12px rgba(77,255,154,.4); }
-  .juke .q.cur { background:#17305a; box-shadow:inset 0 0 0 1.5px var(--go); }
-  .juke .q.cur i, .juke .q.cur b, .juke .r.cur b { color:var(--go); }
-  .juke .queue { margin:0 -6px; padding-bottom:6px; }
+  .juke .pb.p { background:radial-gradient(ellipse at 50% 30%,#ffe9a8,#ffb547); border-color:#ffefcc; color:var(--ink); }
+  .juke .queue { padding-bottom:8px; }
+  .juke .q, .juke .r { background:linear-gradient(180deg,#fff6db,#f0dcae); color:var(--ink); border-radius:4px; box-shadow:inset 0 0 0 1px #c79a5b, inset 5px 0 0 var(--red); margin-bottom:4px; }
+  .juke .q button, .juke .r button { color:var(--ink); }
+  .juke .q { height:40px; }
+  .juke .q > button:first-child { height:40px; }
+  .juke .q i { color:#7d5238; }
+  .juke .r > button:first-child { padding-left:11px; }
+  .juke .q small, .juke .r small { color:#7a4a30; }
+  .juke .q.cur, .juke .r.cur { background:linear-gradient(180deg,#ffdf8c,#ffb547); box-shadow:inset 0 0 0 1.5px #fff0c4, inset 5px 0 0 var(--red); }
+  .juke .q.cur i, .juke .q.cur b, .juke .r.cur b { color:#8f1510; }
 
-  .juke .bar1 { height:132px; padding:12px 14px 0; }
-  .juke .jump { gap:7px; margin:0; overflow:visible; }
-  .juke .jump button { flex:1; height:62px; padding:0; border-radius:13px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11.5px; color:#dfe8ff; background:linear-gradient(180deg,#1a2746,#0b1122); border:1.5px solid #3d5688; }
-  .juke .jump button.on { background:linear-gradient(180deg,#1f9a58,#0d4a2b); border-color:var(--go); color:#fff; box-shadow:0 0 16px rgba(77,255,154,.5); }
-  .juke .jump { visibility:visible !important; }
+  .juke .bar1 { height:126px; padding:12px 14px 0; }
+  .juke .jump { gap:5px; margin:0; overflow:visible; visibility:visible !important; }
+  .juke .jump button { flex:1; min-width:0; height:58px; padding:0; border-radius:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11.5px; font-weight:700; color:var(--ink); background:linear-gradient(180deg,#fff6db,#efd9a6); box-shadow:inset 0 5px 0 var(--red), inset 0 -3px 0 var(--red), 0 0 0 1px #6b3a1c; }
+  .juke .jump button.on { background:radial-gradient(ellipse at 50% 45%,#ffe9a0,#ffae3d); color:#8f1510; box-shadow:inset 0 5px 0 var(--red), inset 0 -3px 0 var(--red), 0 0 0 2px #fff0c4, 0 0 16px rgba(255,180,70,.8); }
   .juke .find { margin-top:8px; }
-  .juke .find input { background:#0b1430; border-color:#4a78c4; box-shadow:0 0 12px rgba(80,150,255,.3); }
-  .juke .find input:focus { border-color:var(--ice); }
-  .juke .find input::placeholder { color:#a5b4d6; }
-  .juke .lib > .body { top:132px; padding:0 14px 20px; }
+  .juke .find input { background:#1a0805; border-color:#a8835a; color:#fff3dc; }
+  .juke .find input:focus { border-color:var(--go); }
+  .juke .find input::placeholder { color:#cdb391; }
+  .juke .lib > .body { top:126px; padding:0 14px 20px; }
   .juke .sub .body { padding:0 14px 20px; }
-  .juke .sub { background:linear-gradient(180deg,#101a30,#080c18); }
+  .juke .sub { background:linear-gradient(180deg,#34140a,#1a0805); }
   .juke .sub .top { padding:0 14px; }
-  .juke .sec h3 { padding:10px 0 8px; font-size:16px; }
-  .juke .grid { grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px 11px; }
-  .juke .shelf { margin:0 -14px; padding:0 14px; gap:11px; }
-  .juke .shelf > .t { width:103px; }
-  .juke .t .go { top:56px; }
-  .juke .t .go span { background:#12683d; box-shadow:0 0 0 1.5px var(--go), 0 0 12px rgba(77,255,154,.5); }
-  .juke .pic { background:#18233f; color:#7f95c9; }
-  .juke .pic:not(.round) { border-radius:9px; }
-  .juke .pic.st { background:#eef1f7; color:#1a2746; }
-  .juke .t.cur .pic { box-shadow:0 0 0 2.5px var(--go), 0 0 14px rgba(77,255,154,.6); }
+  .juke .sec h3 { padding:10px 0 8px; font-size:16px; color:#ffdf9c; }
+  .juke .grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px 12px; }
+  .juke .shelf { margin:0 -14px; padding:0 14px; gap:12px; }
+  .juke .shelf > .t { width:106px; }
+  .juke .t .go { top:59px; }
+  .juke .t .go span { background:radial-gradient(circle at 50% 32%,#ff6a50,#c1241a 60%,#7a0f0a); box-shadow:0 0 0 2px #e6dccd; color:#fff3dc; }
+  .juke .pic { background:#5a2413; color:#e9b65a; }
+  .juke .pic:not(.round) { border-radius:6px; }
+  .juke .pic.st { background:linear-gradient(180deg,#fff6db,#efd9a6); color:var(--ink); }
+  .juke .t.cur .pic { box-shadow:0 0 0 3px var(--go), 0 0 14px rgba(255,180,70,.7); }
 
-  .juke .rooms { position:absolute; left:72px; top:554px; width:1104px; height:50px; display:flex; gap:9px; }
-  .juke .rooms button { font-size:14px; font-weight:600; }
-  .juke .room { flex:1; min-width:0; height:50px; padding:0 10px; border-radius:15px; display:flex; align-items:center; justify-content:center; gap:7px; position:relative; background:linear-gradient(180deg,#1a2746,#0b1122); border:1.5px solid #3d5688; }
+  .juke .rooms { position:absolute; left:130px; top:553px; width:988px; height:48px; display:flex; gap:8px; }
+  .juke .rooms button { font-size:14px; font-weight:700; }
+  .juke .room { flex:1; min-width:0; height:48px; padding:0 8px; border-radius:7px; display:flex; align-items:center; justify-content:center; gap:6px; background:linear-gradient(180deg,#f3e6cb,#bfa983); color:var(--ink); border:2px solid #2b1009; box-shadow:0 0 0 1.5px #a8957f; }
   .juke .room span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .juke .room svg { flex:none; }
-  .juke .room.on { background:linear-gradient(180deg,#167a45,#0a3a22); border-color:var(--go); box-shadow:0 0 16px rgba(77,255,154,.5); }
-  .juke .room.gone { opacity:.4; }
-  .juke .vol { flex:none; width:262px; height:50px; border-radius:25px; display:flex; align-items:center; justify-content:space-between; background:#0a2530; border:2px solid var(--ice); box-shadow:0 0 16px rgba(95,227,255,.45); font-weight:700; font-size:14.5px; }
-  .juke .vol button { width:52px; height:46px; font-size:24px !important; font-weight:700; }
-  .juke .grill { position:absolute; left:120px; right:120px; top:610px; height:22px; display:flex; gap:14px; align-items:stretch; pointer-events:none; }
-  .juke .mesh { flex:1; border-radius:11px; border:1.5px solid #a9743f; background:radial-gradient(circle at 50% 50%, #3a2205 0 1.4px, transparent 1.9px) 0 0/6px 6px, radial-gradient(60% 180% at 50% 50%, #ffc14a, #a35c14 60%, #4a2508); }
-  .juke .valve { width:26px; border-radius:11px 11px 4px 4px; border:1px solid rgba(255,214,150,.55); background:rgba(255,170,70,.12); display:flex; align-items:center; justify-content:center; }
-  .juke .valve i { width:9px; height:13px; border-radius:4px; background:#ffd27a; box-shadow:0 0 10px 3px rgba(255,150,40,.75); opacity:.45; }
-  .juke.run .valve i { opacity:1; }
+  .juke .room.on { background:radial-gradient(ellipse at 50% 30%,#ff7a5a,#c1241a 60%,#8a130c); color:#fff3dc; box-shadow:0 0 0 1.5px #ffe2a0, 0 0 16px rgba(255,90,40,.65); }
+  .juke .room.gone { opacity:.45; }
+  .juke .vol { flex:none; width:236px; height:48px; border-radius:24px; display:flex; align-items:center; justify-content:space-between; background:linear-gradient(180deg,#34140a,#1a0805); border:2px solid #e9b65a; box-shadow:0 0 12px rgba(255,180,70,.35); font-weight:700; font-size:14px; color:#ffefcc; }
+  .juke .vol button { width:48px; height:44px; font-size:24px !important; font-weight:700; }
   .juke .veil { border-radius:0; left:-16px; right:-16px; top:-8px; }
-  .juke .menu { background:#111b33; border-color:var(--ice); box-shadow:0 0 30px rgba(95,227,255,.35); }
-  .juke .menu button.on { background:#12683d; color:#fff; }
+  .juke .menu { background:#2c1009; border-color:#e9b65a; box-shadow:0 0 30px rgba(0,0,0,.6); }
+  .juke .menu button.on { background:#ffb547; color:var(--ink); }
   .juke.still * { animation-play-state:paused !important; }
   @media (prefers-reduced-motion:reduce) { .juke * { animation:none !important; } }
   `;
@@ -156,11 +173,11 @@
     }
 
     _html() {
-      return `<div class="wall"></div>${CABINET}<div class="bub">${bubbles(31)}${bubbles(1217)}</div>
-        <div class="eq" style="left:322px">${eq}</div><div class="eq" style="right:322px;transform:scaleX(-1)">${eq}</div>
-        <div class="sign"><small>${esc(this.host.cfg.title)}</small><b>Jukebox</b></div>
+      return `${CABINET}<div class="bub">${bubbles(91)}${bubbles(1157)}</div>
+        <div class="eq" style="left:330px">${eq}</div><div class="eq" style="right:330px;transform:scaleX(-1)">${eq}</div>
+        <div class="sign"><small>${esc(this.host.cfg.title)}</small>${WORD}</div>
         <div class="pan now"><div class="disc"><div class="vinyl"><div class="cover"></div></div><div class="shine"></div></div>
-          <svg class="arm" viewBox="0 0 20 140" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#cfd5df" stroke="#5a6170"/><circle cx="10" cy="10" r="4" fill="#5a6170"/><path d="M10 14V112l-3 12" fill="none" stroke="#dfe4ec" stroke-width="3.5" stroke-linecap="round"/><rect x="1.5" y="119" width="9" height="18" rx="2" fill="#e08a4a" transform="rotate(12 6 128)"/></svg>
+          <svg class="arm" viewBox="0 0 20 140" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#cfd5df" stroke="#5a6170"/><circle cx="10" cy="10" r="4" fill="#5a6170"/><path d="M10 14V112l-3 12" fill="none" stroke="#dfe4ec" stroke-width="3.5" stroke-linecap="round"/><rect x="1.5" y="119" width="9" height="18" rx="2" fill="#c1241a" transform="rotate(12 6 128)"/></svg>
           <div class="info"><span class="lbl" data-k="state"></span><b data-k="title"></b><small data-k="artist"></small>
             <input class="rg" type="range" min="0" max="100" value="0" data-r="seek" aria-label="Sted i sangen">
             <div class="between muted" style="font-size:12px"><span data-k="pos"></span><span data-k="dur"></span></div></div>
@@ -172,7 +189,6 @@
           <div class="queue scr" data-keep></div></div>
         <div class="pan lib">${this._libHtml()}</div>
         <div class="rooms" data-k="spk"></div>
-        <div class="grill"><span class="mesh"></span>${valve.repeat(3)}<span class="mesh"></span></div>
         <div data-k="menu"></div>`;
     }
     _build() {
@@ -182,7 +198,7 @@
       jump.innerHTML = TABS.map(([k, l, i]) => `<button data-m="jump" data-v="${k}">${i}<span>${l}</span></button>`).join("");
       jump.after(this.root.querySelector(".find"));
       this.root.querySelector(".find").before(jump);
-      this.k.found.style.top = "132px";
+      this.k.found.style.top = "126px";
     }
 
     _cover(html) {
