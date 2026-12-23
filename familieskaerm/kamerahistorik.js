@@ -312,9 +312,16 @@
         this.nær = new IntersectionObserver((r) => r.forEach(({ target: m, isIntersecting: ja }) => {
           if (!this.boks.isConnected) return;
           m.nær = ja;
-          if (!ja) m.replaceChildren();
-          else if (!m.firstChild) this.miniature(m, this.kendte);
-        }), { root: this.boks, rootMargin: "500px" });
+          clearTimeout(m.om);
+          if (ja) {
+            // Rulles der hurtigt forbi, hentes billedet slet ikke. Ellers venter de synlige bag i en lang kø
+            if (!m.firstChild) m.om = setTimeout(() => this.miniature(m, this.kendte), 150);
+          } else {
+            if (m.henter) m.henter.src = "";
+            m.henter = null;
+            m.replaceChildren();
+          }
+        }), { root: this.boks, rootMargin: "300px" });
         this.bund = new IntersectionObserver((r) => { if (r.some((x) => x.isIntersecting)) this.næsteDag(); }, { root: this.boks, rootMargin: "700px" });
       }
       if (this.småEl.parentNode !== parent) {
@@ -474,9 +481,11 @@
           if (gemt && Date.now() - gemt.fra < 3e6) src = gemt.src; // signaturen gælder i en time
           else this.signeret.set(p.id, { src: (src = (await this.ws({ type: "auth/sign_path", path: p.mini, expires: 3600 })).path), fra: Date.now() });
         }
+        if (kendte && !m.nær) return; // rullet væk imens
         const i = new Image();
+        if (kendte) m.henter = i;
         i.onload = () => { if (!kendte || m.nær) m.replaceChildren(i); };
-        i.onerror = () => this.signeret.delete(p.id);
+        i.onerror = () => { if (i.getAttribute("src")) this.signeret.delete(p.id); }; // tom src = afbrudt med vilje
         i.src = src;
       } catch (e) { /* uden miniature vises feltet bare mørkt */ }
     }
