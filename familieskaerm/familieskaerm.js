@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.09";
+  const VERSION = "1.10";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1858,7 +1858,7 @@
 
     async _loadSlow() {
       this._loadPhotos();
-      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadUse().then(() => this._loadElHist()), this._loadUse("heat"), this._loadUse("water"), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
+      await Promise.all([this._loadEvents(), this._loadTodo(), this._loadUse().then(() => this._loadElHist()), this._loadUse("heat"), this._loadUse("water"), this._loadLaundry(), this._loadSport(), this._loadBrowse(), this._loadSheet()]);
       this._schedule();
     }
 
@@ -2031,6 +2031,10 @@
             U.open = n(last) < 23 && n(last) < n(addDays(last, -1)); // det seneste døgn er ikke slut endnu
           }
         }
+        if (kind === "el") {
+          const w = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: addDays(last, -6).toISOString(), end_time: addDays(last, 1).toISOString(), statistic_ids: [id], period: "hour", types: ["change"] });
+          this.data.useWeek = (w[id] || []).map((x) => x.change).filter((x) => x != null);
+        }
         if (kind === "water") U.dish = await this._loadDishRuns(addDays(last, -6), addDays(last, 1));
         this.data[key] = U; // først nu, så skærmen ikke viser en halvt hentet serie
       } catch (err) {
@@ -2056,7 +2060,7 @@
           } else if (/^(finished|ready|inactive|aborting)$/.test(x.s)) running = false;
         }
         const days = Math.max(1, (to - Math.max(from, at(S[0]))) / 86400000);
-        return { n, days: Math.round(days), perDay: l / days };
+        return { n, days: Math.round(days), span: days, perDay: l / days };
       } catch (err) {
         console.warn("Familieskærm: opvaske", err);
         return null;
@@ -3666,7 +3670,7 @@
           <div class="row" style="gap:8px"><span class="lbl" style="margin-right:4px">Forbrug</span>${nav(-1, R.prev, "‹", "Tidligere")}<b style="min-width:172px;text-align:center;font-size:14.5px">${R.title}</b>${nav(1, R.next, "›", "Senere")}
             ${R.next ? `<button data-a="usenav" data-v="0" class="btn" style="height:36px;padding:0 12px;font-size:13px">Seneste</button>` : ""}
             <span style="font-size:14px;margin-left:8px"><b>${rows.length ? nf(sum, sum < 1000 ? 1 : 0) : "–"} ${kind === "water" ? "m³" : "kWh"}</b>${kr != null ? ` · <b style="color:#c9b866">${nf(kr, 0)} kr</b>` : ""}${cmp ? `<span class="muted"> · </span>${!was ? `<span class="muted">ingen tal fra sidste år</span>` : `<b style="color:${was.pct > 0 ? "#d79a9f" : "#9ccdb0"}">${was.pct === 0 ? "det samme som" : `${Math.abs(was.pct)} % ${was.pct > 0 ? "mere" : "mindre"} end`} sidste år</b>`}` : avg != null ? `<span class="muted"> · gns. ${val(avg)}${kind === "water" ? (litre ? " liter" : " m³") : ""} pr. ${R.unit}</span>` : ""}</span></div>
-          <div class="row" style="gap:6px">${cmpBtn}${seg}</div></div>
+          <div class="row" style="gap:6px">${kind === "el" ? `<button data-a="usesplit" class="btn" style="height:36px;padding:0 12px;font-size:13.5px">Fordeling</button>` : ""}${cmpBtn}${seg}</div></div>
         <div style="position:relative;height:${H}px;margin-top:6px">${bars || `<div class="muted" style="font-size:13px;padding-top:40px;text-align:center">${R.busy ? "Henter forbrug …" : "Ingen data for denne dag"}</div>`}</div>
         <div class="between muted" style="font-size:11.5px;position:absolute;left:18px;right:18px;bottom:8px"><span>${{ heat: "Fjernvarme", water: "Vand" }[kind] || "Eloverblik"} · data til og med ${DAYS[L.getDay()]} ${L.getDate()}. ${MON3[L.getMonth()]}${rows.some((x) => x.part) ? " · stiplet = ikke hele perioden" : ""}</span>
           <span class="row" style="gap:7px">lavt<i style="width:110px;height:7px;border-radius:4px;background:linear-gradient(90deg,${grad})"></i>højt forbrug</span></div>`;
@@ -3686,6 +3690,59 @@
       return null;
     }
 
+    // Vask og tørring melder ikke selv noget, så antallet pr. uge sættes på skærmen (gemmes på brugeren i HA).
+    // Pr. gang: tørretumbler fra databladet; vaskemaskine og de andre opvaske er tal for tilsvarende modeller
+    _laundry() {
+      const A = this.cfg.appliances || {}, L = this.data.laundry || {};
+      const one = (k, d) => ({ n: L[k] ?? d.week, set: L[k] != null, kwh: d.kwh, l: d.liter || 0 });
+      return { wash: one("wash", { week: 4, kwh: 0.8, liter: 45, ...A.washer }), dry: one("dry", { week: 3, kwh: 1.18, ...A.dryer }) };
+    }
+    async _loadLaundry() {
+      try {
+        const u = await this._hass.callWS({ type: "frontend/get_user_data", key: "familieskaerm_vask" });
+        this.data.laundry = u?.value || {};
+      } catch (e) {}
+    }
+
+    // Stribe og kolonner til en fordeling. x.step = tæller, der kan ændres med - og +
+    _splitView(title, right, total, parts, fmt) {
+      const b = (k, d, t, l) => `<button data-a="laundry" data-v="${k}|${d}" class="btn" aria-label="${l}" style="width:30px;height:26px;padding:0;font-size:16px;line-height:1">${t}</button>`;
+      return `<div class="between"><span class="lbl">${title}</span><span class="row muted" style="font-size:12.5px;gap:12px">${right}</span></div>
+        <div style="display:flex;gap:3px;height:14px;margin-top:9px;border-radius:6px;overflow:hidden">${parts.map((x) => `<i style="flex:${Math.max(x.v, total / 1000)} 1 0;min-width:5px;background:${x.c}"></i>`).join("")}</div>
+        <div style="display:grid;grid-template-columns:repeat(${parts.length},1fr);gap:16px;margin-top:10px">${parts.map((x) => `<div>
+          <div class="row" style="gap:8px;font-size:13.5px;white-space:nowrap"><i style="width:10px;height:10px;border-radius:3px;background:${x.c};flex:none"></i><b>${x.t}</b></div>
+          <div style="font-size:14px;margin-top:3px;white-space:nowrap">ca. ${fmt(x.v)}<span class="muted"> · ${nf((x.v / total) * 100, 0)} %</span></div>
+          ${x.step ? `<div class="row muted" style="gap:7px;font-size:12px;margin-top:2px;white-space:nowrap">${b(x.step, -1, "−", `Færre: ${x.t}`)}<span><b style="color:#fff">${x.n}</b> pr. uge</span>${b(x.step, 1, "+", `Flere: ${x.t}`)}</div>`
+          : `<div class="muted" style="font-size:12px;margin-top:3px;white-space:nowrap">${x.tag} · ${x.n}</div>`}</div>`).join("")}</div>`;
+    }
+
+    // Hvad bruger strømmen? Totalen er målt af Eloverblik; Daikin måler selv varmepumpen, og resten regnes ud
+    vPowerSplit() {
+      const U = this.data.use, back = `<button data-a="usesplit" class="btn" style="height:36px;padding:0 13px;font-size:13.5px">Vis søjler</button>`;
+      const E = this.data.useWeek;
+      if (!U || !E?.length) return `<div class="between"><span class="lbl">Hvad bruger strømmen?</span>${back}</div><div class="muted" style="font-size:13px;margin-top:20px">Henter timeforbrug …</div>`;
+      const days = Math.max(1, E.length / 24), total = E.reduce((a, b) => a + b, 0) / days;
+      // Bilen lader med omkring 11 kW: timer over 3,5 kWh, minus husets normale time
+      const quiet = E.filter((v) => v < 3.5).sort((a, b) => a - b), base = quiet[quiet.length >> 1] || 0;
+      const car = E.filter((v) => v >= 3.5).reduce((a, v) => a + v - base, 0) / days;
+      let left = Math.max(0, total - car);
+      const take = (v) => { const x = Math.min(left, Math.max(0, v || 0)); left -= x; return x; };
+      const L = this._laundry(), dish = this.data[this._useKey("water")]?.dish, now = new Date();
+      const hpId = Object.keys(this._hass.entities || {}).find((k) => this._hass.entities[k].platform === "daikin_onecta" && this._hass.entities[k].translation_key === "heatingmonthlyelectricalconsumption");
+      const hp = hpId ? this.n(hpId) : null, mDays = Math.max(1, (now - new Date(now.getFullYear(), now.getMonth(), 1)) / 86400000);
+      const wash = take((L.wash.n * L.wash.kwh) / 7), dry = take((L.dry.n * L.dry.kwh) / 7), dw = take(dish ? (dish.n / dish.span) * 0.94 : 0), pump = take(hp != null ? hp / mDays : 0);
+      const parts = [
+        { t: "Bilen", v: car, c: "#abd6df", tag: "Beregnet", n: "timer over 3,5 kWh" },
+        ...(hp != null ? [{ t: "Varmepumpe", v: pump, c: "#6d8883", tag: "Målt", n: `snit i ${MONTHS[now.getMonth()]}` }] : []),
+        { t: "Vaskemaskine", v: wash, c: "#885359", step: "wash", n: L.wash.n },
+        { t: "Tørretumbler", v: dry, c: "#a6984f", step: "dry", n: L.dry.n },
+        ...(dish ? [{ t: "Opvaskemaskine", v: dw, c: "#dedcc3", tag: "Beregnet", n: `${dish.n} på ${dish.days} døgn` }] : []),
+        { t: "Resten", v: left, c: "#737b70", tag: "Resten", n: "lys, mad, IT m.m." },
+      ];
+      return this._splitView("Hvad bruger strømmen?", `<span>Målt: <b style="color:#fff">${nf(total, 1)} kWh pr. døgn</b> · 7 døgn til ${U.last.getDate()}. ${MON3[U.last.getMonth()]}</span>${back}`, total, parts, (v) => `${nf(v, 1)} kWh`)
+        + `<div class="muted" style="font-size:11.5px;position:absolute;left:18px;bottom:8px">Kun købt strøm. Fordelingen er et skøn: vask og tørring regnes ud fra antal pr. uge.</div>`;
+    }
+
     // Hvad bruger vandet? Kun det samlede tal er målt; hver del er mærket med, hvor sikker den er
     vWaterSplit() {
       const U = this.data[this._useKey("water")];
@@ -3693,20 +3750,17 @@
       if (!week.length) return "";
       const total = (week.reduce((a, b) => a + b.v, 0) * 1000) / 7;
       const hot = this._hotShare(), dish = U.dish;
-      const bath = total * (hot?.share ?? 0.45), toilet = total * 0.29, laundry = total * 0.13, wash = Math.min(dish?.perDay || 0, total * 0.2);
+      const L = this._laundry().wash;
+      const bath = total * (hot?.share ?? 0.45), toilet = total * 0.29, wash = Math.min(dish?.perDay || 0, total * 0.2);
+      const laundry = Math.min((L.n * L.l) / 7, Math.max(0, total - bath - toilet - wash));
       const parts = [
         { t: "Bad og varmt vand", v: bath, c: "#6d8883", tag: hot ? "Beregnet" : "Anslået", n: hot ? "Højst, ud fra sommervarmen" : "Typisk dansk andel" },
         { t: "Toilet", v: toilet, c: "#abd6df", tag: "Anslået", n: "Typisk dansk andel" },
-        { t: "Tøjvask", v: laundry, c: "#885359", tag: "Anslået", n: "Typisk dansk andel" },
+        { t: "Vaskemaskine", v: laundry, c: "#885359", step: "wash", n: L.n },
         ...(dish ? [{ t: "Opvaskemaskine", v: wash, c: "#a6984f", tag: "Beregnet", n: `${dish.n} ${dish.n === 1 ? "vask" : "vaske"} på ${dish.days} døgn` }] : []),
         { t: dish ? "Køkken og resten" : "Opvask, køkken og resten", v: Math.max(0, total - bath - toilet - laundry - wash), c: "#737b70", tag: "Resten", n: "Det, der er tilbage" },
       ];
-      return `<div class="between"><span class="lbl">Hvad bruger vandet?</span><span class="muted" style="font-size:12.5px">Målt: <b style="color:#fff">${nf(total, 0)} liter pr. døgn</b> · seneste 7 døgn · fordelingen er ikke målt</span></div>
-        <div style="display:flex;gap:3px;height:16px;margin-top:11px;border-radius:6px;overflow:hidden">${parts.map((x) => `<i style="flex:${Math.max(x.v, 0.1)} 1 0;min-width:5px;background:${x.c}"></i>`).join("")}</div>
-        <div style="display:grid;grid-template-columns:repeat(${parts.length},1fr);gap:18px;margin-top:12px">${parts.map((x) => `<div>
-          <div class="row" style="gap:8px;font-size:13.5px;white-space:nowrap"><i style="width:10px;height:10px;border-radius:3px;background:${x.c};flex:none"></i><b>${x.t}</b></div>
-          <div style="font-size:14px;margin-top:4px;white-space:nowrap">ca. ${nf(x.v, 0)} liter<span class="muted"> · ${nf((x.v / total) * 100, 0)} %</span></div>
-          <div class="muted" style="font-size:12px;margin-top:3px;white-space:nowrap">${x.tag} · ${x.n}</div></div>`).join("")}</div>`;
+      return this._splitView("Hvad bruger vandet?", `<span>Målt: <b style="color:#fff">${nf(total, 0)} liter pr. døgn</b> · seneste 7 døgn · fordelingen er et skøn</span>`, total, parts, (v) => `${nf(v, 0)} liter`);
     }
 
     // Fjernvarme og vand: nøgletal øverst og samme filter som strømmen nedenunder
@@ -3789,7 +3843,7 @@
       </div>
       <div class="card" style="left:0;top:238px;width:1248px;height:190px"><div class="lbl">Elpris · i dag og i morgen</div><div style="margin-top:18px">${this.vPriceBars(now, 120)}</div></div>
       <div class="card" style="left:0;top:437px;width:1248px;height:211px">
-        ${this.vUse()}
+        ${this.ui.useSplit ? this.vPowerSplit() : this.vUse()}
       </div>`;
     }
 
@@ -7040,6 +7094,15 @@
         case "useper":
           this.ui.usePer = v;
           break;
+        case "usesplit":
+          this.ui.useSplit = !this.ui.useSplit;
+          break;
+        case "laundry": { // antal pr. uge gemmes på brugeren i HA, så det også gælder på andre skærme
+          const [k, step] = v.split("|");
+          this.data.laundry = { ...(this.data.laundry || {}), [k]: Math.min(40, Math.max(0, this._laundry()[k].n + +step)) };
+          this._hass.callWS({ type: "frontend/set_user_data", key: "familieskaerm_vask", value: this.data.laundry }).catch((e) => this._toast("Kunne ikke gemme: " + (e.message || e.code || "fejl")));
+          break;
+        }
         case "usecmp":
           this.ui.useCmp = !this.ui.useCmp;
           break;
