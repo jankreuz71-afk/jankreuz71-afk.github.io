@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.16.1";
+  const VERSION = "1.16.2";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -5199,7 +5199,7 @@
         sLive = stats(inR(pingPts, pT0));
       }
       const pTicks = [];
-      for (let m = 0; m <= 10; m += 2) { const t = pT0 + m * 60000; pTicks.push([t, m === 10 ? "nu" : `−${10 - m} min`]); }
+      for (let m = 2; m < 10; m += 2) pTicks.push([pT0 + m * 60000, `−${10 - m} min`]);
       const pingNow = pingE ? num(pingE) : null, jit = jitE ? num(jitE) : null, loss = lossE ? num(lossE) : null;
       const latCol = (v) => (v == null ? "#8fb3ad" : v < 20 ? "#8fb3ad" : v < 60 ? "#c9b866" : "#b9737b");
       const sDl24 = stats(trDl), sUl24 = stats(trUl), sLat = stats(trLat);
@@ -5213,7 +5213,7 @@
            <div class="muted" style="font-size:11px;display:flex;gap:10px;margin-top:1px">${sDl24 ? `<span>top ↓ ${mb(sDl24.max)}</span><span>snit ↓ ${mb(sDl24.avg)}</span>` : ""}${sUl24 ? `<span>top ↑ ${mb(sUl24.max)}</span>` : ""}</div>
            ${pingE
              ? `${lbl(`Svartid <span style="color:#8db596;font-weight:700;letter-spacing:0">● live</span>`, `<span class="muted" style="font-size:11.5px">nu <b style="font-size:15px;color:${latCol(pingNow)}">${r0(pingNow, pingNow != null && pingNow < 10 ? 1 : 0)} ms</b>${sLive ? ` · snit ${r0(sLive.avg)} · max ${r0(sLive.max)}` : ""}${jit != null ? ` · jitter ${r0(jit, 1)}` : ""}${loss ? ` · <span style="color:#b9737b">tab ${r0(loss)} %</span>` : ""}</span>`)}
-                ${this._netChart([{ pts: pingPts || [], col: latCol(sLive?.max), fill: "rgba(143,179,173,.14)", sw: 1.5 }], pT0, now.getTime(), { h: 58, buckets: 120, ticks: pTicks, min: 10, grid: [0, 0.5, 1], hold: false })}`
+                ${this._netChart([{ pts: pingPts || [], col: latCol(sLive?.max), fill: "rgba(143,179,173,.14)", sw: 1.5 }], pT0, now.getTime(), { h: 58, buckets: 60, ticks: pTicks, min: 10, grid: [0, 0.5, 1] })}`
              : `${lbl("Svartid", `<span class="muted" style="font-size:11.5px">nu <b style="color:var(--text,#fff)">${r0(lat)} ms</b>${sLat ? ` · snit ${r0(sLat.avg)} · max ${r0(sLat.max)}` : ""}</span>`)}
            ${trHist ? this._netChart([{ pts: trHist[latE] || [], col: "#8fb3ad", sw: 1.4 }], t0, now.getTime(), { h: 40, buckets: range === 24 ? 96 : 84, ticks, noX: true, min: 10, grid: [0, 1] }) : ""}`}
            ${lbl("Hastighed · 30 dage", `<span class="muted" style="font-size:11.5px">${stWhen ? `seneste test ${since(stWhen)} siden` : "ingen test endnu"}</span>`)}
