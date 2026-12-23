@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.16.2";
+  const VERSION = "1.17";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -364,6 +364,7 @@
     cal: [["cal", "Kalender"], ["map", "Vænget"], ["ball", "Sport"]],
     house: [["house", "Kameraer"], ["camlog", "Historik"], ["net", "Netværk"]],
     power: [["power", "Strøm"], ["heat", "Varme"], ["heatuse", "Fjernvarme"], ["water", "Vand"]],
+    music: [["music", "Spotify"], ["juke", "Jukebox"]],
   };
   const ALLPAGES = PAGES.concat(...Object.values(SUBS)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0]) === i);
   const mainOf = (k) => Object.keys(SUBS).find((m) => SUBS[m].some((x) => x[0] === k)) || k;
@@ -1722,6 +1723,7 @@
       if (!ALLPAGES.find((p) => p[0] === this.page)) this.page = "home";
       this.data = { daily: [], hourly: [], events: [], todo: [], browse: {}, elHist: null, roomHist: {}, fixtures: {}, sugg: null, suggQ: "" };
       this.ui = { room: null, calMonth: startOfDay(new Date()), calDay: startOfDay(new Date()), ballTab: "next", dialog: null, calView: null, calHide: [] };
+      try { if (globalThis.FSJukebox && localStorage.getItem("fs_musik_visning") === "juke") this.ui.sub = { music: "juke" }; } catch (e) {}
       this.lastTouch = Date.now();
       this.saver = false;
       // Hvis HA satte panel/hass før elementet blev defineret (fx via loader.js), så hent dem ind
@@ -2741,13 +2743,13 @@
       const now = new Date();
       const title = (SUBS[mainOf(this.page)] || []).find((p) => p[0] === this.page)?.[1] || ALLPAGES.find((p) => p[0] === this.page)[1];
       const main = mainOf(this.page);
-      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "camlog" || globalThis.FSKameraHistorik) && (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
+      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "camlog" || globalThis.FSKameraHistorik) && (k !== "juke" || globalThis.FSJukebox) && (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
         <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "meter" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, juke: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -2762,6 +2764,7 @@
       mainEl.classList.toggle("calm", this.page === "cal" && !!this.cfg.calendar.calm);
       mainEl.classList.toggle("plan", (this.ui.calView || this.cfg.calendar.view || "plan") === "plan");
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
+      else if (this.page === "juke" && globalThis.FSJukebox) (this._juke ||= new globalThis.FSJukebox(this)).mount(mainEl);
       else if (this.page === "music" && globalThis.FSMusik) (this._music ||= new globalThis.FSMusik(this)).mount(mainEl); // har sin egen DOM
       else if (this.page === "camlog" && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).mount(mainEl, this._cams());
       else {
@@ -6853,6 +6856,7 @@
             const pg = SUBS[v] && mainOf(this.page) !== v ? this.ui.sub[v] || v : v;
             this.page = pg;
             this.ui.sub[mainOf(pg)] = pg;
+            if (mainOf(pg) === "music") try { localStorage.setItem("fs_musik_visning", pg); } catch (e) {} // husk valget af Spotify eller jukebox
             history.replaceState(null, "", "#" + pg);
           }
           break;
