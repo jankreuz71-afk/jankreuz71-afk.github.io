@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.94";
+  const VERSION = "0.94.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4621,7 +4621,7 @@
            <div class="muted" style="font-size:11px;margin-top:1px">${sDs ? `↓ laveste ${mb(sDs.min)} · snit ${mb(sDs.avg)} · bedste ${mb(sDs.max)} Mbit/s · ${pDl.length} tests` : "Home Assistant tester hastigheden hver time (Speedtest.net)."}</div>`;
       // ---------------- Netværkskort (midten)
       const online = clients.filter((c) => c.on);
-      const view = this.ui.netView || "online";
+      const view = this.ui.netView || "top";
       const wiredOn = online.filter((c) => c.wired).length;
       const byName = {};
       infra.forEach((d) => (byName[d.name] = d));
@@ -4701,7 +4701,7 @@
           <span class="muted" style="font-size:12.5px;min-width:60px;text-align:center">${pg + 1} / ${pages}</span>
           <button data-a="netpg" data-v="${pg + 1}" class="btn" style="flex:1;height:36px;${pg >= pages - 1 ? "opacity:.35;pointer-events:none" : ""}">›</button></div>` : "");
       const head = `<div class="between" style="margin-top:8px"><div><span style="font-size:28px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
-          <div class="row" style="gap:5px">${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}${chip("netv", "top", "⚡ Lige nu", view === "top")}</div></div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
+          <div class="row" style="gap:5px">${chip("netv", "top", "⚡ Trafik lige nu", view === "top")}${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}</div></div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
       let clHtml;
       // Live trafik pr. enhed: UniFi's top_clients (op til 25, opdateres hvert 30. sek.) → Mbit/s ud fra ændringen i bytes
       const topE = cs(/top_clients/);
@@ -4737,21 +4737,24 @@
         const quiet = ranked.filter((c) => rate(c) < 0.05);
         const sumNow = tops.reduce((s, c) => s + rate(c), 0);
         const maxR = Math.max(1, ...ranked.map(rate));
-        const spark = (arr) => {
+        const spark = (arr, col = "#abd6df") => {
           if (!arr || arr.length < 2) return "";
           const m = Math.max(0.5, ...arr), w = 60, hh = 16;
-          return `<svg width="${w}" height="${hh}" style="flex:none"><path d="${arr.map((v, i) => `${i ? "L" : "M"}${((i / (arr.length - 1)) * w).toFixed(1)},${(hh - 1 - (v / m) * (hh - 2)).toFixed(1)}`).join("")}" fill="none" stroke="#abd6df" stroke-width="1.4"/></svg>`;
+          return `<svg width="${w}" height="${hh}" style="flex:none"><path d="${arr.map((v, i) => `${i ? "L" : "M"}${((i / (arr.length - 1)) * w).toFixed(1)},${(hh - 1 - (v / m) * (hh - 2)).toFixed(1)}`).join("")}" fill="none" stroke="${col}" stroke-width="1.4"/></svg>`;
         };
+        // farve efter trafik: rødbrun = meget, guld = en del, lyseblå = lidt, grå = stille
+        const lvl = (r) => (r >= 10 ? "#b9737b" : r >= 2 ? "#c9b866" : r >= 0.05 ? "#abd6df" : "#6b6b70");
         const row = (c) => {
           const cc = byMac[String(c.mac).toLowerCase()];
           const nm = cc?.name || c.name;
-          const r = rate(c);
+          const r = measured ? rate(c) : null;
+          const col = lvl(r || 0);
           return `<div class="tile" style="padding:6px 11px">
-            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:6px">${c.is_wired ? "🔌" : "📶"} ${esc(nm)}</span>${spark(P.hist[c.mac])}<span style="flex:none;font-weight:700;min-width:74px;text-align:right;color:${r >= 1 ? "#abd6df" : "inherit"}">${mb(r)} <small class="muted" style="font-weight:500">Mbit/s</small></span></div>
-            <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden"><div style="height:100%;width:${(100 * r) / maxR}%;background:#abd6df"></div></div>
+            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:${col};flex:none"></span>${c.is_wired ? "🔌" : "📶"} ${esc(nm)}</span>${spark(P.hist[c.mac], col)}<span style="flex:none;font-weight:700;min-width:74px;text-align:right;color:${col}">${mb(r)} <small class="muted" style="font-weight:500">Mbit/s</small></span></div>
+            <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.max(2, (100 * (r || 0)) / maxR)}%;background:${col}"></div></div>
             <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px;align-items:center"><span>↓ ${mb(P.dn[c.mac] ?? null)} · ↑ ${mb(P.up[c.mac] ?? null)}</span><span>${((c.total_bytes || 0) / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB i alt</span>${c.is_wired ? "" : `<span style="display:inline-flex;gap:4px;align-items:center">${sig(c.signal_dbm)} ${c.signal_dbm ?? ""} dBm</span>`}</div></div>`;
         };
-        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `Lige nu i alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · opdateres hvert 30. sek.` : "Måler … første tal om ca. 30 sek."}</span></div>
+        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `I alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · hvert 30. sek.` : "Måler … første tal om ca. 30 sek."}</span><span class="muted" style="display:flex;gap:7px">${[["#b9737b", "10+"], ["#c9b866", "2–10"], ["#abd6df", "<2"]].map(([c, t]) => `<span style="display:inline-flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:50%;background:${c}"></span>${t}</span>`).join("")}</span></div>
           <div style="display:grid;gap:5px">${(measured ? active : ranked.slice(0, 6)).slice(0, 7).map(row).join("")}${measured && !active.length ? `<div class="muted" style="font-size:12.5px">Ingen enheder bruger nettet lige nu</div>` : ""}</div>
           ${measured && quiet.length ? `<div class="muted" style="font-size:11.5px;margin-top:8px;line-height:1.5">Stille: ${quiet.slice(0, 12).map((c) => esc(byMac[String(c.mac).toLowerCase()]?.name || c.name)).join(" · ")}${quiet.length > 12 ? ` +${quiet.length - 12}` : ""}</div>` : ""}`;
       } else {
