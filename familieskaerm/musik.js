@@ -34,7 +34,7 @@
     ["Rock", "rock classics", "#737b70"], ["Fokus", "focus instrumental", "#5f8c98"], ["Træning", "workout", "#885359"], ["Jazz", "jazz", "#a6984f"],
     ["Børn", "børnemusik", "#6d8883"], ["Sommer", "sommerhits", "#5f8c98"],
   ];
-  const FIRST = ["dr p3", "dr p1", "dr p2", "dr p4", "dr p5", "dr p6", "dr p8", "dr nyheder", "nova", "the voice", "radio 100", "radio4", "radio 4", "skala", "myrock", "pop fm", "classic fm"];
+  const FIRST = ["dr p3", "dr p1", "dr p2", "dr p6", "dr p8", "nova", "the voice", "radio 100", "radio4", "radio 4", "skala", "myrock", "pop fm", "classic fm", "dr nyheder", "dr p4", "dr p5"];
 
   const svg = (d, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const I = {
@@ -438,7 +438,7 @@
           return u >= 0 ? u - 1000 : f >= 0 ? f : 999;
         };
         // Samme station findes ofte flere gange: behold helst den med mp3 (sikrest på Sonos) og logo
-        const good = (s) => (used.includes(s.media_content_id) ? 4 : 0) + (/mpeg/.test(s.media_content_type) ? 2 : 0) + (s.thumbnail ? 1 : 0);
+        const good = (s) => (used.includes(s.media_content_id) ? 4 : 0) + (/mpeg/.test(s.media_content_type) ? 2 : 0) + (s.thumbnail ? 1 : 0) + (/^danmarks radio/i.test(s.title) ? -4 : 0);
         this.stations = uniq((r.children || []).map((s) => ({ ...s, title: s.title.trim() })).sort((x, y) => good(y) - good(x)), (s) => key(s.title))
           .sort((x, y) => rank(x) - rank(y) || x.title.localeCompare(y.title, "da"))
           .map((s) => ({ title: s.title.replace(/\s*\((AAC|MP3)\)/i, ""), thumbnail: s.thumbnail, media_content_id: s.media_content_id, media_content_type: "radio", mime: s.media_content_type }));
@@ -533,27 +533,32 @@
     // Spotify deler ikke sin egen "radio" med andre apps. Her blandes kunstnerens sange med det,
     // andre har sat sammen med kunstneren i deres playlister. Det, der går igen, kommer forrest.
     async _radioMix(name, seed) {
-      const [own, a, b] = await Promise.all([this._artistSongs(name), this.host._sp("search", { q: name }), this.host._sp("search", { q: `${name} radio mix` })]);
-      const lists = uniq([...(b.playlist || []), ...(a.playlist || [])], uriOf).slice(0, 6);
+      const ask = (q) => this.host._sp("search", { q });
+      const [mine, a, b] = await Promise.all([this._artistSongs(name), ask(name), ask(seed ? `${seed.title} ${name}` : `${name} mix`)]);
+      const low = name.toLowerCase(), has = (t) => (t.subtitle || "").toLowerCase().split(", ").includes(low);
+      const own = uniq([...(b.track || []).filter(has), ...mine], uriOf);
+      const lists = uniq([...(b.playlist || []), ...(a.playlist || [])], uriOf).slice(0, 10);
       const opened = await Promise.all(lists.map((p) => this.host._sp("open", { uri: uriOf(p) }).catch(() => [])));
-      const score = new Map(), low = name.toLowerCase();
-      for (const l of opened) {
-        const hit = l.some((t) => (t.subtitle || "").toLowerCase().includes(low));
+      // Lister med selve sangen passer bedst, dernæst lister med kunstneren. Resten bruges kun, hvis der ellers er for lidt
+      const worth = (l) => (seed && l.some((t) => t.title === seed.title && has(t)) ? 4 : l.some(has) ? 2 : 0);
+      const good = opened.map((l) => [worth(l), l]).filter(([w]) => w);
+      const score = new Map();
+      for (const [w, l] of good.length ? good : opened.map((x) => [1, x])) {
         for (const t of uniq(l.filter(isTrack), uriOf)) {
           const o = score.get(uriOf(t)) || { t, n: 0 };
-          o.n += hit ? 2 : 0.5;
+          o.n += w;
           score.set(uriOf(t), o);
         }
       }
       const per = {}, others = [];
       for (const { t } of [...score.values()].sort((x, y) => y.n + Math.random() - x.n - Math.random())) {
         const ar = mainArtist(t);
-        if (ar.toLowerCase() === low || (per[ar] = (per[ar] || 0) + 1) > 3) continue;
+        if (has(t) || (per[ar] = (per[ar] || 0) + 1) > 3) continue;
         others.push(t);
         if (others.length >= 38) break;
       }
       const same = (t) => (seed ? t.title === seed.title || (uriOf(seed) && uriOf(t) === uriOf(seed)) : false);
-      const all = mix([...own.slice(0, 12), ...others]).filter((t) => !same(t));
+      const all = mix([...own.slice(0, 10), ...others]).filter((t) => !same(t));
       const first = seed && (uriOf(seed) ? seed : own.find(same));
       return uniq(first ? [first, ...all] : all, (t) => `${t.title}|${mainArtist(t)}`.toLowerCase()).slice(0, 50);
     }
