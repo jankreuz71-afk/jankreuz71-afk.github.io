@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.04";
+  const VERSION = "1.06";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -5942,7 +5942,7 @@
     }
     // Kattene fra kalenderen dukker op bag felterne på pauseskærmen
     _catPause() {
-      const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver === false) return;
+      const K = globalThis.KatteLiv, c = this.cfg.cats || {}, el = this.shadowRoot.querySelector(".saver"); if (!K || !el || c.enabled === false || c.on_saver !== true) return; // fravalgt af familien; cats.on_saver: true henter dem frem igen
       try { K.hent(this, c).pause.attach(el, el.style.opacity < 1); } catch (e) { console.error("Katteliv:", e); }
     }
     _catStart() {
