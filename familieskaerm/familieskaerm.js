@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.92.2";
+  const VERSION = "0.92.3";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4705,32 +4705,59 @@
           <span class="muted" style="font-size:12.5px;min-width:60px;text-align:center">${pg + 1} / ${pages}</span>
           <button data-a="netpg" data-v="${pg + 1}" class="btn" style="flex:1;height:36px;${pg >= pages - 1 ? "opacity:.35;pointer-events:none" : ""}">›</button></div>` : "");
       const head = `<div class="between" style="margin-top:8px"><div><span style="font-size:28px;font-weight:700">${online.length}</span> <span class="muted" style="font-size:13px">online af ${clients.length}</span></div>
-          <div class="row" style="gap:5px">${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}${chip("netv", "top", "⚡ Top", view === "top")}</div></div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
+          <div class="row" style="gap:5px">${chip("netv", "online", "Online", view === "online")}${chip("netv", "all", "Alle", view === "all")}${chip("netv", "top", "⚡ Lige nu", view === "top")}</div></div>${view === "wired" ? `<div class="between" style="margin-top:8px;font-size:12.5px"><span style="color:#d8cb8a;font-weight:600">🔌 Kun enheder på kabel</span><button data-a="netv" data-v="online" class="btn" style="height:26px;padding:0 10px;font-size:11.5px">✕ Vis alle</button></div>` : ""}`;
       let clHtml;
-      if (view === "top") {
-        // Top-forbrugere: UniFi's top_clients + live Mbit/s ud fra ændringen i bytes siden sidste opdatering
-        const topE = cs(/top_clients/);
-        const tops = (this.a(topE, "clients") || []).slice(0, 10);
-        const snap = this.s(topE)?.last_updated;
-        const P = (this._netTopPrev ||= { snap: null, t: 0, b: {}, rate: {} });
-        if (snap && snap !== P.snap) {
-          const t = Date.parse(snap);
-          if (P.t && t > P.t) tops.forEach((c) => { const pb = P.b[c.mac]; if (pb != null && c.total_bytes >= pb) P.rate[c.mac] = ((c.total_bytes - pb) * 8) / ((t - P.t) / 1000) / 1e6; });
-          P.snap = snap; P.t = t; P.b = Object.fromEntries(tops.map((c) => [c.mac, c.total_bytes]));
+      // Live trafik pr. enhed: UniFi's top_clients (op til 25, opdateres hvert 30. sek.) → Mbit/s ud fra ændringen i bytes
+      const topE = cs(/top_clients/);
+      const tops = this.a(topE, "clients") || [];
+      const snap = this.s(topE)?.last_updated;
+      const P = (this._netTopPrev ||= { snap: null, t: 0, b: {}, dn: {}, up: {}, hist: {} });
+      if (snap && snap !== P.snap) {
+        const t = Date.parse(snap);
+        const dt = (t - P.t) / 1000;
+        if (P.t && dt > 5) {
+          tops.forEach((c) => {
+            const pb = P.b[c.mac];
+            if (!pb) return;
+            // UniFi set fra access point/switch: tx = sendt TIL enheden (download), rx = modtaget FRA enheden (upload)
+            const dn = c.tx_bytes >= pb.tx ? ((c.tx_bytes - pb.tx) * 8) / dt / 1e6 : 0;
+            const up = c.rx_bytes >= pb.rx ? ((c.rx_bytes - pb.rx) * 8) / dt / 1e6 : 0;
+            P.dn[c.mac] = dn;
+            P.up[c.mac] = up;
+            (P.hist[c.mac] ||= []).push(dn + up);
+            if (P.hist[c.mac].length > 30) P.hist[c.mac].shift();
+          });
         }
-        const maxB = Math.max(1, ...tops.map((c) => c.total_bytes || 0));
+        P.snap = snap;
+        P.t = t;
+        P.b = Object.fromEntries(tops.map((c) => [c.mac, { tx: c.tx_bytes || 0, rx: c.rx_bytes || 0 }]));
+      }
+      if (view === "top") {
         const sig = (dbm) => { if (dbm == null) return ""; const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1; return `<span title="${dbm} dBm" style="display:inline-flex;gap:1px;align-items:flex-end;height:10px">${[1, 2, 3, 4].map((i) => `<span style="width:3px;height:${i * 2.5}px;border-radius:1px;background:${i <= n ? (n <= 1 ? "#885359" : n === 2 ? "#a6984f" : "#8fb3ad") : "rgba(255,255,255,.15)"}"></span>`).join("")}</span>`; };
-        clHtml = head + `<div class="muted" style="font-size:11.5px;margin:8px 0 6px">Mest data siden de kom på · live Mbit/s opdateres løbende</div><div style="display:grid;gap:5px">${tops
-          .map((c) => {
-            const cc = byMac[String(c.mac).toLowerCase()];
-            const nm = cc?.name || c.name;
-            const rate = P.rate[c.mac];
-            return `<div class="tile" style="padding:6px 11px">
-              <div class="between" style="font-size:13px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:6px">${c.is_wired ? "🔌" : "📶"} ${esc(nm)}</span><span style="flex:none;font-weight:700">${(c.total_bytes / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB</span></div>
-              <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden"><div style="height:100%;width:${(100 * (c.total_bytes || 0)) / maxB}%;background:#abd6df"></div></div>
-              <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px;align-items:center">${rate != null ? `<span style="color:${rate > 1 ? "#abd6df" : "inherit"}">⚡ ${mb(rate)} Mbit/s nu</span>` : `<span>⚡ måler …</span>`}${c.is_wired ? "" : `<span style="display:inline-flex;gap:4px;align-items:center">${sig(c.signal_dbm)} ${c.signal_dbm ?? ""} dBm</span><span>kanal ${c.channel ?? "–"}</span>`}${c.uptime_seconds ? `<span>oppe ${since(Date.now() - c.uptime_seconds * 1000)}</span>` : ""}</div></div>`;
-          })
-          .join("") || `<div class="muted">Ingen data fra UniFi endnu</div>`}</div>`;
+        const rate = (c) => (P.dn[c.mac] || 0) + (P.up[c.mac] || 0);
+        const measured = Object.keys(P.dn).length > 0;
+        const ranked = tops.slice().sort((a, b) => rate(b) - rate(a) || (b.total_bytes || 0) - (a.total_bytes || 0));
+        const active = ranked.filter((c) => rate(c) >= 0.05);
+        const quiet = ranked.filter((c) => rate(c) < 0.05);
+        const sumNow = tops.reduce((s, c) => s + rate(c), 0);
+        const maxR = Math.max(1, ...ranked.map(rate));
+        const spark = (arr) => {
+          if (!arr || arr.length < 2) return "";
+          const m = Math.max(0.5, ...arr), w = 60, hh = 16;
+          return `<svg width="${w}" height="${hh}" style="flex:none"><path d="${arr.map((v, i) => `${i ? "L" : "M"}${((i / (arr.length - 1)) * w).toFixed(1)},${(hh - 1 - (v / m) * (hh - 2)).toFixed(1)}`).join("")}" fill="none" stroke="#abd6df" stroke-width="1.4"/></svg>`;
+        };
+        const row = (c) => {
+          const cc = byMac[String(c.mac).toLowerCase()];
+          const nm = cc?.name || c.name;
+          const r = rate(c);
+          return `<div class="tile" style="padding:6px 11px">
+            <div class="between" style="font-size:13px;gap:8px"><span class="ellipsis" style="font-weight:600;display:flex;align-items:center;gap:6px">${c.is_wired ? "🔌" : "📶"} ${esc(nm)}</span>${spark(P.hist[c.mac])}<span style="flex:none;font-weight:700;min-width:74px;text-align:right;color:${r >= 1 ? "#abd6df" : "inherit"}">${mb(r)} <small class="muted" style="font-weight:500">Mbit/s</small></span></div>
+            <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden"><div style="height:100%;width:${(100 * r) / maxR}%;background:#abd6df"></div></div>
+            <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px;align-items:center"><span>↓ ${mb(P.dn[c.mac] ?? null)} · ↑ ${mb(P.up[c.mac] ?? null)}</span><span>${((c.total_bytes || 0) / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB i alt</span>${c.is_wired ? "" : `<span style="display:inline-flex;gap:4px;align-items:center">${sig(c.signal_dbm)} ${c.signal_dbm ?? ""} dBm</span>`}</div></div>`;
+        };
+        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `Lige nu i alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · opdateres hvert 30. sek.` : "Måler … første tal om ca. 30 sek."}</span></div>
+          <div style="display:grid;gap:5px">${(measured ? active : ranked.slice(0, 6)).slice(0, 7).map(row).join("")}${measured && !active.length ? `<div class="muted" style="font-size:12.5px">Ingen enheder bruger nettet lige nu</div>` : ""}</div>
+          ${measured && quiet.length ? `<div class="muted" style="font-size:11.5px;margin-top:8px;line-height:1.5">Stille: ${quiet.slice(0, 12).map((c) => esc(byMac[String(c.mac).toLowerCase()]?.name || c.name)).join(" · ")}${quiet.length > 12 ? ` +${quiet.length - 12}` : ""}</div>` : ""}`;
       } else {
         const gSel = this.ui.netGroup || "";
         const list = (gSel ? base.filter((c) => (gSel === OTHER ? !c.groups.length : c.groups.includes(gSel))) : base).slice();
