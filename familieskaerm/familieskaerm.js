@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "0.94.2";
+  const VERSION = "0.94.3";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4743,9 +4743,15 @@
         if (sig !== P.bwSig) {
           P.bwSig = sig;
           P.dn = {}; P.up = {};
+          const nowT = Date.now();
+          P.avg ||= {}; P.seen ||= {};
           Object.entries(BW).forEach(([m, v]) => {
             P.dn[m] = v.dn || 0; P.up[m] = v.up || 0;
-            (P.hist[m] ||= []).push(P.dn[m] + P.up[m]);
+            const r = P.dn[m] + P.up[m];
+            // glidende gennemsnit (~ de seneste minutter) → rolig rækkefølge
+            P.avg[m] = P.avg[m] == null ? r : P.avg[m] * 0.85 + r * 0.15;
+            if (r >= 0.05) P.seen[m] = nowT;
+            (P.hist[m] ||= []).push(r);
             if (P.hist[m].length > 30) P.hist[m].shift();
           });
         }
@@ -4759,9 +4765,13 @@
         const pool = bwOn
           ? online.map((c) => ({ ...(topBy[c.mac] || {}), mac: c.mac, name: c.name, is_wired: c.wired, total_bytes: topBy[c.mac]?.total_bytes }))
           : tops.map((c) => ({ ...c, mac: String(c.mac).toLowerCase() }));
-        const ranked = pool.slice().sort((a, b) => rate(b) - rate(a) || (b.total_bytes || 0) - (a.total_bytes || 0));
-        const active = ranked.filter((c) => rate(c) >= 0.05);
-        const quiet = ranked.filter((c) => rate(c) < 0.05);
+        // Rolig liste: sortér efter gennemsnit over nogle minutter, og lad en enhed blive stående 3 min efter den sidst var aktiv
+        const A = P.avg || {}, SEEN = P.seen || {};
+        const key = (c) => (bwOn ? A[c.mac] ?? rate(c) : rate(c));
+        const ranked = pool.slice().sort((a, b) => key(b) - key(a) || (b.total_bytes || 0) - (a.total_bytes || 0) || String(a.name).localeCompare(String(b.name), "da"));
+        const isAct = (c) => rate(c) >= 0.05 || key(c) >= 0.05 || Date.now() - (SEEN[c.mac] || 0) < 180000;
+        const active = ranked.filter(isAct);
+        const quiet = ranked.filter((c) => !isAct(c)).sort((a, b) => String(a.name).localeCompare(String(b.name), "da"));
         const sumNow = pool.reduce((s, c) => s + rate(c), 0);
         const maxR = Math.max(1, ...ranked.map(rate));
         const spark = (arr, col = "#abd6df") => {
@@ -4781,7 +4791,7 @@
             <div style="height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.max(2, (100 * (r || 0)) / maxR)}%;background:${col}"></div></div>
             <div class="muted" style="font-size:11px;margin-top:3px;display:flex;gap:10px;align-items:center"><span>↓ ${mb(P.dn[c.mac] ?? null)} · ↑ ${mb(P.up[c.mac] ?? null)}</span>${c.total_bytes != null ? `<span>${(c.total_bytes / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB i alt</span>` : ""}${c.is_wired ? "" : `<span style="display:inline-flex;gap:4px;align-items:center">${sig(c.signal_dbm)} ${c.signal_dbm ?? ""} dBm</span>`}</div></div>`;
         };
-        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `I alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · ${bwOn ? `${pool.length} enheder målt` : "hvert 30. sek."}` : "Måler … første tal om ca. 30 sek."}</span><span class="muted" style="display:flex;gap:7px">${[["#b9737b", "10+"], ["#c9b866", "2–10"], ["#abd6df", "<2"]].map(([c, t]) => `<span style="display:inline-flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:50%;background:${c}"></span>${t}</span>`).join("")}</span></div>
+        clHtml = head + `<div class="between" style="margin:8px 0 6px;font-size:11.5px"><span class="muted">${measured ? `I alt <b style="color:var(--text,#fff)">${mb(sumNow)} Mbit/s</b> · ${bwOn ? `${pool.length} målt · sorteret efter de sidste minutter` : "hvert 30. sek."}` : "Måler … første tal om ca. 30 sek."}</span><span class="muted" style="display:flex;gap:7px">${[["#b9737b", "10+"], ["#c9b866", "2–10"], ["#abd6df", "<2"]].map(([c, t]) => `<span style="display:inline-flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:50%;background:${c}"></span>${t}</span>`).join("")}</span></div>
           <div style="display:grid;gap:5px">${(measured ? active : ranked.slice(0, 6)).slice(0, 8).map(row).join("")}${measured && !active.length ? `<div class="muted" style="font-size:12.5px">Ingen enheder bruger nettet lige nu</div>` : ""}</div>
           ${measured && quiet.length ? `<div class="muted" style="font-size:11.5px;margin-top:8px;line-height:1.5">Stille: ${quiet.slice(0, 12).map((c) => esc(byMac[String(c.mac).toLowerCase()]?.name || c.name)).join(" · ")}${quiet.length > 12 ? ` +${quiet.length - 12}` : ""}</div>` : ""}`;
       } else {
