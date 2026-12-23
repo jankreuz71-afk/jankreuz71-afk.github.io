@@ -460,17 +460,17 @@
     // Højttaleren kender ikke stationens navn, så husk det ud fra streamens adresse
     _station(id, a) {
       try { this._names ||= JSON.parse(localStorage.getItem(NAME_KEY) || "{}"); } catch (e) { this._names = {}; }
-      const p = this._newSt, u = a.media_content_id;
-      if (p && p.id === id && p.old !== u) {
+      const p = this._newSt, u = (a.media_content_id || "").split("?")[0];
+      // Adressen kan skifte et par gange, mens stationen starter
+      if (p && p.id === id && p.old !== u && Date.now() - p.t < 20000 && this._names[u]?.title !== p.title) {
         this._names[u] = { title: p.title, thumbnail: p.thumbnail };
-        this._newSt = null;
         try { localStorage.setItem(NAME_KEY, JSON.stringify(this._names)); } catch (e) {}
       }
       return this._names[u];
     }
     async _playStation(it) {
       this.run = (this.run || 0) + 1;
-      this._newSt = { id: this._id(), old: this._attr().media_content_id, title: it.title, thumbnail: it.thumbnail };
+      this._newSt = { id: this._id(), t: Date.now(), old: (this._attr().media_content_id || "").split("?")[0], title: it.title, thumbnail: it.thumbnail };
       await this._svc("media_player", "play_media", { entity_id: this._id(), media_content_id: it.media_content_id, media_content_type: it.mime || "music" });
       try { localStorage.setItem(RADIO_KEY, JSON.stringify([it.media_content_id, ...this._radioUsed().filter((x) => x !== it.media_content_id)].slice(0, 12))); } catch (e) {}
     }
