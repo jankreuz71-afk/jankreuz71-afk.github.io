@@ -265,15 +265,6 @@
     async _try(fn) {
       try { return await fn(); } catch (e) { this.host._toast(e?.message || "Det lykkedes ikke"); }
     }
-    // Når der er slået bland til, tæller Sonos pladserne i den blandede rækkefølge. Slå derfor bland fra,
-    // vælg sangen, og slå det til igen. Bland afvises også, så længe højttaleren står på radio eller tv
-    async _playAt(id, at, shuffle) {
-      const was = this._canShuffle() && !!this._attr().shuffle, on = shuffle ?? was;
-      (this._want ||= {}).shuffle = { v: on, t: Date.now() };
-      if (this.host.a(id, "shuffle")) await this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: false });
-      await this._svc("sonos", "play_queue", { entity_id: id, queue_position: at });
-      await this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: on });
-    }
     async _getQueue(id) {
       const r = await this.hass.callWS({ type: "call_service", domain: "sonos", service: "get_queue", service_data: {}, target: { entity_id: id }, return_response: true });
       return r?.response?.[id] || [];
@@ -325,7 +316,7 @@
 
       const track = [id, a.media_title, a.media_content_id].join("|");
       if (this.sig.track !== track) { this.sig.track = track; this._marks(); }
-      const q = this._isSonos(id) ? [id, a.queue_size, a.media_playlist, a.media_content_id].join("|") : "";
+      const q = this._isSonos(id) ? [id, a.queue_size, a.media_playlist, a.media_content_id, a.shuffle].join("|") : "";
       if (this.sig.q !== q) {
         this.sig.q = q;
         clearTimeout(this._qt);
@@ -362,9 +353,8 @@
     }
     _drawQueue() {
       const a = this._attr(), can = this._canShuffle(), on = can && a.shuffle, n = this.queue.length;
-      // I blandet rækkefølge er pladsen ikke sangens nummer på listen, så find den på navnet
-      const cur = !can ? -1 : on ? this.queue.findIndex((x) => x.media_title === a.media_title && x.media_artist === a.media_artist) : a.queue_position - 1;
-      this.k.qinfo.textContent = !can ? (n ? "Radio eller tv spiller uden kø" : "") : n ? `${a.queue_position} af ${n}${on ? " · blandet rækkefølge" : ""}` : "";
+      const cur = can ? a.queue_position - 1 : -1;
+      this.k.qinfo.textContent = !can ? (n ? "Radio eller tv spiller uden kø" : "") : n ? `${a.queue_position} af ${n}${on ? " · blandet" : ""}` : "";
       this.qEl.innerHTML = n
         ? this.queue.map((x, i) => `<div class="q${i === cur ? " cur" : ""}"><button data-m="qplay" data-v="${i}"><i>${i === cur ? "♪" : i + 1}</i><span class="tt"><b>${esc(x.media_title || "Ukendt")}</b><small>${esc(x.media_artist || "")}</small></span></button><button class="x" data-m="qdel" data-v="${i}" aria-label="Fjern ${esc(x.media_title)} fra køen">${I.close(15)}</button></div>`).join("")
         : `<div class="msg" style="padding:6px 8px">Køen er tom. Tryk på en sang til højre.</div>`;
@@ -516,6 +506,11 @@
         if (shuffle != null && run === this.run) await this._shuffleTo(shuffle);
         return true;
       }
+      // Læg listen i køen med bland slået fra, så pladserne passer. Bland slås først til, når den spiller:
+      // højttaleren afviser det, så længe den står på radio eller tv
+      const on = shuffle ?? (this._canShuffle() && !!this._attr().shuffle);
+      if (this.host.a(id, "shuffle")) await this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: false });
+      (this._want ||= {}).shuffle = { v: on, t: Date.now() };
       await this._svc("media_player", "clear_playlist", { entity_id: id });
       await this._svc("media_player", "play_media", this._media(it, { enqueue: "add", extra: listName(it) }));
       const q = await this._getQueue(id);
@@ -527,7 +522,8 @@
         if (!hits.length) return false;
         at = hits.sort((x, y) => Math.abs(x - near) - Math.abs(y - near))[0];
       } else at = Math.floor(Math.random() * Math.max(1, q.length));
-      await this._playAt(id, at, shuffle);
+      await this._svc("sonos", "play_queue", { entity_id: id, queue_position: at });
+      if (on) await this._shuffleTo(true);
       return true;
     }
 
@@ -547,7 +543,7 @@
     async _enqueue(it, enqueue) {
       const empty = !this.queue.length;
       await this._svc("media_player", "play_media", this._media(it, { enqueue: empty ? "replace" : enqueue }));
-      this.host._toast(empty ? `Spiller ${it.title}` : enqueue === "next" && !(this._canShuffle() && this._attr().shuffle) ? `${it.title} spiller som den næste` : `${it.title} er lagt i køen`);
+      this.host._toast(empty ? `Spiller ${it.title}` : enqueue === "next" ? `${it.title} spiller som den næste` : `${it.title} er lagt i køen`);
     }
 
     // ================================================================ kunstner og radio ud fra en sang
@@ -743,7 +739,7 @@
           const { items, ctx } = this.lists[l];
           return void go(() => (ctx ? this._playContext(ctx, { shuffle: v === "1" }) : this._playTracks(items, 0, v === "1")));
         }
-        case "qplay": return void go(() => this._playAt(id, +v));
+        case "qplay": return void go(() => this._svc("sonos", "play_queue", { entity_id: id, queue_position: +v }));
         case "qdel":
           this.queue.splice(+v, 1);
           this._drawQueue();
