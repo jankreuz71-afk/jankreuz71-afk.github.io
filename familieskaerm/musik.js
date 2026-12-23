@@ -19,6 +19,8 @@
     if (it?.uri) return it.uri;
     try { return /spotify:\w+:\w+$/.exec(decodeURIComponent(it?.media_content_id || ""))?.[0] || null; } catch (e) { return null; }
   };
+  // Sonos afviser (fejl 800) navne med &, < og >, når de ikke er skrevet som XML
+  const listName = (it) => ({ title: it.title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") });
   const mainArtist = (it) => (type(it) === "artist" ? it.title : (it.subtitle || "").split(", ")[0]);
 
   const QUEUE_MAX = 100; // så mange løse sange lægges højst i køen ad gangen
@@ -167,6 +169,7 @@
         clearInterval(this._tick);
         this._tick = setInterval(() => (this.root.isConnected ? this._progress() : clearInterval(this._tick)), 1000);
         this._loadStations();
+        for (const k of ["playlists", "artists", "albums", "shows"]) this.sig["s" + k] = null;
       }
       this.update();
     }
@@ -364,7 +367,8 @@
     _library() {
       const b = this.host.data.browse || {};
       const draw = (k, items, html) => {
-        const sig = items.map((x) => uriOf(x) || x.media_content_id || x.title).join();
+        // Rækkefølgen følger senest brugt, men flyttes først, næste gang siden åbnes – ikke under fingeren
+        const sig = items.map((x) => uriOf(x) || x.media_content_id || x.title).sort().join();
         if (this.sig["s" + k] === sig) return;
         this.sig["s" + k] = sig;
         const s = this.root.querySelector(`[data-s="${k}"]`);
@@ -484,12 +488,12 @@
       const id = this._id(), run = (this.run = (this.run || 0) + 1);
       this.host._used(uriOf(it));
       if (!this._isSonos(id) || (!shuffle && !from)) {
-        await this._svc("media_player", "play_media", this._media(it, this._isSonos(id) ? { extra: { title: it.title } } : {}));
+        await this._svc("media_player", "play_media", this._media(it, this._isSonos(id) ? { extra: listName(it) } : {}));
         if (shuffle != null && run === this.run) await this._shuffleTo(shuffle);
         return true;
       }
       await this._svc("media_player", "clear_playlist", { entity_id: id });
-      await this._svc("media_player", "play_media", this._media(it, { enqueue: "add", extra: { title: it.title } }));
+      await this._svc("media_player", "play_media", this._media(it, { enqueue: "add", extra: listName(it) }));
       const q = await this._getQueue(id);
       if (run !== this.run) return true;
       let at = 0;
