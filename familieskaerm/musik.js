@@ -40,6 +40,7 @@
   const FIRST = ["dr p3", "dr p1", "dr p2", "dr p6", "dr p8", "nova", "the voice", "radio 100", "radio4", "radio 4", "skala", "myrock", "pop fm", "classic fm", "dr nyheder", "dr p4", "dr p5"];
 
   const svg = (d, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const GRIP = svg('<path d="M5 8.5h14M5 12h14M5 15.5h14"/>', 16);
   const I = {
     play: (s) => svg('<path fill="currentColor" stroke="none" d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.4-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z"/>', s),
     pause: (s) => svg('<path stroke-width="4" d="M8.5 7v10M15.5 7v10"/>', s),
@@ -89,6 +90,9 @@
   .mus .q i { width:24px; text-align:right; font-style:normal; font-size:12px; color:#8e9a97; flex:none; }
   .mus .q.cur i, .mus .q.cur b { color:#a9d0c9; }
   .mus .x { width:44px; height:44px; display:flex; align-items:center; justify-content:center; color:#93a09d; flex:none; }
+  .mus .grip { width:38px; height:100%; display:flex; align-items:center; justify-content:center; color:#93a09d; flex:none; touch-action:none; cursor:grab; }
+  .mus .queue.moving .q { transition:transform .15s; }
+  .mus .queue.moving .q.drag { transition:none; position:relative; z-index:2; box-shadow:0 6px 18px rgba(0,0,0,.6); background-color:#33453f; }
   .mus .tt { min-width:0; flex:1; }
   .mus .tt b, .mus .tt small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mus .tt b { font-size:13.5px; font-weight:600; }
@@ -150,6 +154,7 @@
       this.stations = null;
       this.queue = [];
     }
+    get rowH() { return 44; }
     get hass() { return this.host.hass; }
     get full() { return !!this.host._fsSpotify; }
 
@@ -225,6 +230,7 @@
         if (t.dataset?.keep !== undefined) t._top = t.scrollTop;
         if (t === this.k.body) this._spy();
       }, true);
+      this.qEl.addEventListener("pointerdown", (e) => this._dragStart(e));
       for (const n of ["pointerdown", "wheel"]) this.qEl.addEventListener(n, () => { this._qTouched = Date.now(); }, { passive: true });
       el.addEventListener("error", (e) => {
         if (e.target.tagName !== "IMG") return;
@@ -363,24 +369,99 @@
       this.k.dur.textContent = dur ? time(dur) : a.media_title && this._isSonos() ? "Direkte" : "";
     }
 
+    // Nummeret, der spiller. Efter en ændring regner vi det selv ud, til Sonos har meldt det nye
+    _cur(a) {
+      const c = this._curNow;
+      return c && c.was === a.queue_position && c.track === a.media_content_id && Date.now() - c.t < 6000 ? c.v : a.queue_position - 1;
+    }
+    // Flyt (to = ny plads) eller fjern (to = null) en sang. Vises straks og sendes én ad gangen,
+    // så numrene altid passer med køen i højttaleren, også når der trykkes hurtigt
+    _qEdit(id, from, to, send) {
+      if (!this.queue[from]) return;
+      const a = this._attr();
+      let v = this._cur(a);
+      const [x] = this.queue.splice(from, 1);
+      if (to != null) this.queue.splice(to, 0, x);
+      if (from === v && to != null) v = to;
+      else v += (to != null && to <= v - (from < v) ? 1 : 0) - (from < v ? 1 : 0);
+      this._curNow = { v, was: a.queue_position, track: a.media_content_id, t: Date.now() };
+      this._qTouched = Date.now();
+      this._drawQueue();
+      this._qWait = (this._qWait || 0) + 1;
+      this._qOps = (this._qOps || Promise.resolve()).then(async () => {
+        if (this._qFail) return; // en tidligere ændring slog fejl, så numrene passer ikke længere
+        try { await send(); } catch (e) { this._qFail = true; this.host._toast(e?.message || "Køen kunne ikke ændres"); }
+      }).then(() => {
+        if (--this._qWait) return;
+        if (this._qFail) this._curNow = null;
+        this._qFail = false;
+        this._loadQueue(id);
+      });
+    }
+    // Flytning kræver familie_spotify 1.1 i Home Assistant. Uden den vises håndtagene ikke
+    async _probeMove(id) {
+      if (this.canMove != null || !this.full) return;
+      this.canMove = false;
+      try { await this.hass.callWS({ type: "familie_spotify/queue_move", entity_id: id, from: 0, to: 0 }); this.canMove = true; } catch (e) { if (e?.code !== "unknown_command") this.canMove = null; }
+      if (this.canMove) this._drawQueue();
+    }
+    _dragStart(e) {
+      const grip = e.target.closest(".grip");
+      if (!grip || this._qDrag || e.button > 0) return;
+      e.preventDefault();
+      const q = this.qEl, row = grip.parentNode, rows = [...q.children], from = rows.indexOf(row), H = this.rowH, id = this._id();
+      const zoom = q.getBoundingClientRect().height / q.offsetHeight || 1, y0 = e.clientY, top0 = q.scrollTop;
+      let y = y0, to = from;
+      this._qDrag = true;
+      q.classList.add("moving");
+      row.classList.add("drag");
+      const place = () => {
+        const d = Math.max(-from * H, Math.min((rows.length - 1 - from) * H, (y - y0) / zoom + q.scrollTop - top0));
+        to = from + Math.round(d / H);
+        row.style.transform = `translateY(${d}px)`;
+        rows.forEach((r, i) => { if (r !== row) r.style.transform = i > from && i <= to ? `translateY(${-H}px)` : i < from && i >= to ? `translateY(${H}px)` : ""; });
+      };
+      // Holdes sangen ved kanten, ruller køen med
+      const roll = setInterval(() => {
+        const b = q.getBoundingClientRect(), up = b.top + H * zoom - y, down = y - (b.bottom - H * zoom);
+        if (up > 0 || down > 0) { q.scrollTop += (up > 0 ? -1 : 1) * Math.min(14, 3 + Math.max(up, down) / 4); place(); }
+      }, 16);
+      const move = (ev) => { if (ev.pointerId === e.pointerId) { y = ev.clientY; place(); } };
+      const end = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        clearInterval(roll);
+        ["pointermove", "pointerup", "pointercancel"].forEach((n) => window.removeEventListener(n, n === "pointermove" ? move : end, true));
+        this._qDrag = false;
+        this._qTouched = Date.now();
+        q.classList.remove("moving");
+        if (ev.type === "pointerup" && to !== from && id === this._id()) this._qEdit(id, from, to, () => this.hass.callWS({ type: "familie_spotify/queue_move", entity_id: id, from, to }));
+        else this._drawQueue();
+      };
+      window.addEventListener("pointermove", move, true);
+      window.addEventListener("pointerup", end, true);
+      window.addEventListener("pointercancel", end, true);
+    }
+
     async _loadQueue(id) {
+      this._probeMove(id);
       const run = (this._qRun = (this._qRun || 0) + 1);
       let q = [];
       if (this._isSonos(id)) try { q = await this._getQueue(id); } catch (e) { q = this.queue; }
-      if (run !== this._qRun) return;
+      if (run !== this._qRun || this._qWait || this._qDrag) return; // hentes igen, når ændringen er sendt
       this.queue = q;
       this._drawQueue();
     }
     _drawQueue() {
+      if (this._qDrag) return; // tegnes, når sangen er sluppet
       const a = this._attr(), can = this._canShuffle(), on = can && a.shuffle, n = this.queue.length;
-      const cur = can ? a.queue_position - 1 : -1;
+      const cur = can ? this._cur(a) : -1;
       this.k.qinfo.textContent = !can ? (n ? "Radio eller tv spiller uden kø" : "") : n ? `${a.queue_position} af ${n}${on ? " · blandet" : ""}` : "";
       this.qEl.innerHTML = n
-        ? this.queue.map((x, i) => `<div class="q${i === cur ? " cur" : ""}"><button data-m="qplay" data-v="${i}"><i>${i === cur ? "♪" : i + 1}</i><span class="tt"><b>${esc(x.media_title || "Ukendt")}</b><small>${esc(x.media_artist || "")}</small></span></button><button class="x" data-m="qdel" data-v="${i}" aria-label="Fjern ${esc(x.media_title)} fra køen">${I.close(15)}</button></div>`).join("")
+        ? this.queue.map((x, i) => `<div class="q${i === cur ? " cur" : ""}"><button data-m="qplay" data-v="${i}"><i>${i === cur ? "♪" : i + 1}</i><span class="tt"><b>${esc(x.media_title || "Ukendt")}</b><small>${esc(x.media_artist || "")}</small></span></button>${this.canMove && n > 1 ? `<button class="grip" aria-label="Flyt ${esc(x.media_title)}">${GRIP}</button>` : ""}<button class="x" data-m="qdel" data-v="${i}" aria-label="Fjern ${esc(x.media_title)} fra køen">${I.close(15)}</button></div>`).join("")
         : `<div class="msg" style="padding:6px 8px">Køen er tom. Tryk på en sang til højre.</div>`;
       // Følg sangen, men ikke mens nogen selv ruller i køen
       if (Date.now() - (this._qTouched || 0) > 15000) {
-        this.qEl.scrollTop = Math.max(0, cur * 44 - 44);
+        this.qEl.scrollTop = Math.max(0, (cur - 1) * this.rowH);
         this.qEl._top = this.qEl.scrollTop;
       }
     }
@@ -761,9 +842,7 @@
         }
         case "qplay": return void go(() => this._svc("sonos", "play_queue", { entity_id: id, queue_position: +v }));
         case "qdel":
-          this.queue.splice(+v, 1);
-          this._drawQueue();
-          return void go(() => this._svc("sonos", "remove_from_queue", { entity_id: id, queue_position: +v })).then(() => this._loadQueue(id));
+          return this._qEdit(id, +v, null, () => this._svc("sonos", "remove_from_queue", { entity_id: id, queue_position: +v }));
         case "jump": {
           const s = this.root.querySelector(`[data-s="${v}"]`);
           return void this.k.body.scrollTo({ top: s.offsetTop, behavior: "smooth" });
