@@ -8,3 +8,6 @@ Personlige data (navne, adresser, fødselsdage, entity-opsætning) ligger kun lo
 
 ## Katteliv
 Kattene på fanen Lys ligger i mappen `katteliv/` med egen vejledning i `katteliv/README.md`. De læser kun tilstande fra Home Assistant og slås fra med `cats: { enabled: false }`.
+
+## Fester
+Fanen Fester ligger i `fester.js`. Sætninger, missioner og ord til selskabslegene ligger i `festlege.js`, hvor man bare tilføjer flere linjer. Navne på deltagere og madplaner gemmes på Home Assistant-brugeren og aldrig her.

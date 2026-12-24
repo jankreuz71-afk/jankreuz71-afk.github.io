@@ -1,0 +1,738 @@
+/*
+ * Familieskærm – Fester
+ * Selskabslege (indhold i festlege.js) og på undersiden Planen:
+ * Jul, nytår, fødselsdage og årets andre fester: nedtælling, aftenens plan med madtider, lys og musik,
+ * sange med tekst, pakkeleg og nedtælling til midnat. Indlæses af loader.js og bruges af familieskaerm.js
+ * som globalThis.FSFester. Planerne gemmes på Home Assistant-brugeren, så de er ens på alle skærme.
+ */
+const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.js?t=${Date.now()}`, import.meta.url).href);
+(() => {
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pad = (n) => String(n).padStart(2, "0");
+  const DAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
+  const MONTHS = ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"];
+  const day0 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const dayDiff = (a, b) => Math.round((day0(b) - day0(a)) / 86400000);
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const mins = (t) => { const [h, m] = String(t).split(":").map(Number); return h * 60 + (m || 0); };
+  const clock = (m) => { const x = ((m % 1440) + 1440) % 1440; return `${pad(Math.floor(x / 60))}.${pad(x % 60)}`; };
+  const dur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ""}`);
+  const shuffle = (l) => [...l].map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const KEY = "familie_fester";
+  const EVENING = "fs_fest_aften"; // point og hemmelige missioner, kun på denne skærm
+  const NIGHT = 5; // festen varer til kl. 5 næste morgen
+
+  const easter = (y) => {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+  };
+  const advent = (y) => { const x = new Date(y, 11, 24); return addDays(x, -((x.getDay() + 7) % 7) - 21); }; // 4. søndag i advent er den 24. eller før
+
+  // rel = minutter i forhold til maden, at = fast klokkeslæt. Tiderne er forslag og rettes på skærmen
+  const p = (n, rel) => (typeof rel === "string" ? { n, at: rel } : { n, rel });
+  const DINNER = [p("Dæk bord", -90), p("Vi spiser", 0)];
+  const BASE = {
+    jul: { name: "Juleaften", icon: "🎄", c: "#885359", bg: "#4a2a2f,#1d2a25 70%", music: "julemusik", light: [28, 70, 40], dinner: "18:00",
+      plan: [p("Anden i ovnen", -200), p("Dæk bord", -90), p("Kartofler koges", -60), p("Brunede kartofler", -35), p("Anden ud, skal hvile", -25), p("Rødkål varmes, sovsen laves", -20), p("Vi spiser", 0), p("Ris à la mande og mandelgave", 75), p("Dans om træet", 120), p("Gaver", 140), p("Kaffe og konfekt", 210)] },
+    nytaar: { name: "Nytårsaften", icon: "🎆", c: "#a6984f", bg: "#37331d,#141b22 70%", music: "nytårsfest hits", light: [45, 60, 55], dinner: "18:45",
+      plan: [p("Bordet dækkes, champagne på køl", -120), p("Kongens nytårstale", "18:00"), p("Vi spiser", 0), p("Dessert", 120), p("90-års fødselsdagen (ca.)", "23:40"), p("Champagne og kransekage frem", "23:45"), p("Hop ind i det nye år", "00:00")] },
+    fdag: { name: "Fødselsdag", icon: "🎂", c: "#6d8883", bg: "#2f4a48,#1b2422 70%", music: "fødselsdag fest", light: [325, 45, 70], dinner: "18:30",
+      plan: [p("Flag, morgensang og gaver", "07:00"), p("Lagkage", "15:00"), ...DINNER] },
+    fast: { name: "Fastelavn", icon: "🎭", c: "#a6984f", bg: "#413a1e,#1b2422 70%", music: "børnefest", light: [48, 70, 80], dinner: "18:00", plan: [p("Fastelavnsboller", "10:00"), p("Slå katten af tønden", "14:00"), ...DINNER] },
+    paaske: { name: "Påske", icon: "🐣", c: "#c9b866", bg: "#3f4a2c,#1b2422 70%", music: "påske hygge", light: [55, 45, 75], dinner: "13:00", plan: [p("Gem påskeæg i haven", -180), p("Dæk bord", -60), p("Påskefrokost", 0), p("Påskeæggejagt", 150)] },
+    hans: { name: "Sankt Hans", icon: "🔥", c: "#a6984f", bg: "#4a3420,#1a2630 70%", music: "danske sommerhits", light: [22, 85, 50], dinner: "18:30", plan: [p("Grillen tændes", -45), p("Vi spiser", 0), p("Båltale og midsommersang", "21:30")] },
+    hallo: { name: "Halloween", icon: "🎃", c: "#a6984f", bg: "#4a3018,#17171d 70%", music: "halloween party", light: [24, 100, 35], dinner: "18:00", plan: [p("Græskarlygter tændes", "16:30"), p("Slik klar ved døren", "17:00"), p("Vi spiser", 0)] },
+    morten: { name: "Mortensaften", icon: "🦆", c: "#885359", bg: "#43302a,#1b2422 70%", music: "middagsmusik", light: [30, 60, 45], dinner: "18:30", plan: [p("Anden i ovnen", -200), p("Kartofler koges", -60), p("Anden ud, skal hvile", -25), p("Vi spiser", 0)] },
+    advent: { name: "1. søndag i advent", icon: "🕯️", c: "#6d8883", bg: "#33413a,#1b2422 70%", music: "julehygge", light: [28, 65, 35], dinner: "18:00", plan: [p("Tænd det første lys", "15:00"), p("Gløgg og æbleskiver", "15:15"), ...DINNER] },
+  };
+  const datesOf = (y) => {
+    const E = easter(y);
+    return [["fast", addDays(E, -49)], ["paaske", E], ["hans", new Date(y, 5, 23)], ["hallo", new Date(y, 9, 31)], ["morten", new Date(y, 10, 10)], ["advent", advent(y)], ["jul", new Date(y, 11, 24)], ["nytaar", new Date(y, 11, 31)]];
+  };
+
+  // Kun gamle sange, hvor ophavsretten er udløbet
+  const SONGS = [
+    { t: "Højt fra træets grønne top", by: "Peter Faber, 1848 · de tre første vers", v: [
+      "Højt fra træets grønne top\nstråler juleglansen,\nspillemand, spil lystigt op,\nnu begynder dansen.\nLæg nu smukt din hånd i min,\nikke rør' ved den rosin!\nFørst skal træet vises,\nsiden skal det spises.",
+      "Se, børnlil, nu går det godt,\nI forstår at trave,\nlad den lille Sine blot\nfå sin julegave.\nLøs kun selv det røde bånd!\nHvor du ryster på din hånd!\nNår du strammer garnet,\nkvæler du jo barnet.",
+      "Peter har den gren så kær,\nhvorpå trommen hænger,\nhver gang han den kommer nær,\nvil han ikke længer.\nHvad du ønsker, skal du få,\nnår jeg blot tør stole på,\nat du ej vil tromme,\nfør min sang er omme."] },
+    { t: "Nu er det jul igen", by: "Traditionel", v: ["Nu er det jul igen,\nog nu er det jul igen,\nog julen varer lige til påske.\nNej, det er ikke sandt,\nnej, det er ikke sandt,\nfor ind imellem kommer fasten!"] },
+    { t: "Dejlig er jorden", by: "B.S. Ingemann, 1850", v: [
+      "Dejlig er jorden,\nprægtig er Guds himmel,\nskøn er sjælenes pilgrimsgang!\nGennem de favre\nriger på jorden\ngår vi til Paradis med sang.",
+      "Tider skal komme,\ntider skal henrulle,\nslægt skal følge slægters gang;\naldrig forstummer\ntonen fra Himlen\ni sjælens glade pilgrimssang.",
+      "Englene sang den\nførst for markens hyrder;\nskønt fra sjæl til sjæl det lød:\nFred over jorden!\nMenneske, fryd dig!\nOs er en evig Frelser fød!"] },
+    { t: "Glade jul", by: "B.S. Ingemann, 1850", v: [
+      "Glade jul, dejlige jul,\nengle daler ned i skjul!\nHid de flyver med paradisgrønt,\nhvor de ser, hvad for Gud er kønt,\nlønlig iblandt os de går.",
+      "Julefryd, evige fryd,\nhellig sang med himmelsk lyd!\nDet er englene, hyrderne så,\ndengang Herren i krybben lå,\nevig er englenes sang.",
+      "Fred på jord, fryd på jord,\nJesusbarnet blandt os bor!\nEngle sjunger om barnet så smukt,\nhan har Himmerigs dør oplukt,\nsalig er englenes sang.",
+      "Salig fred, himmelsk fred,\ntoner julenat herned!\nEngle bringer til store og små\nbud om ham, som i krybben lå;\nfryd dig, hver sjæl, han har frelst!"] },
+    { t: "Et barn er født i Betlehem", by: "N.F.S. Grundtvig, 1820", v: [
+      "Et barn er født i Betlehem,\nthi glæde sig Jerusalem!\nHalleluja, halleluja!\n\nEn fattig jomfru sad i løn\nog fødte Himlens kongesøn.\nHalleluja, halleluja!",
+      "Han lagdes i et krybberum,\nGuds engle sang med fryd derom:\nHalleluja, halleluja!\n\nOg Østens vise ofred der\nguld, røgelse og myrra skær.\nHalleluja, halleluja!",
+      "Forvunden er nu al vor nød,\nos er i dag en frelser fød.\nHalleluja, halleluja!\n\nGuds kære børn vi blev på ny,\nskal holde jul i Himmel-by.\nHalleluja, halleluja!",
+      "På stjernetæpper lyseblå\nskal glade vi til kirke gå.\nHalleluja, halleluja!\n\nGuds engle der os lære brat\nat synge, som de sang i nat:\nHalleluja, halleluja!",
+      "Da vorde engle vi som de,\nGuds milde ansigt skal vi se.\nHalleluja, halleluja!\n\nHam være pris til evig tid\nfor frelser bold og broder blid!\nHalleluja, halleluja!"] },
+    { t: "Vær velkommen, Herrens år", by: "N.F.S. Grundtvig, 1849", ny: true, v: ["Vær velkommen, Herrens år,\nog velkommen herhid!\nSandheds Gud! lad dit hellige ord\noplive, oplyse det høje Nord!\nVelkommen, nytår, og velkommen her!"] },
+  ];
+
+  const svg = (d, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I = {
+    close: svg('<path d="m6 6 12 12M18 6 6 18"/>', 24),
+    bulb: svg('<path d="M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.6.5.9 1.2.9 2h5.4c0-.8.3-1.5.9-2A6 6 0 0 0 12 3.5z"/>'),
+    note: svg('<path d="M9 17V6l10-2v11"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>'),
+    gift: svg('<path d="M4 11h16v9H4zM3 7.5h18V11H3zM12 7.5V20M12 7.5C9 7.500 7.500 6 8.200 4.600 9.200 2.800 12 5 12 7.500zM12 7.500c3 0 4.500-1.500 3.800-2.900C14.800 2.800 12 5 12 7.500z"/>', 26),
+    clock: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', 26),
+    song: svg('<path d="M9 17V6l10-2v11"/><circle cx="6.5" cy="17" r="2.500"/><circle cx="16.500" cy="15" r="2.500"/>', 26),
+    prev: svg('<path d="M15 5.500 8.500 12l6.500 6.500"/>', 26),
+    next: svg('<path d="m9 5.500 6.500 6.500L9 18.500"/>', 26),
+    star: (on) => svg(`<path ${on ? 'fill="currentColor"' : ""} d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>`, 18),
+  };
+  const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+  const die = (n) => `<svg viewBox="0 0 100 100" width="250" height="250"><rect x="4" y="4" width="92" height="92" rx="20" fill="#f3efdd"/>${PIPS[n].map((k) => `<circle cx="${26 + ((k - 1) % 3) * 24}" cy="${26 + Math.floor((k - 1) / 3) * 24}" r="8.500" fill="#885359"/>`).join("")}</svg>`;
+
+  // Juletræ med lys, der blinker roligt
+  const TREE = `<svg viewBox="0 0 200 240" width="190" height="228" aria-hidden="true"><path d="M92 200h16v26H92z" fill="#5c4433"/>
+    <path d="M100 24 142 88h-20l34 50h-24l40 62H28l40-62H44l34-50H58z" fill="#3f6455"/><path d="M100 24 142 88h-20l34 50h-24l40 62h-72z" fill="#36584a"/>
+    <path d="M100 6l5 12 13 1-10 8 3 13-11-7-11 7 3-13-10-8 13-1z" fill="#c9b866"/>
+    ${[[88, 70], [112, 82], [74, 116], [104, 112], [130, 128], [60, 168], [90, 156], [118, 170], [146, 184], [84, 188]].map(([x, y], i) => `<circle class="tw" style="animation-delay:-${(i * 0.7).toFixed(1)}s" cx="${x}" cy="${y}" r="5" fill="${["#efcd86", "#b9737b", "#abd6df"][i % 3]}"/>`).join("")}</svg>`;
+
+  const CSS = `
+  .fst { position:absolute; inset:0; }
+  .fst [hidden] { display:none !important; }
+  .fst button { touch-action:manipulation; }
+  .fst .scr { overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .fst .scr::-webkit-scrollbar { display:none; }
+  .fst .hero { left:0; top:0; width:411px; height:368px; padding:20px 22px; }
+  .fst .hero .art { position:absolute; right:14px; bottom:10px; font-size:140px; line-height:1; opacity:.95; pointer-events:none; }
+  .fst .hero h2 { margin:6px 0 0; font-size:27px; line-height:1.15; font-weight:700; }
+  .fst .hero .when { font-size:15px; color:#d6d6db; margin-top:4px; }
+  .fst .hero .num { position:absolute; left:22px; bottom:20px; }
+  .fst .hero .num b { display:block; font-size:78px; line-height:1; font-weight:700; letter-spacing:-3px; font-variant-numeric:tabular-nums; }
+  .fst .hero .num b.txt { font-size:46px; letter-spacing:-1px; }
+  .fst .hero .num span { font-size:16px; color:#dedcc3; font-weight:600; }
+  .fst .tw { animation:fsTw 3.5s ease-in-out infinite; }
+  @keyframes fsTw { 50% { opacity:.25; } }
+  .fst .list { left:0; top:377px; width:411px; height:271px; padding:16px 0 0; }
+  .fst .list .scr { position:absolute; left:0; right:0; top:44px; bottom:0; padding:0 10px 12px; }
+  .fst .pr { display:flex; align-items:center; height:46px; border-radius:11px; }
+  .fst .pr.on { background:rgba(143,179,173,.18); }
+  .fst .pr > button:first-child { flex:1; min-width:0; height:46px; display:flex; align-items:center; gap:11px; text-align:left; padding-left:9px; }
+  .fst .pr i { font-style:normal; font-size:21px; width:28px; text-align:center; flex:none; }
+  .fst .pr b { flex:1; min-width:0; font-size:14.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fst .pr small { font-size:12.5px; color:var(--muted); flex:none; padding-right:8px; }
+  .fst .pr .st { width:44px; height:46px; display:flex; align-items:center; justify-content:center; color:#75827f; flex:none; }
+  .fst .pr .st.on { color:#c9b866; }
+  .fst .plan { left:419px; top:0; width:410px; height:648px; padding:18px 0 0; }
+  .fst .plan .hd { display:flex; justify-content:space-between; align-items:center; padding:0 18px; }
+  .fst .meal { margin:12px 18px 0; height:58px; border-radius:13px; background:#1f2a28; border:1px solid #3b524d; display:flex; align-items:center; padding:0 6px 0 15px; gap:6px; }
+  .fst .meal span { flex:1; font-size:14px; font-weight:600; }
+  .fst .meal b { font-size:23px; font-variant-numeric:tabular-nums; width:70px; text-align:center; }
+  .fst .meal button { width:46px; height:46px; border-radius:11px; background:var(--card2); font-size:22px; font-weight:600; }
+  .fst .plan .scr { position:absolute; left:0; right:0; top:172px; bottom:66px; padding:0 12px; }
+  .fst .nxt { height:36px; margin:9px 18px 0; font-size:14px; font-weight:600; color:#efe3a6; display:flex; align-items:center; }
+  .fst .pi { width:100%; min-height:44px; display:flex; align-items:center; gap:13px; text-align:left; padding:5px 10px; border-radius:11px; }
+  .fst .pi time { width:50px; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; color:#abd6df; flex:none; }
+  .fst .pi span { flex:1; font-size:15px; font-weight:500; line-height:1.25; }
+  .fst .pi small { font-size:12px; color:var(--muted); flex:none; }
+  .fst .pi.done { opacity:.45; }
+  .fst .pi.cur { background:rgba(201,184,102,.2); }
+  .fst .pi.cur time { color:#efe3a6; }
+  .fst .pi.eat { border-top:1px solid #3b524d; border-bottom:1px solid #3b524d; border-radius:0; }
+  .fst .add { position:absolute; left:18px; right:18px; bottom:14px; }
+  .fst .mood { left:837px; top:0; width:411px; height:220px; }
+  .fst .mood .two { display:flex; gap:10px; margin-top:14px; }
+  .fst .mood .two button { flex:1; height:92px; border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; font-size:15px; font-weight:700; color:#fff; }
+  .fst .mood p { margin:12px 0 0; font-size:12.5px; line-height:1.4; color:var(--muted); }
+  .fst .acts { left:837px; top:229px; width:411px; height:419px; padding:18px; }
+  .fst .act { width:100%; height:104px; margin-top:12px; border-radius:15px; display:flex; align-items:center; gap:16px; padding:0 18px; text-align:left; color:#fff; }
+  .fst .act i { width:54px; height:54px; border-radius:50%; background:rgba(255,255,255,.14); display:flex; align-items:center; justify-content:center; flex:none; }
+  .fst .act b { display:block; font-size:18px; }
+  .fst .act small { display:block; font-size:13px; color:#e4e7e2; margin-top:2px; }
+  .fst.leg .pl, .fst:not(.leg) .lg { display:none; }
+  .fst .crew { left:0; top:0; width:1248px; height:150px; padding:18px 22px; }
+  .fst .crew h2 { margin:2px 0 0; font-size:25px; font-weight:700; }
+  .fst .crew .art { position:absolute; right:18px; top:18px; font-size:92px; line-height:1.15; }
+  .fst .crew .row2 { display:flex; gap:8px; margin-top:12px; align-items:center; padding-right:120px; }
+  .fst .crew .ns { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+  .fst .crew .n { height:46px; padding:0 6px 0 15px; border-radius:23px; background:rgba(10,14,13,.42); display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; white-space:nowrap; flex:none; }
+  .fst .crew .n em { font-style:normal; color:#efe3a6; font-weight:700; }
+  .fst .crew .n button { width:38px; height:44px; color:#a9b3b0; font-size:19px; }
+  .fst .crew input { width:200px; flex:none; height:46px; border-radius:23px; border:1px solid #6b7a76; background:rgba(10,14,13,.42); color:#fff; font:inherit; font-size:16px; padding:0 18px; }
+  .fst .crew input::placeholder { color:#c3cbc8; }
+  .fst .crew .sm { height:46px; padding:0 16px; border-radius:23px; background:rgba(10,14,13,.42); font-size:14px; font-weight:600; flex:none; }
+  .fst .games { position:absolute; left:0; right:0; top:159px; bottom:0; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:1fr 1fr; gap:9px; }
+  .fst .gm { border-radius:16px; border:1px solid rgba(255,255,255,.08); padding:18px; text-align:left; color:#fff; display:flex; flex-direction:column; }
+  .fst .gm i { font-style:normal; font-size:52px; line-height:1.1; }
+  .fst .gm b { font-size:21px; margin-top:auto; line-height:1.2; }
+  .fst .gm small { font-size:14px; line-height:1.4; color:#e8ebe6; margin-top:5px; min-height:40px; }
+  .fst .mid .who { color:#fff; font-size:44px; font-weight:700; margin:0; }
+  .fst .reel { width:980px; border-radius:20px; padding:16px 30px 22px; background:#f3efdd; color:#2a2f2c; }
+  .fst .reel span { display:block; font-size:13px; letter-spacing:2.2px; font-weight:700; text-transform:uppercase; color:#737b70; }
+  .fst .reel b { display:flex; align-items:center; justify-content:center; font-size:36px; line-height:1.25; min-height:92px; }
+  .fst .reel.h { background:#885359; color:#fff; }
+  .fst .reel.h span { color:#f1d9db; }
+  .fst .reel.spin b { opacity:.55; filter:blur(1.5px); }
+  .fst .word { font-size:64px; font-weight:700; line-height:1.15; max-width:1050px; }
+  .fst .no { display:flex; gap:12px; }
+  .fst .no span { padding:12px 24px; border-radius:14px; background:#885359; font-size:26px; font-weight:700; }
+  .fst .time { font-size:40px; font-weight:700; font-variant-numeric:tabular-nums; color:#efe3a6; }
+  .fst .btns { display:flex; gap:14px; }
+  .fst .ms { width:1000px; max-height:470px; text-align:left; }
+  .fst .ms button { width:100%; min-height:62px; padding:9px 18px; margin-bottom:7px; border-radius:13px; background:#22302d; display:flex; align-items:center; gap:16px; text-align:left; font-size:17px; }
+  .fst .ms button b { width:150px; flex:none; }
+  .fst .ms button span { flex:1; }
+  .fst .ms button.on { background:#5d7671; }
+  .fst .full { position:absolute; left:-16px; right:-16px; top:-80px; bottom:-48px; z-index:20; background:radial-gradient(circle at 50% 30%,#2c3d39,#141615 75%); overflow:hidden; }
+  .fst .full > .x { position:absolute; right:18px; top:16px; width:56px; height:56px; border-radius:50%; background:rgba(255,255,255,.1); display:flex; align-items:center; justify-content:center; z-index:3; }
+  .fst .full canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .fst .songs { position:absolute; left:24px; top:24px; bottom:24px; width:300px; }
+  .fst .songs button { width:100%; min-height:58px; padding:8px 14px; border-radius:12px; text-align:left; font-size:16px; font-weight:600; margin-top:6px; color:#d6d6db; }
+  .fst .songs button.on { background:#885359; color:#fff; }
+  .fst .verse { position:absolute; left:350px; right:24px; top:0; bottom:0; }
+  .fst .verse h2 { margin:28px 70px 0 0; font-size:26px; }
+  .fst .verse h2 small { display:block; font-size:14px; font-weight:500; color:var(--muted); margin-top:3px; }
+  .fst .verse pre { position:absolute; left:0; right:0; top:104px; bottom:96px; margin:0; display:flex; align-items:center; font:600 35px/1.42 Poppins,Inter,"Segoe UI",system-ui,sans-serif; color:#f7f3e2; white-space:pre-wrap; }
+  .fst .verse .nav { position:absolute; left:0; right:0; bottom:22px; display:flex; align-items:center; gap:12px; }
+  .fst .nav button, .fst .bigb { height:62px; padding:0 26px; border-radius:15px; background:#2b3d39; font-size:17px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .fst .nav button:disabled { opacity:.3; }
+  .fst .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:22px; padding:0 60px; z-index:2; }
+  .fst .mid h2 { margin:0; font-size:40px; }
+  .fst .mid p { margin:0; font-size:18px; line-height:1.5; color:#d6dcd9; max-width:760px; }
+  .fst .mid .ch { display:flex; gap:10px; }
+  .fst .mid .ch button { height:62px; min-width:130px; border-radius:15px; background:#22302d; font-size:17px; font-weight:600; border:2px solid transparent; }
+  .fst .mid .ch button.on { border-color:#c9b866; color:#efe3a6; }
+  .fst .bigb.go { background:#885359; }
+  .fst .dice { width:250px; height:250px; }
+  .fst .dice.roll { animation:fsRoll .7s ease-out; }
+  @keyframes fsRoll { 0% { transform:rotate(-200deg) scale(.6); } 70% { transform:rotate(14deg) scale(1.06); } 100% { transform:none; } }
+  .fst .full.bang { animation:fsBang .5s step-end 8; }
+  @keyframes fsBang { 0% { background:#885359; } 50% { background:#a6984f; } }
+  .fst .cd { font-size:190px; font-weight:700; line-height:1; letter-spacing:-6px; font-variant-numeric:tabular-nums; }
+  .fst .cd.last { font-size:380px; color:#efe3a6; }
+  .fst .box { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); width:520px; padding:24px; border-radius:18px; background:#1f2a28; border:1px solid #3b524d; }
+  .fst .full.dim { background:rgba(8,12,11,.8); }
+  .fst .box label { display:block; font-size:13px; font-weight:600; color:var(--muted); margin-top:16px; }
+  .fst .box input { width:100%; height:50px; margin-top:6px; padding:0 14px; border-radius:12px; border:1px solid #3b524d; background:#141b1a; color:#fff; font:inherit; font-size:17px; color-scheme:dark; }
+  .fst .box .ch { display:flex; gap:8px; margin-top:16px; }
+  .fst .box .ch button { flex:1; height:48px; border-radius:12px; background:#26332f; font-size:14.5px; font-weight:600; }
+  .fst .box .ch button.on { background:#6d8883; }
+  .fst .box .ft { display:flex; gap:10px; margin-top:22px; }
+  .fst .box .ft button { flex:1; height:50px; border-radius:12px; background:#26332f; font-size:15px; font-weight:700; }
+  .fst .box .ft .save { background:#6d8883; }
+  .fst .box .ft .del { background:#885359; }
+  `;
+
+  class FSFester {
+    constructor(host) {
+      this.host = host;
+      this.st = { plans: {}, stars: [], crew: [] };
+      try { this.st = { ...this.st, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) {}
+      this.bdays = [];
+      this.sel = null;
+      this.open = null; // sang | leg | ned | ret
+      this.song = { i: 0, v: 0 };
+      this.game = { span: 10 };
+      this.decks = {};
+      this.points = {};
+      this.missions = null;
+      try { ({ points: this.points = {}, missions: this.missions = null } = JSON.parse(localStorage.getItem(EVENING) || "{}")); } catch (e) {}
+    }
+    get hass() { return this.host.hass; }
+
+    // Kaldes ved hver gentegning af skærmen. Siden beholder sin egen DOM, så intet hopper undervejs
+    mount(parent, leg) {
+      if (!this.root) this._build();
+      if (this.root.parentNode !== parent) {
+        const sr = this.host.shadowRoot;
+        if (!sr.querySelector("#fst-css")) sr.appendChild(Object.assign(document.createElement("style"), { id: "fst-css", textContent: CSS }));
+        parent.replaceChildren(this.root);
+        this.sig = {};
+        clearInterval(this._ur);
+        this._ur = setInterval(() => (this.root.isConnected ? this._tick() : this._stop()), 250);
+        this._load();
+        if (this.open === "ned") this._fire();
+      }
+      if (this.leg !== leg) { this.leg = leg; this.root.classList.toggle("leg", leg); }
+      this.update();
+    }
+    _stop() { clearInterval(this._ur); cancelAnimationFrame(this._raf); this._raf = 0; }
+
+    _build() {
+      const el = (this.root = document.createElement("div"));
+      el.className = "fst";
+      el.innerHTML = `<div class="card crew lg" data-k="crew"></div><div class="games lg" data-k="games"></div>
+        <div class="card hero pl" data-k="hero"></div>
+        <div class="card list pl"><div style="padding:0 18px"><span class="lbl">Årets fester</span></div><div class="scr" data-k="list"></div></div>
+        <div class="card plan pl"><div data-k="head"></div><div class="scr" data-k="plan"></div><button class="btn add" data-g="ny">＋ Tilføj til planen</button></div>
+        <div class="card mood pl" data-k="mood"></div><div class="card acts pl" data-k="acts"></div>
+        <div class="full" data-k="full" hidden></div>`;
+      this.k = Object.fromEntries([...el.querySelectorAll("[data-k]")].map((x) => [x.dataset.k, x]));
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-g]");
+        if (b) this._act(b.dataset.g, b.dataset.v);
+      });
+      el.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.matches(".row2")) this._join(e.target.elements.navn); else this._saveItem(); });
+    }
+
+    // ================================================================ data
+    async _load() {
+      if (Date.now() - (this._loaded || 0) < 6 * 3600000) return;
+      this._loaded = Date.now();
+      await Promise.all([this._loadState(), this._loadBdays()]);
+      this.update();
+    }
+    async _loadState() {
+      try {
+        const r = await this.hass.callWS({ type: "frontend/get_user_data", key: KEY });
+        if (r?.value && !this._dirty) { this.st = { plans: {}, stars: [], crew: [], ...r.value }; this._local(); }
+      } catch (e) { console.warn("Familieskærm: fester", e); }
+    }
+    _local() { try { localStorage.setItem(KEY, JSON.stringify(this.st)); } catch (e) {} }
+    async _save() {
+      this._dirty = true;
+      this._local();
+      this.update();
+      try {
+        await this.hass.callWS({ type: "frontend/set_user_data", key: KEY, value: this.st });
+        this._dirty = false;
+      } catch (e) { this.host._toast("Gemt på denne skærm, men ikke i Home Assistant"); }
+    }
+    // Fødselsdage ligger som årlige aftaler med titlen "Navn (f. 1980)" i kalenderens fødselsdagskolonne
+    async _loadBdays() {
+      const C = this.host.cfg.calendar, out = [], mem = this.host._members();
+      const names = (C.plan_columns || []).filter((c) => c?.birthdays).flatMap((c) => c.from || [c.name]);
+      const from = addDays(new Date(), -1), to = addDays(from, 367);
+      for (const cal of new Set(mem.filter((m) => names.includes(m.name)).map((m) => m.calendar))) {
+        try {
+          const evs = await this.hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+          for (const e of evs || []) {
+            const m = /^(.*?)\s*\((f\.|født|gift)\s*(\d{4})\)\s*$/i.exec(e.summary || "");
+            if (e.start?.date) out.push({ who: m ? m[1] : e.summary, wed: /gift/i.test(m?.[2] || ""), y: m ? +m[3] : null, d: new Date(e.start.date + "T00:00:00") });
+          }
+        } catch (e) { this._loaded = 0; console.warn("Familieskærm: fødselsdage", e); }
+      }
+      for (const b of C.birthdays || []) {
+        const d = new Date(b.date), now = day0(new Date());
+        if (isNaN(d)) continue;
+        let n = new Date(now.getFullYear(), d.getMonth(), d.getDate());
+        if (n < now) n = new Date(now.getFullYear() + 1, d.getMonth(), d.getDate());
+        out.push({ who: b.name, y: d.getFullYear(), d: n });
+      }
+      this.bdays = out;
+    }
+
+    // Kommende år: faste fester og fødselsdage efter dato
+    _parties(now = new Date()) {
+      const today = day0(new Date(now.getTime() - NIGHT * 3600000)), end = addDays(today, 366), y = today.getFullYear();
+      const l = [...datesOf(y), ...datesOf(y + 1)].map(([id, d]) => ({ id, d, ...BASE[id], big: true }));
+      for (const b of this.bdays) {
+        const age = b.y ? b.d.getFullYear() - b.y : null, id = "fd:" + b.who;
+        l.push({ ...BASE.fdag, id, d: b.d, who: b.who, bd: true, big: this.st.stars.includes(id), icon: b.wed ? "💍" : "🎂",
+          name: b.wed ? `${b.who}: bryllupsdag` : b.who, sub: age ? (b.wed ? `${age} års bryllupsdag` : `Fylder ${age} år`) : b.wed ? "" : "Har fødselsdag" });
+      }
+      return l.filter((x) => x.d >= today && x.d < end).sort((a, b) => a.d - b.d || !!a.bd - !!b.bd);
+    }
+    _cur(l = this._parties()) { return l.find((x) => x.id === this.sel) || l.find((x) => x.big) || l[0]; }
+    _plan(x) {
+      const s = this.st.plans[x.id];
+      const items = (s?.items || x.plan).map((i, n) => ({ ...i, n0: n }));
+      const dinner = s?.dinner || x.dinner, dm = mins(dinner);
+      // Klokkeslæt før kl. 5 hører til natten efter festen
+      items.forEach((i) => { i.m = i.at ? mins(i.at) + (mins(i.at) < NIGHT * 60 ? 1440 : 0) : dm + i.rel; });
+      return { dinner, items: items.sort((a, b) => a.m - b.m) };
+    }
+    _edit(x, fn) {
+      const cur = this.st.plans[x.id] || { dinner: x.dinner, items: x.plan };
+      const s = { dinner: cur.dinner, items: cur.items.map((i) => ({ ...i })) };
+      fn(s);
+      this.st = { ...this.st, plans: { ...this.st.plans, [x.id]: s } };
+      this._save();
+    }
+
+    // ================================================================ visning
+    _put(k, html) {
+      if (this.sig[k] === html) return false;
+      this.sig[k] = html;
+      this.k[k].innerHTML = html;
+      return true;
+    }
+    update() {
+      if (!this.root) return;
+      const now = new Date(), l = this._parties(now), x = this._cur(l);
+      if (!x) return;
+      if (this.leg) return this._games(x);
+      this._hero(x, now);
+      this._put("list", l.map((q) => {
+        const n = dayDiff(now, q.d);
+        return `<div class="pr ${q.id === x.id ? "on" : ""}"><button data-g="vælg" data-v="${esc(q.id)}"><i>${q.icon}</i><b>${esc(q.name)}</b><small>${q.d.getDate()}. ${MONTHS[q.d.getMonth()].slice(0, 3)} · ${n <= 0 ? "i dag" : n === 1 ? "i morgen" : `${n} dage`}</small></button>${q.bd ? `<button class="st ${q.big ? "on" : ""}" data-g="stjerne" data-v="${esc(q.id)}" aria-label="Tæl ned til denne fødselsdag">${I.star(q.big)}</button>` : `<span class="st"></span>`}</div>`;
+      }).join(""));
+      this._planView(x, now);
+      const spk = this.host._sonosList().find((s) => s.entity === this.host.player())?.name;
+      this._put("mood", `<span class="lbl">Stemning</span><div class="two"><button data-g="lys" style="background:${x.c}">${I.bulb}Lys</button><button data-g="musik" style="background:#6d8883">${I.note}Musik</button></div>
+        <p>Lys farver de lamper, der er tændt nu. Musik spiller en playliste til festen${spk ? ` på ${esc(spk)}` : ""}.</p>`);
+      const act = (g, c, i, t, s) => `<button class="act" data-g="${g}" style="background:${c}"><i>${i}</i><span><b>${t}</b><small>${s}</small></span></button>`;
+      const ny = new Date(now.getTime() - NIGHT * 3600000).getFullYear() + 1;
+      const acts = [act("sang", "#885359", I.song, "Dans om træet", "Sange med stor tekst"), act("leg", "#5d7671", I.gift, "Pakkelegen", "Terning, udfordringer og skjult tid"), act("ned", "#867a3e", I.clock, "Nytårsnedtælling", `Til ${ny} med fyrværkeri`)];
+      if (x.id === "nytaar") acts.unshift(acts.pop());
+      this._put("acts", `<span class="lbl">Leg og tradition</span>${acts.join("")}`);
+    }
+    // ================================================================ selskabslege
+    _games(x) {
+      const crew = this.st.crew, [c1, c2] = x.bg.split(",");
+      const any = crew.some((n) => this.points[n]);
+      if (this._put("crew", `<span class="lbl">Selskabslege til ${esc(x.bd ? "fødselsdagen" : x.name.toLowerCase())}</span><h2>Hvem er med?</h2>
+        <form class="row2"><div class="ns">${crew.map((n) => `<span class="n">${esc(n)}${this.points[n] ? ` <em>${this.points[n]}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div><input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">Tilføj</button>${any ? `<button type="button" class="sm" data-g="nulstil">Nulstil point</button>` : ""}</form><div class="art">${x.icon}</div>`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
+      const card = (g, c, i, t, s) => `<button class="gm" data-g="${g}" style="background:${c}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`;
+      this._put("games", [
+        card("sig", "#885359", "🎭", "Sig det sådan", "Tilfældig sætning, tilfældig måde at sige den på"),
+        card("mission", "#5d7671", "🕵️", "Hemmelige missioner", this.missions ? "Missionerne er i gang. Tryk for at afsløre dem" : "Alle får en opgave, der skal klares i smug"),
+        card("mim", "#867a3e", "🙈", "Mim", "Vis det uden ord på ét minut"),
+        card("ord", "#4f6d77", "🤐", "Forbudte ord", "Forklar ordet uden at sige de forbudte"),
+        card("hvem", "#6b7367", "👉", "Hvem af os?", "Alle peger på samme tid"),
+        card("leg", "#74494e", "🎁", "Pakkelegen", "Terning, udfordringer og skjult tid"),
+        card("sang", "#4d6660", "🎤", "Dans om træet", "Sange med stor tekst"),
+        card("ned", "#736a35", "🎆", "Nytårsnedtælling", "Med fyrværkeri ved midnat"),
+      ].join(""));
+    }
+    _join(inp) {
+      const n = inp.value.trim();
+      inp.value = "";
+      if (!n) return;
+      if (this.st.crew.some((q) => q.toLowerCase() === n.toLowerCase())) return this.host._toast(`${n} er allerede med`);
+      this.st = { ...this.st, crew: [...this.st.crew, n] };
+      this._save();
+      this.k.crew.querySelector("input")?.focus();
+    }
+    _evening() { try { localStorage.setItem(EVENING, JSON.stringify({ points: this.points, missions: this.missions })); } catch (e) {} }
+    _point(n, k = 1) { if (n) { this.points[n] = Math.max(0, (this.points[n] || 0) + k); this._evening(); } }
+    // Trækker uden gentagelser, til bunken er tom. Festens egne kort blandes med dem, der altid er med
+    _draw1(name, src) {
+      const x = this._cur(), id = x.bd ? "fdag" : x.id, key = `${name}|${id}`;
+      if (!this.decks[key]?.length) this.decks[key] = shuffle([...src.alle, ...(src[id] || [])]);
+      return this.decks[key].pop();
+    }
+    // Alle kommer til i tilfældig rækkefølge, før nogen får tur igen
+    _turn() {
+      const c = this.st.crew;
+      if (!c.length) return "";
+      this.order = (this.order || []).filter((n) => c.includes(n));
+      if (!this.order.length) { this.order = shuffle(c); if (c.length > 1 && this.order[this.order.length - 1] === this.who) this.order.reverse(); }
+      return (this.who = this.order.pop());
+    }
+    _whoTxt(t, n = this.play.who) { return `<p class="who">${esc(n ? `${n}${t}` : "Næste spiller")}</p>`; }
+    _new(k) { this.play = { k, step: 0, who: k === "hvem" ? "" : this._turn(), score: 0 }; if (k === "hvem") this.play.q = this._draw1("hvem", HVEM); }
+    _playAct(v) {
+      const g = this.play;
+      if (v === "næste") { const s = g.secret; this._new(g.k); this.play.secret = s; }
+      else if (v === "hemmelig") g.secret = !g.secret;
+      else if (v === "træk") { Object.assign(g, { step: 1, a: this._draw1("sig", SIG), b: this._draw1("how", HOW) }); if (!g.secret) this._spin(); }
+      else if (v === "vis") {
+        g.step = 1;
+        if (g.k === "mim") g.q = this._draw1("mim", MIM);
+        if (g.k === "ord") { g.q = this._draw1("ord", ORD); this._time(); }
+      }
+      else if (v === "skjul") g.step = 2;
+      else if (v === "svar") g.step = 3;
+      else if (v === "klar") { g.step = 2; this._time(); }
+      else if (v === "gættet" && g.k === "mim") { g.step = 3; g.won = true; this._point(g.who); }
+      else if (v === "gættet") { g.score++; this._point(g.who); g.q = this._draw1("ord", ORD); }
+      else if (v === "spring") g.q = this._draw1("ord", ORD);
+      this._draw();
+    }
+    _time() { this._sound(); this.play.end = Date.now() + 60000; }
+    _spin() {
+      this.play.spin = Date.now() + 1300;
+      const go = () => {
+        const g = this.play, r = this.k.full.querySelectorAll(".reel");
+        if (this.open !== "spil" || g.k !== "sig" || !r.length) return;
+        const on = Date.now() < g.spin, any = (s) => s.alle[Math.floor(Math.random() * s.alle.length)];
+        r.forEach((e, i) => { e.classList.toggle("spin", on); e.querySelector("b").textContent = on ? any(i ? HOW : SIG) : i ? g.b : `»${g.a}«`; });
+        if (on) setTimeout(go, 90);
+      };
+      setTimeout(go, 0);
+    }
+    _playHtml() {
+      const g = this.play, b = (v, t, go) => `<button class="bigb ${go ? "go" : ""}" data-g="spil" data-v="${v}">${t}</button>`, btns = (...l) => `<div class="btns">${l.join("")}</div>`;
+      const reels = (both = true) => `<div class="reel"><span>Sig</span><b>»${esc(g.a)}«</b></div>${both ? `<div class="reel h"><span>Sådan</span><b>${esc(g.b)}</b></div>` : ""}`;
+      if (g.k === "sig") {
+        if (!g.step) return `${this._whoTxt(" har turen")}<p>${g.secret ? "Kun den, der har turen, må se kortet. De andre gætter måden bagefter." : "Træk en sætning og en måde at sige den på. De andre bedømmer præstationen."}</p>${btns(b("træk", g.secret ? "Vis mit kort" : "Træk", 1), b("hemmelig", g.secret ? "Spil åbent" : "Lad de andre gætte"))}`;
+        if (g.step === 1) return g.secret ? `<p>Kun ${esc(g.who || "den, der har turen,")} må kigge</p>${reels()}${btns(b("skjul", "Skjul kortet", 1))}` : `${this._whoTxt("")}${reels()}${btns(b("næste", "Næste", 1))}`;
+        if (g.step === 2) return `${this._whoTxt(", så er det nu")}<p>Sig sætningen. Hvordan bliver den sagt? Alle gætter.</p>${btns(b("svar", "Vis svaret", 1))}`;
+        return `${this._whoTxt("")}${reels()}${btns(b("næste", "Næste", 1))}`;
+      }
+      if (g.k === "mim") {
+        if (!g.step) return `${this._whoTxt(" skal mime")}<p>Kun den, der mimer, må se ordet. Ingen lyde og ingen ord.</p>${btns(b("vis", "Vis mig ordet", 1))}`;
+        if (g.step === 1) return `<p>Husk det, og vend dig mod de andre</p><div class="word">${esc(g.q)}</div>${btns(b("klar", "Skjul og start tiden", 1))}`;
+        if (g.step === 2) return `${this._whoTxt(" mimer")}<div class="time" data-tid></div>${btns(b("gættet", "Gættet!", 1), b("svar", "Giv op"))}`;
+        return `<p>${g.won ? `Gættet!${g.who ? ` Et point til ${esc(g.who)}.` : ""}` : "Det var"}</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1))}`;
+      }
+      if (g.k === "ord") {
+        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan på ét minut, uden at sige ordet selv eller de fire forbudte.</p>${btns(b("vis", "Start", 1))}`;
+        if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div><div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>${btns(b("gættet", "Gættet!", 1), b("spring", "Spring over"))}`;
+        return `${this._whoTxt("")}<div class="word">${g.score} rigtige</div>${btns(b("næste", "Næste", 1))}`;
+      }
+      return `<p>Læs højt, tæl til tre, og peg på samme tid</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1))}`;
+    }
+    _missionAct(v) {
+      if (v === "del") { this.missions = { at: 0, l: shuffle(this.st.crew).map((n) => ({ n, q: this._draw1("mission", MISSION) })) }; this.peek = false; }
+      else if (v === "kig") this.peek = true;
+      else if (v === "videre") { this.peek = false; this.missions.at++; }
+      else if (v === "afslør") this.reveal = true;
+      else if (v === "slut") { this.missions = null; this.reveal = false; }
+      else { const m = this.missions.l[+v]; m.ok = !m.ok; this._point(m.n, m.ok ? 1 : -1); }
+      this._evening();
+      this._draw();
+    }
+    _missionHtml() {
+      const M = this.missions, b = (v, t, go) => `<button class="bigb ${go ? "go" : ""}" data-g="opgave" data-v="${v}">${t}</button>`;
+      if (!M) return this.st.crew.length < 2 ? `<h2>Hemmelige missioner</h2><p>Skriv først navnene på dem, der er med. I skal være mindst to.</p><button class="bigb go" data-g="luk">Tilbage</button>`
+        : `<h2>Hemmelige missioner</h2><p>Send skærmen rundt. Hver person får en mission, som ingen andre må kende. Den skal klares i løbet af aftenen, uden at nogen opdager det.</p>${b("del", `Del ${this.st.crew.length} missioner ud`, 1)}`;
+      const m = M.l[M.at];
+      if (m) return this.peek ? `<p>${esc(m.n)}, din mission er</p><div class="word" style="font-size:44px">${esc(m.q)}</div>${b("videre", "Forstået, skjul den", 1)}` : `<p>Giv skærmen til</p><p class="who">${esc(m.n)}</p>${b("kig", `Jeg er ${esc(m.n)}`, 1)}`;
+      if (!this.reveal) return `<h2>Missionerne er i gang</h2><p>Afslør dem sidst på aftenen, og se, hvem der klarede det.</p><div class="btns">${b("afslør", "Afslør missionerne", 1)}<button class="bigb" data-g="luk">Ikke endnu</button></div>`;
+      return `<h2>Hvem klarede det?</h2><div class="ms scr">${M.l.map((q, i) => `<button class="${q.ok ? "on" : ""}" data-g="opgave" data-v="${i}"><b>${esc(q.n)}</b><span>${esc(q.q)}</span>${q.ok ? "✓ Klaret" : "Tryk, hvis klaret"}</button>`).join("")}</div>${b("slut", "Færdig", 1)}`;
+    }
+
+    _hero(x, now) {
+      const n = dayDiff(now, x.d), el = this.k.hero;
+      const [c1, c2] = x.bg.split(",");
+      const num = n > 1 ? `<b>${n}</b><span>dage til</span>` : n === 1 ? `<b class="txt">I morgen</b>` : `<b class="txt">${n < 0 ? "God nat" : "I dag"}</b>`;
+      const art = x.id === "jul" ? TREE : x.icon;
+      if (this._put("hero", `<span class="lbl">${n <= 0 ? "Vi fejrer" : "Vi glæder os til"}</span><h2>${esc(x.name)}</h2><div class="when">${x.sub ? esc(x.sub) + " · " : ""}${cap(DAYS[x.d.getDay()])} ${x.d.getDate()}. ${MONTHS[x.d.getMonth()]}</div><div class="num">${num}</div><div class="art">${art}</div>`)) {
+        el.style.background = `linear-gradient(160deg,${c1},${c2})`;
+      }
+    }
+    _planView(x, now) {
+      const pl = this._plan(x), today = dayDiff(new Date(now.getTime() - NIGHT * 3600000), x.d) === 0;
+      const m = Math.floor((now - x.d) / 60000), i = today ? pl.items.filter((q) => q.m <= m).length - 1 : -1;
+      const nx = today && pl.items[i + 1];
+      this._put("head", `<div class="hd"><span class="lbl">${today ? "Dagens plan" : "Planen"}</span><span class="muted" style="font-size:12.5px">Tryk på en linje for at rette</span></div>
+        <div class="meal"><span>Vi spiser kl.</span><button data-g="mad" data-v="-15" aria-label="Et kvarter før">−</button><b>${clock(mins(pl.dinner))}</b><button data-g="mad" data-v="15" aria-label="Et kvarter senere">+</button></div>
+        <div class="nxt">${nx ? `Om ${dur(nx.m - m)}: ${esc(nx.n)}` : today ? "Alt på planen er nået" : `Madlavningen flytter med, når I ændrer spisetiden`}</div>`);
+      const changed = this._put("plan", pl.items.map((q, n) => `<button class="pi ${n < i ? "done" : n === i ? "cur" : ""} ${q.rel === 0 ? "eat" : ""}" data-g="ret" data-v="${q.n0}"><time>${clock(q.m)}</time><span>${esc(q.n)}</span><small>${q.rel < 0 ? `${dur(-q.rel)} før` : ""}</small></button>`).join(""));
+      if (changed && this._at !== `${x.id}|${i}`) {
+        this._at = `${x.id}|${i}`;
+        const c = this.k.plan.children[Math.max(0, i)];
+        this.k.plan.scrollTop = c ? Math.max(0, c.offsetTop - this.k.plan.offsetTop - 50) : 0;
+      }
+    }
+
+    // ================================================================ handlinger
+    _try(fn) { return fn().catch((e) => this.host._toast(e?.message || "Det lykkedes ikke")); }
+    _act(g, v) {
+      const x = this._cur();
+      if (g === "vælg") { this.sel = v; this.update(); }
+      else if (g === "stjerne") { const s = this.st.stars; this.st = { ...this.st, stars: s.includes(v) ? s.filter((q) => q !== v) : [...s, v] }; this._save(); }
+      else if (g === "mad") this._edit(x, (s) => { const m = (mins(s.dinner) + +v + 1440) % 1440; s.dinner = `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; });
+      else if (g === "ret" || g === "ny") this._editor(x, g === "ny" ? null : +v);
+      else if (g === "slags") { this.draft.kind = v; this._keep(); this._editorDraw(); }
+      else if (g === "slet") { const { id, n } = this.draft; this._edit({ ...x, id }, (s) => s.items.splice(n, 1)); this._close(); }
+      else if (g === "lys") this._light(x);
+      else if (g === "musik") this._try(() => this._musik(x));
+      else if (g === "sang") { this.song = { i: x.id === "nytaar" ? SONGS.findIndex((s) => s.ny) : 0, v: 0 }; this._full("sang"); }
+      else if (g === "sangvalg") { this.song = { i: +v, v: 0 }; this._draw(); }
+      else if (g === "vers") { this.song.v += +v; this._draw(); }
+      else if (g === "leg") { if (!this.game.end) this.game = { span: this.game.span }; this._full("leg"); }
+      else if (g === "tid") { this.game.span = +v; this._draw(); }
+      else if (g === "start") {
+        // Slutter et tilfældigt sted i den sidste halvdel af den valgte tid
+        this.game = { span: this.game.span, end: Date.now() + this.game.span * 60000 * (0.5 + Math.random() * 0.5), n: 6 };
+        this._sound();
+        this._draw();
+      }
+      else if (g === "kast") this._roll();
+      else if (g === "slut") { this.game = { span: this.game.span }; this.k.full.classList.remove("bang"); this._draw(); }
+      else if (g === "ned") { this._full("ned"); this._fire(); }
+      else if (g === "ud") { this.st = { ...this.st, crew: this.st.crew.filter((n) => n !== v) }; this._save(); }
+      else if (g === "nulstil") { this.points = {}; this._evening(); this.update(); }
+      else if (["sig", "mim", "ord", "hvem"].includes(g)) { this._new(g); this._full("spil"); }
+      else if (g === "spil") this._playAct(v);
+      else if (g === "mission") { this.reveal = this.peek = false; this._full("mission"); }
+      else if (g === "opgave") this._missionAct(v);
+      else if (g === "luk") this._close();
+    }
+    _light(x) {
+      const h = this.host, on = h._lightIds().filter((id) => h.v(id) === "on" && !h._isApLed(id));
+      if (!on.length) return h._toast("Tænd først de lamper, der skal være med");
+      const [hue, sat, pct] = x.light;
+      const col = on.filter((id) => h._lightCaps(id).color), rest = on.filter((id) => !col.includes(id));
+      if (col.length) h._lightSet(col, { h: hue, s: sat });
+      if (rest.some((id) => h._lightCaps(id).white)) h._lightSet(rest, { k: 2200 });
+      h._lightSet(on, { b: pct });
+      h._toast(`${x.bd ? "Fødselsdagslys" : `Lys til ${x.name}`} på ${on.length} ${on.length === 1 ? "lampe" : "lamper"}`);
+    }
+    async _musik(x) {
+      if (!globalThis.FSMusik) return this.host._toast("Musikken er ikke klar endnu");
+      const m = (this.host._music ||= new globalThis.FSMusik(this.host));
+      const r = await this.host._sp("search", { q: x.music });
+      const it = (r.playlist || []).find((q) => q?.media_content_id);
+      if (!it) return this.host._toast("Fandt ingen playliste til festen");
+      this.host._toast(`Spiller ${it.title}`);
+      await m._playContext(it, { shuffle: true });
+    }
+
+    // ---------------------------------------------------------------- ret planen
+    _editor(x, n) {
+      const s = this.st.plans[x.id] || { dinner: x.dinner, items: x.plan }, it = n == null ? null : s.items[n];
+      const rel = it && it.at == null ? it.rel : -30;
+      this.draft = { id: x.id, n, name: it?.n || "", kind: it && it.at == null ? (rel > 0 ? "efter" : "før") : "kl", at: it?.at || s.dinner, min: Math.abs(rel) };
+      this._full("ret");
+    }
+    _keep() {
+      const f = this.k.full.querySelector("form");
+      if (!f) return;
+      this.draft.name = f.elements.navn.value;
+      if (f.elements.at) this.draft.at = f.elements.at.value;
+      if (f.elements.min) this.draft.min = f.elements.min.value;
+    }
+    _editorDraw() {
+      const d = this.draft, b = (k, t) => `<button type="button" data-g="slags" data-v="${k}" class="${d.kind === k ? "on" : ""}">${t}</button>`;
+      this.k.full.innerHTML = `<form class="box"><b style="font-size:20px">${d.n == null ? "Tilføj til planen" : "Ret planen"}</b>
+        <label>Hvad skal der ske?<input name="navn" value="${esc(d.name)}" maxlength="60" autocomplete="off" required></label>
+        <div class="ch">${b("før", "Før maden")}${b("efter", "Efter maden")}${b("kl", "Klokkeslæt")}</div>
+        ${d.kind === "kl" ? `<label>Klokken<input name="at" type="time" value="${esc(d.at)}" required></label>` : `<label>Minutter ${d.kind} maden<input name="min" type="number" inputmode="numeric" min="0" max="900" value="${esc(d.min)}" required></label>`}
+        <div class="ft">${d.n == null ? "" : `<button type="button" class="del" data-g="slet">Slet</button>`}<button type="button" data-g="luk">Fortryd</button><button class="save">Gem</button></div></form>`;
+    }
+    _saveItem() {
+      this._keep();
+      const d = this.draft, n = d.name.trim();
+      if (!n) return;
+      const min = Math.max(0, Math.min(900, Math.round(+d.min) || 0));
+      const it = d.kind === "kl" ? { n, at: d.at } : { n, rel: d.kind === "før" ? -min || 0 : min };
+      const x = this._parties().find((q) => q.id === d.id);
+      if (x) this._edit(x, (s) => (d.n == null ? s.items.push(it) : (s.items[d.n] = it)));
+      this._close();
+    }
+
+    // ---------------------------------------------------------------- fuld skærm
+    _full(k) { this.open = k; this.k.full.hidden = false; this.k.full.className = "full" + (k === "ret" ? " dim" : ""); this._draw(); }
+    _close() {
+      this.open = null;
+      cancelAnimationFrame(this._raf);
+      this._raf = 0;
+      this.k.full.hidden = true;
+      this.k.full.innerHTML = "";
+      this.update();
+    }
+    _draw() {
+      const el = this.k.full, x = `<button class="x" data-g="luk" aria-label="Luk">${I.close}</button>`;
+      if (this.open === "ret") return this._editorDraw();
+      if (this.open === "spil" || this.open === "mission") {
+        el.innerHTML = `${x}<div class="mid">${this.open === "spil" ? this._playHtml() : this._missionHtml()}</div>`;
+        this._clock();
+      } else if (this.open === "sang") {
+        const { i, v } = this.song, s = SONGS[i];
+        el.innerHTML = `${x}<div class="songs"><span class="lbl">Sange</span>${SONGS.map((q, n) => `<button data-g="sangvalg" data-v="${n}" class="${n === i ? "on" : ""}">${q.t}</button>`).join("")}</div>
+          <div class="verse"><h2>${s.t}<small>${s.by}</small></h2><pre>${esc(s.v[v])}</pre><div class="nav"><button data-g="vers" data-v="-1" ${v ? "" : "disabled"}>${I.prev} Forrige</button><button data-g="vers" data-v="1" ${v < s.v.length - 1 ? "" : "disabled"}>Næste vers ${I.next}</button><span class="muted" style="margin-left:auto;font-size:16px">Vers ${v + 1} af ${s.v.length}</span></div></div>`;
+      } else if (this.open === "leg") {
+        const g = this.game;
+        if (g.over) el.innerHTML = `${x}<div class="mid"><h2 style="font-size:72px">Tiden er gået!</h2><p>Behold de pakker, du har.</p><button class="bigb go" data-g="slut">Spil igen</button></div>`;
+        else if (g.end) el.innerHTML = `${x}<div class="mid"><button class="dice" data-g="kast" aria-label="Kast terningen">${die(g.n)}</button><h2 data-svar>${"Tryk på terningen"}</h2><p>En sekser giver en pakke, og en etter giver en udfordring. Når bordet er tomt, tager I fra hinanden. Ingen ved, hvornår tiden er gået.</p><button class="bigb" data-g="slut">Stop spillet</button></div>`;
+        else el.innerHTML = `${x}<div class="mid"><h2>Pakkelegen</h2><p>Læg pakkerne på bordet, og vælg, hvor længe spillet højst må vare. Skærmen stopper det på et hemmeligt tidspunkt.</p><div class="ch">${[5, 10, 15, 20].map((m) => `<button data-g="tid" data-v="${m}" class="${g.span === m ? "on" : ""}">${m} min</button>`).join("")}</div><button class="bigb go" data-g="start" style="min-width:300px">Start</button></div>`;
+      } else if (this.open === "ned") {
+        el.innerHTML = `<canvas></canvas>${x}<div class="mid"><h2 data-n1></h2><div class="cd" data-n2></div><p data-n3></p></div>`;
+        this._ny();
+      }
+    }
+    _tick() {
+      if (this.open) this.host.lastTouch = Date.now(); // pauseskærmen må ikke lægge sig over sangen eller spillet
+      const g = this.game;
+      if (g.end && !g.over && Date.now() >= g.end) {
+        g.over = true;
+        this._full("leg");
+        this.k.full.classList.add("bang");
+        this._alarm();
+      }
+      if (this.open === "ned") this._ny();
+      if (this.open === "spil") this._clock();
+    }
+    _clock() {
+      const g = this.play, e = this.k.full.querySelector("[data-tid]");
+      if (!e) return;
+      const s = Math.ceil((g.end - Date.now()) / 1000);
+      if (s > 0) return void (e.textContent = `${s} sek.`);
+      g.step = g.k === "mim" ? 3 : 2;
+      this._alarm(4);
+      this._draw();
+    }
+
+    // ---------------------------------------------------------------- pakkeleg
+    _sound() { try { this.ac ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)(); this.ac.resume(); } catch (e) {} }
+    _alarm(n = 10) {
+      if (!this.ac) return;
+      for (let i = 0; i < n; i++) {
+        const t = this.ac.currentTime + i * 0.35, o = this.ac.createOscillator(), v = this.ac.createGain();
+        o.frequency.value = i % 2 ? 660 : 880;
+        v.gain.setValueAtTime(0.0001, t);
+        v.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+        v.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+        o.connect(v).connect(this.ac.destination);
+        o.start(t);
+        o.stop(t + 0.34);
+      }
+    }
+    _roll() {
+      const d = this.k.full.querySelector(".dice"), t = this.k.full.querySelector("[data-svar]");
+      if (!d || d.classList.contains("roll")) return;
+      const n = (this.game.n = 1 + Math.floor(Math.random() * 6));
+      this._sound(); // iPad'en kan have sat lyden på pause siden start
+      t.textContent = "…";
+      d.classList.add("roll");
+      setTimeout(() => { d.innerHTML = die(n); }, 250);
+      setTimeout(() => { d.classList.remove("roll"); t.textContent = n === 6 ? "Seks! Tag en pakke 🎁" : n === 1 ? `Et! Sig »${this._draw1("sig", SIG)}« ${this._draw1("how", HOW)}` : `${n}. Giv terningen videre`; }, 720);
+    }
+
+    // ---------------------------------------------------------------- nytår
+    _ny() {
+      const now = new Date(), jan1 = new Date(now.getFullYear(), 0, 1), fest = now - jan1 < NIGHT * 3600000;
+      const to = fest ? jan1 : new Date(now.getFullYear() + 1, 0, 1), s = Math.ceil((to - now) / 1000);
+      this.show = fest ? 1 : s <= 3600 ? 0.12 : 0;
+      const q = (k) => this.k.full.querySelector(`[data-n${k}]`), put = (e, v) => { if (e && e.textContent !== v) e.textContent = v; };
+      const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+      put(q(1), fest ? "Godt nytår" : s <= 10 ? "" : `Så længe er der til ${to.getFullYear()}`);
+      put(q(2), fest ? String(to.getFullYear()) : s <= 10 ? String(s) : `${pad(h)}:${pad(m)}:${pad(s % 60)}`);
+      put(q(3), fest ? "Skål, og tak for det gamle" : d ? `og ${d} ${d === 1 ? "dag" : "dage"}` : s > 10 && s <= 900 ? "Find champagnen frem, og kravl op på stolen" : "");
+      q(2)?.classList.toggle("last", !fest && s <= 10);
+    }
+    _fire() {
+      cancelAnimationFrame(this._raf);
+      const cv = this.k.full.querySelector("canvas");
+      if (!cv) return;
+      const W = (cv.width = 1280), H = (cv.height = 776), c = cv.getContext("2d"), COL = ["#efcd86", "#abd6df", "#b9737b", "#8fb3ad", "#dedcc3"];
+      let parts = [], last = performance.now(), wait = 0;
+      const step = (t) => {
+        if (!cv.isConnected) return void (this._raf = 0);
+        const dt = Math.min(0.05, (t - last) / 1000);
+        last = t;
+        wait -= dt;
+        if (this.show && wait <= 0 && parts.length < 700) {
+          wait = (0.35 + Math.random() * 0.6) / this.show;
+          const x = 120 + Math.random() * (W - 240), y = 80 + Math.random() * 300, col = COL[Math.floor(Math.random() * COL.length)];
+          for (let i = 0; i < 70; i++) {
+            const a = Math.random() * 6.283, v = 60 + Math.random() * 210;
+            parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, k: 0.45 + Math.random() * 0.4, col });
+          }
+        }
+        c.clearRect(0, 0, W, H);
+        parts = parts.filter((o) => (o.l -= dt * o.k) > 0);
+        for (const o of parts) {
+          o.vx *= 1 - dt * 1.1;
+          o.vy = o.vy * (1 - dt * 1.1) + 70 * dt;
+          c.globalAlpha = o.l;
+          c.strokeStyle = o.col;
+          c.lineWidth = 5;
+          c.lineCap = "round";
+          c.beginPath();
+          c.moveTo(o.x, o.y);
+          c.lineTo((o.x += o.vx * dt), (o.y += o.vy * dt) + 1.5);
+          c.stroke();
+        }
+        this._raf = requestAnimationFrame(step);
+      };
+      this._raf = requestAnimationFrame(step);
+    }
+  }
+  globalThis.FSFester = FSFester;
+})();

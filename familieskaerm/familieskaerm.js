@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.18";
+  const VERSION = "1.19";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -351,6 +351,7 @@
   const PAGES = [
     ["home", "Hjem"],
     ["cal", "Kalender"],
+    ["fest", "Fester"], // vises kun, når fester.js er hentet
     ["weather", "Vejr"],
     ["house", "Kameraer"],
     ["light", "Lys"],
@@ -365,6 +366,7 @@
     house: [["house", "Kameraer"], ["camlog", "Historik"], ["net", "Netværk"]],
     power: [["power", "Strøm"], ["heat", "Varme"], ["heatuse", "Fjernvarme"], ["water", "Vand"]],
     music: [["music", "Spotify"], ["juke", "Jukebox"]],
+    fest: [["fest", "Selskabslege"], ["festplan", "Planen"]],
   };
   const ALLPAGES = PAGES.concat(...Object.values(SUBS)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0]) === i);
   const mainOf = (k) => Object.keys(SUBS).find((m) => SUBS[m].some((x) => x[0] === k)) || k;
@@ -1279,6 +1281,8 @@
         `<circle cx="12" cy="12" r="10" fill="currentColor"/><g fill="none" stroke="#141416" stroke-width="1.9" stroke-linecap="round"><path d="M6.6 9.2c3.8-1.1 7.6-.8 10.9.9"/><path d="M7.2 12.4c3.2-.9 6.3-.6 9 .8"/><path d="M7.8 15.4c2.6-.7 5-.5 7.2.6"/></g>`,
         s
       ),
+    fest: (s) => // gave med sløjfe
+      svg(`<path fill="currentColor" d="M4.500 13h6.500v8H6.500a2 2 0 0 1-2-2zM13 13h6.500v6a2 2 0 0 1-2 2H13zM3 8.500A1.500 1.500 0 0 1 4.500 7H11v4.500H3zM13 7h6.500A1.500 1.500 0 0 1 21 8.500v3h-8z"/><path fill="none" stroke="currentColor" stroke-width="1.900" d="M12 6.800C8.500 6.800 6.800 5.300 7.600 3.700 8.700 1.700 12 3.800 12 6.800zM12 6.800c3.500 0 5.200-1.500 4.400-3.100C15.300 1.700 12 3.800 12 6.800z"/>`, s),
     photo: (s) =>
       svg(`<path fill="currentColor" fill-rule="evenodd" d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4zM8.3 7.2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8zM5.5 17.3h13.2l-4.6-6.1-3.4 4.2-1.9-2z"/>`, s),
     ball: (s) =>
@@ -1571,7 +1575,7 @@
   .brand img { width:40px; height:40px; border-radius:10px; object-fit:cover; }
   .brand small { display:block; font-size:13px; color:#b9b9be; line-height:1.1; }
   .brand b { display:block; font-size:21px; font-weight:700; line-height:1.15; letter-spacing:-.2px; }
-  nav { flex:1; display:flex; justify-content:center; gap:18px; }
+  nav { flex:1; display:flex; justify-content:center; gap:12px; }
   nav button { width:38px; height:44px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#9cc3bd; position:relative; }
   nav button.on::after { content:""; position:absolute; bottom:0; width:24px; height:3px; border-radius:2px; background:#f2f2f2; }
   .clock { width:220px; flex:none; text-align:right; }
@@ -2747,9 +2751,9 @@
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
-        <nav>${PAGES.filter(([k]) => k !== "photo" || this._photos?.available).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "meter" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <nav>${PAGES.filter(([k]) => (k !== "photo" || this._photos?.available) && (k !== "fest" || globalThis.FSFester)).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "meter" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, juke: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, juke: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto, fest: () => "", festplan: () => "" }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -2766,6 +2770,7 @@
       if (this.page === "photo" && this._photos?.available) this._photos.mount(mainEl); // har sin egen DOM
       else if (this.page === "juke" && globalThis.FSJukebox) (this._juke ||= new globalThis.FSJukebox(this)).mount(mainEl);
       else if (this.page === "music" && globalThis.FSMusik) (this._music ||= new globalThis.FSMusik(this)).mount(mainEl); // har sin egen DOM
+      else if (mainOf(this.page) === "fest" && globalThis.FSFester) (this._fest ||= new globalThis.FSFester(this)).mount(mainEl, this.page === "fest"); // har sin egen DOM
       else if (this.page === "camlog" && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).mount(mainEl, this._cams());
       else {
         this._swap(mainEl, html, [this.page, this.ui.sportView, this.ui.sportKind].join("|"));
