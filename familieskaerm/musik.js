@@ -158,13 +158,7 @@
     mount(parent) {
       if (!this.root) this._build();
       if (this.root.parentNode !== parent) {
-        const sr = this.host.shadowRoot;
-        if (!sr.querySelector("#mus-css")) {
-          const s = document.createElement("style");
-          s.id = "mus-css";
-          s.textContent = CSS;
-          sr.appendChild(s);
-        }
+        this._style("mus-css", CSS);
         parent.replaceChildren(this.root);
         this.root.querySelectorAll("[data-keep]").forEach((el) => { el.scrollTop = el._top || 0; });
         clearInterval(this._tick);
@@ -175,10 +169,18 @@
       this.update();
     }
 
-    _build() {
-      const el = (this.root = document.createElement("div"));
-      el.className = "mus";
-      el.innerHTML = `<div class="card now">
+    _style(id, css) {
+      const sr = this.host.shadowRoot;
+      if (sr.querySelector(`#${id}`)) return;
+      const s = document.createElement("style");
+      s.id = id;
+      s.textContent = css;
+      sr.appendChild(s);
+    }
+
+    // Jukeboxen (jukebox.js) arver alt herfra og har kun sit eget udseende: _html, _cover, _volume og _speakers
+    _html() {
+      return `<div class="card now">
           <div class="head"><div class="cover"></div><div class="tt" style="align-self:stretch;display:flex;flex-direction:column">
             <span class="lbl" data-k="state"></span><b data-k="title" style="font-size:19px;font-weight:700;margin-top:5px"></b><small data-k="artist" style="font-size:13.5px"></small>
             <span style="display:flex;gap:6px;margin-top:auto"><button class="pb" data-m="songradio" style="height:38px;padding:0 13px">${I.radio(16)} Radio</button><button class="pb" data-m="sleep" style="height:38px;padding:0 13px">${I.moon(16)} <span data-k="sleep"></span></button></span></div></div>
@@ -190,14 +192,23 @@
           <div class="row" style="gap:10px;margin-top:8px;flex:none"><span class="muted" style="height:18px">${I.vol(18)}</span><input class="rg" type="range" min="0" max="100" data-r="vol" aria-label="Lydstyrke"><span class="muted" data-k="vol" style="font-size:12px;width:36px;text-align:right"></span></div>
           <div class="qhead"><span class="lbl">Kø</span><span class="muted" data-k="qinfo" style="font-size:12px"></span></div>
           <div class="queue scr" data-keep></div></div>
-        <div class="card lib">
+        <div class="card lib">${this._libHtml()}</div>
+        <div data-k="spk"></div>
+        <div data-k="menu"></div>`;
+    }
+    _libHtml() {
+      return `
           <div class="bar1"><form class="find">${I.search(18)}<input type="search" placeholder="Søg efter sange, kunstnere, playlister, podcasts og radio" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Søg"><button type="button" class="x" data-m="clear" aria-label="Ryd søgning" hidden>${I.close(18)}</button></form>
             <div class="jump">${SECTIONS.map(([k, l]) => `<button data-m="jump" data-v="${k}">${l}</button>`).join("")}</div></div>
           <div class="body scr" data-keep data-k="body">${SECTIONS.map(([k]) => `<section class="sec" data-s="${k}" hidden></section>`).join("")}<div class="msg" data-k="wait">Henter fra Spotify …</div></div>
           <div class="body scr" data-k="found" style="top:62px" hidden></div>
-          <div class="sub" data-k="sub" hidden></div></div>
-        <div data-k="spk"></div>
-        <div data-k="menu"></div>`;
+          <div class="sub" data-k="sub" hidden></div>`;
+    }
+
+    _build() {
+      const el = (this.root = document.createElement("div"));
+      el.className = "mus";
+      el.innerHTML = this._html();
       this.k = Object.fromEntries([...el.querySelectorAll("[data-k]")].map((x) => [x.dataset.k, x]));
       this.input = el.querySelector(".find input");
       this.qEl = el.querySelector(".queue");
@@ -281,7 +292,7 @@
       const pic = safeUrl(a.entity_picture) || safeUrl(sta?.thumbnail) || "";
       if (this.sig.pic !== pic) {
         this.sig.pic = pic;
-        this.root.querySelector(".cover").innerHTML = pic ? `<img src="${esc(pic)}" alt="">` : I.note(44);
+        this._cover(pic ? `<img src="${esc(pic)}" alt="">` : I.note(44));
       }
       if (this.sig.play !== playing) { this.sig.play = playing; this.k.play.innerHTML = playing ? I.pause(24) : I.play(24); }
       const want = (k, v) => (this._want?.[k] && Date.now() - this._want[k].t < 4000 ? this._want[k].v : v);
@@ -295,24 +306,10 @@
       rep.lastElementChild.textContent = rv === "one" ? "1" : "";
       this.root.querySelector('[data-m="songradio"]').hidden = !this.full || !a.media_artist || radio;
       this._sleepText();
-      if (this._drag !== "vol") {
-        const v = h._vol(h.player()), r = this.root.querySelector('[data-r="vol"]');
-        r.value = v;
-        r.style.setProperty("--p", `${v}%`);
-        put("vol", `${v}%`);
-      }
+      this._volume();
       this._progress();
 
-      // Højttalerne i bunden er skærmens egne; de tegnes kun om, når noget er ændret
-      const spk = h._sonosList(), H = spk.length ? 531 : 648;
-      this.root.querySelectorAll(".now,.lib").forEach((c) => { c.style.height = `${H}px`; });
-      const bar = spk.length ? h._sonosBar(h.player(), spk) : "";
-      if (this.sig.spk !== bar) {
-        this.sig.spk = bar;
-        const x = this.k.spk.firstElementChild?.scrollLeft;
-        this.k.spk.innerHTML = bar;
-        if (x) this.k.spk.firstElementChild.scrollLeft = x;
-      }
+      this._speakers();
 
       const track = [id, a.media_title, a.media_content_id].join("|");
       if (this.sig.track !== track) { this.sig.track = track; this._marks(); }
@@ -325,6 +322,29 @@
       const qs = [a.queue_position, a.media_title, on, radio, this.queue.length].join("|");
       if (this.sig.qs !== qs) { this.sig.qs = qs; this._drawQueue(); }
       this._library();
+    }
+
+    _cover(html) { this.root.querySelector(".cover").innerHTML = html; }
+    _volume() {
+      if (this._drag !== "vol") {
+        const v = this.host._vol(this.host.player()), r = this.root.querySelector('[data-r="vol"]');
+        r.value = v;
+        r.style.setProperty("--p", `${v}%`);
+        this.k.vol.textContent = `${v}%`;
+      }
+    }
+    _speakers() {
+      const h = this.host;
+      // Højttalerne i bunden er skærmens egne; de tegnes kun om, når noget er ændret
+      const spk = h._sonosList(), H = spk.length ? 531 : 648;
+      this.root.querySelectorAll(".now,.lib").forEach((c) => { c.style.height = `${H}px`; });
+      const bar = spk.length ? h._sonosBar(h.player(), spk) : "";
+      if (this.sig.spk !== bar) {
+        this.sig.spk = bar;
+        const x = this.k.spk.firstElementChild?.scrollLeft;
+        this.k.spk.innerHTML = bar;
+        if (x) this.k.spk.firstElementChild.scrollLeft = x;
+      }
     }
 
     _progress() {
@@ -375,7 +395,7 @@
         this.sig["s" + k] = sig;
         const s = this.root.querySelector(`[data-s="${k}"]`);
         s.hidden = !items.length;
-        this.root.querySelector(`.jump [data-v="${k}"]`).hidden = !items.length;
+        { const j = this.root.querySelector(`.jump [data-v="${k}"]`); if (j) j.hidden = !items.length; }
         const x = s.querySelector(".shelf")?.scrollLeft;
         this.lists[k] = { items };
         s.innerHTML = items.length ? html() : "";
@@ -783,5 +803,8 @@
       }
     }
   }
+  FSMusik.I = I;
+  FSMusik.svg = svg;
+  FSMusik.esc = esc;
   globalThis.FSMusik = FSMusik;
 })();
