@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.27";
+  const VERSION = "1.28";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -1769,12 +1769,19 @@
       this._tick = setInterval(() => this._everyMinute(), 15000);
       const wake = () => {
         this.lastTouch = Date.now();
+        this._wakeTap = this.saver; // trykket, der vækker skærmen, må ikke også ramme knappen nedenunder
         if (this.saver) {
           this.saver = false;
           this._render();
         }
       };
       this.shadowRoot.addEventListener("pointerdown", wake, true);
+      for (const n of ["mousedown", "click"]) this.shadowRoot.addEventListener(n, (e) => {
+        if (!this._wakeTap) return;
+        if (n === "click") this._wakeTap = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
       // Rulning med finger eller hjul udsætter næste gentegning et øjeblik (se _schedule)
       this.shadowRoot.addEventListener("scroll", (e) => {
         const l = e.target;
@@ -2424,7 +2431,20 @@
       }
     }
 
+    // Ny dag: kalenderen følger med til i dag, men ikke mens en dialog er åben
+    _newDay() {
+      const t = startOfDay(new Date());
+      if (sameDay(t, this._today ||= t) || this.ui.dialog) return;
+      const followed = sameDay(this.ui.calDay, this._today);
+      if (!followed && Date.now() - this.lastTouch < 120000) return; // nogen bladrer lige nu
+      this._today = t;
+      this.ui.calDay = t;
+      this.ui.calMonth = new Date(t.getFullYear(), t.getMonth(), 1);
+      this._loadEvents().then(() => this._schedule());
+    }
+
     _everyMinute() {
+      this._newDay();
       const idle = (this.cfg.screensaver.idle_minutes || 5) * 60000;
       if (this._photos?.frame) return; // fotorammen dækker skærmen
       if (this.cfg.screensaver.enabled && !this.saver && !this.ui.dialog && Date.now() - this.lastTouch > idle) {
@@ -3134,13 +3154,13 @@
           <div style="width:200px;height:76px;margin-right:16px">${this.carVis()}</div></div>
         <div class="bar" style="margin-top:9px"><i style="width:${bat || 0}%"></i></div>
         <div style="position:absolute;left:18px;right:18px;bottom:14px;display:grid;grid-template-columns:repeat(4,1fr);gap:7px">
-          ${carBtn('data-a="car_clim"', climOn, I.fan, climOn ? "Sluk klima" : "Klima")}
+          ${carBtn(`data-a="car_clim" data-v="${climOn ? "off" : "on"}"`, climOn, I.fan, climOn ? "Sluk klima" : "Klima")}
           ${carBtn('data-a="car_seat"', seatOn, I.seat, "Sædevarme")}
           ${carBtn('data-a="car_seat" data-v="wheel"', isOn("wheel"), I.wheel, "Ratvarme")}
-          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("defrost"))}"`, isOn("defrost"), I.defrost, "Afis rude")}
-          ${carBtn('data-a="car_lock"', false, locked ? I.unlock : I.lock, locked ? "Lås op" : "Lås")}
-          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("charge_switch"))}"`, charging, I.plug, charging ? "Stop ladning" : "Start ladning")}
-          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("sentry"))}"`, isOn("sentry"), I.shield, "Sentry")}
+          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("defrost"))}" data-v="${isOn("defrost") ? "off" : "on"}"`, isOn("defrost"), I.defrost, "Afis rude")}
+          ${carBtn(`data-a="car_lock" data-v="${locked ? "unlock" : "lock"}"`, locked && this.ui.unlockAsk, locked ? I.unlock : I.lock, locked ? (this.ui.unlockAsk ? "Tryk igen" : "Lås op") : "Lås")}
+          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("charge_switch"))}" data-v="${charging ? "off" : "on"}"`, charging, I.plug, charging ? "Stop ladning" : "Start ladning")}
+          ${carBtn(`data-a="toggle" data-e="${esc(this.ce("sentry"))}" data-v="${isOn("sentry") ? "off" : "on"}"`, isOn("sentry"), I.shield, "Sentry")}
           ${carBtn(`data-a="press" data-e="${esc(this.ce("flash"))}"`, false, I.lights, "Blink lys")}
         </div>
       </div>
@@ -3222,8 +3242,8 @@
           <div class="tile"><div class="k">Tilføjet</div><div class="v">${addedR == null ? "–" : "+" + nf(addedR, 0) + " km"}</div></div>
         </div>
         <div style="position:absolute;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          <button data-a="car_clim" class="btn ${climOn ? "c-down" : "c-up"}" style="height:50px">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
-          <button data-a="car_lock" class="btn" style="height:50px">${I.lock(16)} ${locked ? "Lås op" : "Lås"}</button>
+          <button data-a="car_clim" data-v="${climOn ? "off" : "on"}" class="btn ${climOn ? "c-down" : "c-up"}" style="height:50px">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
+          <button data-a="car_lock" data-v="${locked ? "unlock" : "lock"}" class="btn ${locked && this.ui.unlockAsk ? "c-down" : ""}" style="height:50px">${I.lock(16)} ${locked ? (this.ui.unlockAsk ? "Tryk igen" : "Lås op") : "Lås"}</button>
           <button data-a="press" data-e="${esc(e("flash"))}" class="btn" style="height:50px">${I.lights(16)} Blink lys</button>
           <button data-a="press" data-e="${esc(e("honk"))}" class="btn" style="height:50px">${I.pin(16)} Find bil (dyt)</button>
         </div>
@@ -3249,7 +3269,7 @@
           <button data-a="num" data-e="${esc(e(k))}" data-v="${step}" class="btn c-up" style="width:46px;height:42px">+</button></div></div>`
           )
           .join("")}
-        <button data-a="toggle" data-e="${esc(e("charge_switch"))}" class="btn ${charging ? "c-down" : "c-up"}" style="width:100%;height:46px;margin-top:12px">${I.plug(16)} ${charging ? "Stop ladning" : "Start ladning"}</button>
+        <button data-a="toggle" data-e="${esc(e("charge_switch"))}" data-v="${charging ? "off" : "on"}" class="btn ${charging ? "c-down" : "c-up"}" style="width:100%;height:46px;margin-top:12px">${I.plug(16)} ${charging ? "Stop ladning" : "Start ladning"}</button>
       </div>
 
       <div class="card" style="left:419px;top:379px;width:411px;height:269px">
@@ -3272,8 +3292,8 @@
         <div class="between" style="margin-top:8px"><span style="font-size:14px">Måltemperatur</span><div class="row" style="gap:10px">
           <button data-a="car_temp" data-v="-0.5" class="btn" style="width:46px;height:42px;${tempBtn(0, false)};opacity:1">−</button><b style="width:80px;text-align:center;font-size:20px">${nf(tgt, 1)}°</b><button data-a="car_temp" data-v="0.5" class="btn" style="width:46px;height:42px;${tempBtn(1, false)};opacity:1">+</button></div></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
-          <button data-a="car_clim" class="btn ${climOn ? "c-down" : "c-up"}">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
-          <button data-a="toggle" data-e="${esc(e("defrost"))}" class="btn ${defrost ? "c-up sel" : ""}">${I.defrost(16)} Forrude</button>
+          <button data-a="car_clim" data-v="${climOn ? "off" : "on"}" class="btn ${climOn ? "c-down" : "c-up"}">${I.fan(16)} ${climOn ? "Sluk klima" : "Tænd klima"}</button>
+          <button data-a="toggle" data-e="${esc(e("defrost"))}" data-v="${defrost ? "off" : "on"}" class="btn ${defrost ? "c-up sel" : ""}">${I.defrost(16)} Forrude</button>
         </div>
       </div>
 
@@ -3290,7 +3310,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin-top:6px">
           ${secRow("Døre", "doors")}${secRow("Bagklap", "trunk")}
           ${secRow("Vinduer", "windows")}${secRow("Frunk", "frunk")}
-          <div class="between" style="font-size:14px;margin-top:8px"><span>Sentry</span><button data-a="toggle" data-e="${esc(e("sentry"))}"><b style="color:${this.v(e("sentry")) === "on" ? "#8db596" : "#8e8e93"}">${{ on: "Til", off: "Fra" }[this.v(e("sentry"))] || "Ukendt"}</b></button></div>
+          <div class="between" style="font-size:14px;margin-top:8px"><span>Sentry</span><button data-a="toggle" data-e="${esc(e("sentry"))}" data-v="${this.v(e("sentry")) === "on" ? "off" : "on"}"><b style="color:${this.v(e("sentry")) === "on" ? "#8db596" : "#8e8e93"}">${{ on: "Til", off: "Fra" }[this.v(e("sentry"))] || "Ukendt"}</b></button></div>
         </div>
       </div>`;
     }
@@ -6886,6 +6906,7 @@
           {
             const pg = SUBS[v] && mainOf(this.page) !== v ? this.ui.sub[v] || v : v;
             this.page = pg;
+            this.ui.unlockAsk = 0;
             this.ui.sub[mainOf(pg)] = pg;
             if (mainOf(pg) === "music") try { localStorage.setItem("fs_musik_visning", pg); } catch (e) {} // husk valget af Spotify eller jukebox
             history.replaceState(null, "", "#" + pg);
@@ -6921,7 +6942,7 @@
         case "sgnone": { const m = this.player(); this._sonosGroup(m, (this.a(m, "group_members") || []).filter((e) => e !== m), false); break; }
         case "car_clim": {
           const id = car("climate");
-          this.call("climate", this.v(id) === "off" ? "turn_on" : "turn_off", { entity_id: id });
+          this.call("climate", `turn_${v}`, { entity_id: id });
           break;
         }
         case "car_temp": {
@@ -6939,7 +6960,18 @@
         }
         case "car_lock": {
           const id = car("lock");
-          this.call("lock", this.v(id) === "locked" ? "unlock" : "lock", { entity_id: id });
+          // Lås op kræver et tryk mere inden for 5 sek. (og ikke et dobbelttryk)
+          if (v === "unlock") {
+            const ask = this.ui.unlockAsk;
+            if (ask && Date.now() - ask < 600) break;
+            clearTimeout(this._unlockT);
+            this.ui.unlockAsk = ask ? 0 : Date.now();
+            if (!ask) {
+              this._unlockT = setTimeout(() => { this.ui.unlockAsk = 0; this._schedule(); }, 5000);
+              break;
+            }
+          }
+          this.call("lock", v, { entity_id: id });
           break;
         }
         case "sel":
@@ -6952,7 +6984,8 @@
           break;
         }
         case "toggle":
-          this.call("homeassistant", "toggle", { entity_id: ent });
+          // Bilens knapper har v = det, der stod på knappen. Status kan nå at skifte, mens bilen vækkes
+          this.call("homeassistant", v ? `turn_${v}` : "toggle", { entity_id: ent });
           break;
         case "press":
           this.call("button", "press", { entity_id: ent });
