@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.25.2";
+  const VERSION = "1.25.3";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2552,12 +2552,7 @@
       if (this.ui.speaker && this.s(this.ui.speaker)) return this.ui.speaker;
       const playing = spk.find((e) => this.v(e) === "playing");
       if (playing) return (this._lastPlayer = playing);
-      // Spotify-kontoen melder "spiller", også når musikken styres fra en mobil. Brug den kun, når den kan sættes på pause (1)
-      // eller startes (16384), og når den ikke spiller på en af højttalerne ("Alrum + 4")
-      const src = String(this.a(sp.entity, "source") || "").replace(/ \+ \d+$/, "");
-      const on = src && this._sonosList().find((x) => x.name === src || this.a(x.entity, "friendly_name") === src);
-      if (on) return on.entity;
-      if ((this.a(sp.entity, "supported_features") || 0) & 16385) return sp.entity;
+      // Styr aldrig Spotify-kontoen, når der er højttalere: den følger den mobil, der sidst spillede, og har ingen kø
       return this._lastPlayer || spk[0] || sp.entity; // bliv ved den højttaler, der lige er sat på pause
     }
 
