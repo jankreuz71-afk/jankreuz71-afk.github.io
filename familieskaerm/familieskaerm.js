@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.25";
+  const VERSION = "1.25.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -4604,6 +4604,32 @@
       const on = this._sonosOn(), m = this.player();
       return this._vol(on.includes(m) ? m : on[0]);
     }
+    // Rum, der til- og fravælges hurtigt efter hinanden, samles til ét kald, og kaldene sendes ét ad gangen.
+    // Sendes de samtidig, venter Home Assistant på hver sin gruppe, og de fejler efter 30 sekunder
+    _sonosGroup(master, list, on) {
+      const w = (this._sgWait ||= new Map());
+      list.forEach((e) => w.set(e, { master, on }));
+      clearTimeout(this._sgTimer);
+      this._sgTimer = setTimeout(() => this._sonosFlush(), 700);
+    }
+    async _sonosFlush() {
+      if (this._sgBusy || !this._sgWait?.size) return;
+      this._sgBusy = true;
+      const all = [...this._sgWait];
+      this._sgWait.clear();
+      const send = async (service, data) => {
+        try { await this._hass.callService("media_player", service, data); } catch (e) { this._toast(e?.message || "Rummene kunne ikke samles"); }
+      };
+      const inG = (m, e) => (this.a(m, "group_members") || []).includes(e);
+      const off = all.filter(([e, x]) => !x.on && inG(x.master, e)).map(([e]) => e);
+      if (off.length) await send("unjoin", { entity_id: off });
+      for (const m of new Set(all.filter(([, x]) => x.on).map(([, x]) => x.master))) {
+        const add = all.filter(([e, x]) => x.on && x.master === m && e !== m && !inG(m, e)).map(([e]) => e);
+        if (add.length) await send("join", { entity_id: m, group_members: add });
+      }
+      this._sgBusy = false;
+      this._sonosFlush();
+    }
     _setVol(e, pct) {
       (this._volWant ||= {})[e] = { v: pct, t: Date.now() };
       this.call("media_player", "volume_set", { entity_id: e, volume_level: pct / 100 });
@@ -6888,12 +6914,11 @@
         case "smute": this.call("media_player", "volume_mute", { entity_id: v, is_volume_muted: !this.a(v, "is_volume_muted") }); break;
         case "sgroup": {
           const m = this.player(), g = this.a(m, "group_members") || [m];
-          if (g.includes(v)) this.call("media_player", "unjoin", { entity_id: v });
-          else this.call("media_player", "join", { entity_id: m, group_members: [v] });
+          this._sonosGroup(m, [v], !g.includes(v));
           break;
         }
-        case "sgall": { const m = this.player(); this.call("media_player", "join", { entity_id: m, group_members: this._sonosList().map((x) => x.entity).filter((e) => e !== m) }); break; }
-        case "sgnone": { const m = this.player(); (this.a(m, "group_members") || []).filter((e) => e !== m).forEach((e) => this.call("media_player", "unjoin", { entity_id: e })); break; }
+        case "sgall": { const m = this.player(); this._sonosGroup(m, this._sonosList().map((x) => x.entity).filter((e) => e !== m && this.v(e) !== "unavailable"), true); break; }
+        case "sgnone": { const m = this.player(); this._sonosGroup(m, (this.a(m, "group_members") || []).filter((e) => e !== m), false); break; }
         case "car_clim": {
           const id = car("climate");
           this.call("climate", this.v(id) === "off" ? "turn_on" : "turn_off", { entity_id: id });

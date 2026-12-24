@@ -240,11 +240,11 @@
       if (d.m === "room") {
         const e = d.v, grp = this._group(), id = this._id();
         if (h.v(e) === "unavailable") return h._toast("Højttaleren er ikke på nettet");
-        if (!grp.includes(e)) return void this._try(() => this._svc("media_player", "join", { entity_id: id, group_members: [e] }));
+        if (!grp.includes(e)) return h._sonosGroup(id, [e], true);
         if (grp.length < 2) return h._toast("Tryk på et andet rum for at tilføje det");
         // Styrer rummet gruppen, fortsætter musikken i de andre rum, så følg med derhen
         if (h.player() === e || id === e) h.ui.speaker = grp.find((x) => x !== e);
-        return void this._try(() => this._svc("media_player", "unjoin", { entity_id: e }));
+        return h._sonosGroup(id, [e], false);
       }
       return super._act(d, el);
     }
