@@ -161,13 +161,13 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .act b { display:block; font-size:18px; }
   .fst .act small { display:block; font-size:13px; color:#e4e7e2; margin-top:2px; }
   .fst.leg .pl, .fst:not(.leg) .lg { display:none; }
-  .fst .crew { left:0; top:0; width:1248px; height:150px; padding:18px 22px; }
-  .fst .crew h2 { margin:2px 0 0; font-size:25px; font-weight:700; }
-  .fst .crew .art { position:absolute; right:18px; top:18px; font-size:92px; line-height:1.15; }
-  .fst .crew .row2 { display:flex; gap:8px; }
-  .fst .crew .ns { position:absolute; left:22px; right:142px; top:76px; max-height:70px; display:flex; flex-wrap:wrap; gap:6px 8px; margin-top:8px; }
+  .fst .crew { left:0; top:0; width:1248px; height:176px; padding:18px 22px; }
+  .fst .crew h2 { position:absolute; left:22px; top:47px; margin:0; height:36px; display:flex; align-items:center; gap:12px; font-size:25px; line-height:1; font-weight:700; }
+  .fst .crew .art { position:absolute; right:18px; top:34px; font-size:92px; line-height:1.15; }
+  .fst .crew .row2 { display:flex; gap:12px; }
+  .fst .crew .ns { position:absolute; left:22px; right:142px; top:96px; max-height:72px; display:flex; flex-wrap:wrap; gap:8px 12px; margin-top:10px; }
   .fst .crew .ns.tight { margin-top:0; }
-  .fst .crew .tools { position:absolute; right:142px; top:18px; display:flex; gap:8px; }
+  .fst .crew .tools { position:absolute; right:142px; top:20px; display:flex; gap:12px; }
   .fst .crew .n { height:46px; padding:0 6px 0 15px; border-radius:23px; background:rgba(10,14,13,.42); display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; white-space:nowrap; flex:none; }
   .fst .crew .tight .n { height:32px; padding-left:12px; font-size:13.5px; gap:2px; }
   .fst .crew .tight .n em { margin-left:5px; }
@@ -178,7 +178,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .crew input::placeholder { color:#c3cbc8; }
   .fst .crew .sm { height:46px; padding:0 16px; border-radius:23px; background:rgba(10,14,13,.42); font-size:14px; font-weight:600; flex:none; }
   .fst .ts { display:inline-block; padding:5px 16px; border-radius:18px; font-size:17px; font-weight:600; color:#fff; margin-right:9px; }
-  .fst .crew h2 .ts { margin-top:-1px; }
+  .fst .crew h2 .ts { margin:0; height:36px; padding:0 16px; display:flex; align-items:center; }
   .fst .ts b { font-size:19px; margin-left:5px; }
   .fst .mid .ts { margin:0 0 -12px; }
   .fst .tm { display:flex; gap:20px; width:900px; }
@@ -187,7 +187,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .tm .scr { height:300px; padding:12px; display:flex; flex-wrap:wrap; gap:9px; align-content:flex-start; }
   .fst .tm button { height:54px; padding:0 20px; border-radius:27px; background:#2b3d39; font-size:18px; font-weight:600; }
   .fst .tm small { font-size:15px; color:var(--muted); padding:12px; }
-  .fst .games { position:absolute; left:0; right:0; top:159px; bottom:0; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:1fr 1fr; gap:9px; }
+  .fst .games { position:absolute; left:0; right:0; top:185px; bottom:0; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:1fr 1fr; gap:9px; }
   .fst .gm { border-radius:16px; border:1px solid rgba(255,255,255,.08); padding:18px; text-align:left; color:#fff; display:flex; flex-direction:column; }
   .fst .gm i { font-style:normal; font-size:52px; line-height:1.1; }
   .fst .gm b { font-size:21px; margin-top:auto; line-height:1.2; }
