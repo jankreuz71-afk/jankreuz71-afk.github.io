@@ -164,10 +164,14 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .crew { left:0; top:0; width:1248px; height:150px; padding:18px 22px; }
   .fst .crew h2 { margin:2px 0 0; font-size:25px; font-weight:700; }
   .fst .crew .art { position:absolute; right:18px; top:18px; font-size:92px; line-height:1.15; }
-  .fst .crew .row2 { display:flex; gap:8px; margin-top:12px; align-items:center; padding-right:120px; }
-  .fst .crew .ns { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
-  .fst .crew .tools { position:absolute; right:142px; top:20px; display:flex; gap:8px; }
+  .fst .crew .row2 { display:flex; gap:8px; }
+  .fst .crew .ns { position:absolute; left:22px; right:142px; top:76px; max-height:70px; display:flex; flex-wrap:wrap; gap:6px 8px; margin-top:8px; }
+  .fst .crew .ns.tight { margin-top:0; }
+  .fst .crew .tools { position:absolute; right:142px; top:18px; display:flex; gap:8px; }
   .fst .crew .n { height:46px; padding:0 6px 0 15px; border-radius:23px; background:rgba(10,14,13,.42); display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; white-space:nowrap; flex:none; }
+  .fst .crew .tight .n { height:32px; padding-left:12px; font-size:13.5px; gap:2px; }
+  .fst .crew .tight .n em { margin-left:5px; }
+  .fst .crew .tight .n button { width:32px; height:32px; }
   .fst .crew .n em { font-style:normal; color:#efe3a6; font-weight:700; }
   .fst .crew .n button { width:38px; height:44px; color:#a9b3b0; font-size:19px; }
   .fst .crew input { width:200px; flex:none; height:46px; border-radius:23px; border:1px solid #6b7a76; background:rgba(10,14,13,.42); color:#fff; font:inherit; font-size:16px; padding:0 18px; }
@@ -276,6 +280,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
         clearInterval(this._ur);
         this._ur = setInterval(() => (this.root.isConnected ? this._tick() : this._stop()), 250);
         this._load();
+        document.fonts?.ready.then(() => this._fitNames()); // skriften fylder mere, når den er hentet
         if (this.open === "ned") this._fire();
       }
       if (this.leg !== leg) { this.leg = leg; this.root.classList.toggle("leg", leg); }
@@ -407,7 +412,9 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       const crew = this.st.crew, [c1, c2] = x.bg.split(",");
       const any = crew.some((n) => this.points[n]) || this.score.some(Boolean), T = this._teams();
       if (this._put("crew", `<span class="lbl">Selskabslege til ${esc(x.bd ? "fødselsdagen" : x.name.toLowerCase())}</span><h2>${T ? TEAMS.map(([t, c], i) => `<span class="ts" style="background:${c}">${t} <b>${this.score[i]}</b></span>`).join("") : "Hvem er med?"}</h2>
-        <form class="row2"><div class="ns">${crew.map((n) => `<span class="n"${T ? ` style="background:${TEAMS[this._team(n)][1]}"` : ""}>${esc(n)}${this.points[n] ? ` <em>${this.points[n]}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div><input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">Tilføj</button></form><div class="tools">${crew.length > 1 ? `<button type="button" class="sm" data-g="hold">${T ? "Ret hold" : "Lav hold"}</button>` : ""}${any ? `<button type="button" class="sm" data-g="nulstil">Nulstil point</button>` : ""}</div><div class="art">${x.icon}</div>`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
+        <div class="tools"><form class="row2"><input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">Tilføj</button></form>${crew.length > 1 ? `<button type="button" class="sm" data-g="hold">${T ? "Ret hold" : "Lav hold"}</button>` : ""}${any ? `<button type="button" class="sm" data-g="nulstil">Nulstil point</button>` : ""}</div>
+        <div class="ns scr">${crew.map((n) => `<span class="n"${T ? ` style="background:${TEAMS[this._team(n)][1]}"` : ""}>${esc(n)}${this.points[n] ? ` <em>${this.points[n]}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div><div class="art">${x.icon}</div>`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
+      this._fitNames();
       const card = (g, c, i, t, s) => `<button class="gm" data-g="${g}" style="background:${c}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`;
       this._put("games", [
         card("sig", "#885359", "🎭", "Sig det sådan", "Tilfældig sætning, tilfældig måde at sige den på"),
@@ -419,6 +426,12 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
         card("sang", "#4d6660", "🎤", "Dans om træet", "Sange med stor tekst"),
         card("ned", "#736a35", "🎆", "Nytårsnedtælling", "Med fyrværkeri ved midnat"),
       ].join(""));
+    }
+    // Kan navnene ikke stå på én linje, bliver de lavere og går over to
+    _fitNames() {
+      const ns = this.k.crew.querySelector(".ns");
+      ns?.classList.remove("tight");
+      ns?.classList.toggle("tight", ns.scrollHeight > 50);
     }
     _join(inp) {
       const n = inp.value.trim();
