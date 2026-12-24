@@ -91,6 +91,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
 
   const svg = (d, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const I = {
+    cam: svg('<path d="M4 8h3l1.500-2.500h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>'),
     close: svg('<path d="m6 6 12 12M18 6 6 18"/>', 24),
     bulb: svg('<path d="M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.6.5.9 1.2.9 2h5.4c0-.8.3-1.5.9-2A6 6 0 0 0 12 3.5z"/>'),
     note: svg('<path d="M9 17V6l10-2v11"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>'),
@@ -199,6 +200,15 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .tm small { font-size:15px; color:var(--muted); padding:12px; }
   .fst .games { position:absolute; left:0; right:0; top:185px; bottom:0; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:1fr 1fr; gap:9px; }
   .fst .gm { position:relative; overflow:hidden; border-radius:16px; border:1px solid rgba(255,255,255,.12); padding:18px; text-align:left; color:#fff; display:flex; flex-direction:column; justify-content:flex-end; }
+  .fst .gw { position:relative; min-height:0; }
+  .fst .gw .gm { width:100%; height:100%; }
+  .fst .cam { position:absolute; z-index:2; left:8px; top:8px; width:44px; height:44px; border-radius:50%; background:rgba(10,14,13,.6); color:#e6e8e3; display:flex; align-items:center; justify-content:center; }
+  .fst .pg { width:1100px; max-height:500px; display:grid; grid-template-columns:repeat(6,1fr); gap:9px; }
+  .fst .pg button { height:130px; border-radius:12px; overflow:hidden; background:#22302d; }
+  .fst .pg img { width:100%; height:100%; object-fit:cover; object-position:50% 30%; display:block; }
+  .fst .pv { display:flex; align-items:center; justify-content:center; gap:28px; }
+  .fst .pv [data-fokus] { max-width:640px; max-height:440px; border-radius:14px; cursor:crosshair; }
+  .fst .pv .gm { width:306px; height:227px; flex:none; }
   .fst .gm::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg,rgba(10,12,11,0) 42%,rgba(10,12,11,.78) 70%,rgba(10,12,11,.94)); }
   .fst .gm b, .fst .gm small { position:relative; z-index:1; }
   .fst .gm b { font-size:21px; line-height:1.2; }
@@ -293,6 +303,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       this.song = { i: 0, v: 0 };
       this.game = { span: 10 };
       this.decks = {};
+      this.urls = {}; // nøgle → blob-adresse på egne fotos, null = hentes, false = findes ikke
       this.points = {}; // navn → { mission, mim, ord, ret }, hvor ret er rettelser med + og −
       this.missions = null;
       this.help = true; // Forbudte ord: vis de fire hjælpeord
@@ -434,7 +445,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       const spk = this.host._sonosList().find((s) => s.entity === this.host.player())?.name;
       this._put("mood", `<span class="lbl">Stemning</span><div class="two"><button data-g="lys" style="background:${x.c}">${I.bulb}Lys</button><button data-g="musik" style="background:#6d8883">${I.note}Musik</button></div>
         <p>Lys farver de lamper, der er tændt nu. Musik spiller en playliste til festen${spk ? ` på ${esc(spk)}` : ""}.</p>`);
-      const act = (g, c, i, t, s) => `<button class="act" data-g="${g}" style="background:${c}"><img class="ph" src="${PHOTO(g)}" alt=""><i>${i}</i><span><b>${t}</b><small>${s}</small></span></button>`;
+      const act = (g, c, i, t, s) => `<button class="act" data-g="${g}" style="background:${c}">${this._img(g)}<i>${i}</i><span><b>${t}</b><small>${s}</small></span></button>`;
       const ny = new Date(now.getTime() - NIGHT * 3600000).getFullYear() + 1;
       const acts = [act("sang", "#885359", I.song, "Dans om træet", "Sange med stor tekst"), act("leg", "#5d7671", I.gift, "Pakkelegen", "Terning, udfordringer og skjult tid"), act("ned", "#867a3e", I.clock, "Nytårsnedtælling", `Til ${ny} med fyrværkeri`)];
       if (x.id === "nytaar") acts.unshift(acts.pop());
@@ -448,7 +459,8 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
         <div class="tools"><form class="row2"><input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">Tilføj</button></form>${crew.length > 1 ? `<button type="button" class="sm" data-g="hold">${T ? "Ret hold" : "Lav hold"}</button>` : ""}${crew.length ? `<button type="button" class="sm" data-g="stilling">Stilling</button>` : ""}</div>
         <div class="ns scr">${crew.map((n) => `<span class="n"${T ? ` style="background:${TEAMS[this._team(n)][1]}"` : ""}>${esc(n)}${this._sum(n) ? ` <em>${this._sum(n)}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div>${partyPhoto(x) ? "" : `<div class="art">${x.icon}</div>`}`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
       this._fitNames();
-      const card = (g, c, t, s) => `<button class="gm" data-g="${g}" style="background:${c}"><img class="ph" src="${PHOTO(g)}" alt="">${POINT[g] ? `<em>${POINT[g]} point</em>` : ""}<b>${t}</b><small>${s}</small></button>`;
+      const own = this.host._photos?.available;
+      const card = (g, c, t, s) => `<div class="gw">${own ? `<button class="cam" data-g="foto" data-v="${g}" aria-label="Skift foto på ${t}">${I.cam}</button>` : ""}<button class="gm" data-g="${g}" style="background:${c}">${this._img(g, true)}${POINT[g] ? `<em>${POINT[g]} point</em>` : ""}<b>${t}</b><small>${s}</small></button></div>`;
       this._put("games", [
         card("mission", "#5d7671", "Hemmelige missioner", this.missions ? "Missionerne er i gang. Tryk for at afsløre dem" : "Alle får en opgave, der skal klares i smug"),
         card("mim", "#867a3e", "Mim", "Vis det uden ord på ét minut"),
@@ -459,6 +471,92 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
         card("sang", "#4d6660", "Dans om træet", "Sange med stor tekst"),
         card("ned", "#736a35", "Nytårsnedtælling", "Med fyrværkeri ved midnat"),
       ].join(""));
+    }
+    // ---------------------------------------------------------------- egne fotos på kortene
+    // Kun billedets nøgle og udsnit gemmes. Selve billedet hentes med login gennem Fotos og forlader aldrig Home Assistant
+    _photo(g) {
+      const o = this.st.photos?.[g], url = o && this.urls[o.key];
+      if (!o || url === false) return { src: PHOTO(g) };
+      if (url === undefined && this.host._photos?.available) {
+        this.urls[o.key] = null; // hentes
+        this._fetch(o.key).then((u) => { this.urls[o.key] = u; this.update(); }, () => { this.urls[o.key] = false; this.update(); });
+      }
+      return { src: url || "", pos: `${o.x}% ${o.y}%` };
+    }
+    _img(g, crop) {
+      const { src, pos } = this._photo(g);
+      return src ? `<img class="ph" src="${src}"${pos ? ` style="${crop ? this._crop(this.st.photos[g]) : `object-position:${pos}`}"` : ""} alt="">` : "";
+    }
+    // Lægger det valgte punkt lidt over kortets midte, så teksten ikke dækker et ansigt. Kortet er 306 × 227
+    _crop({ x, y, z = 1, a = 1.5 }) {
+      const c = 306 / 227, w = Math.max(1, a / c) * z, h = Math.max(1, c / a) * z;
+      const at = (f, mid, size) => Math.min(0, Math.max(1 - size, mid - (f / 100) * size));
+      return `inset:auto;width:${w * 100}%;height:${h * 100}%;left:${at(x, 0.5, w) * 100}%;top:${at(y, 0.36, h) * 100}%`;
+    }
+    async _fetch(key) {
+      const r = await this.hass.fetchWithAuth(`/api/familie_smugmug/image/${encodeURIComponent(key)}/screen`);
+      if (!r.ok) throw new Error(r.status);
+      return URL.createObjectURL(await r.blob());
+    }
+    async _pickOpen(g) {
+      const k = (this.pick = { g, top: 0 });
+      this._full("foto");
+      try { k.list = (await this.host._photos._hearts({ source: "favourites" })).sort((a, b) => (b.taken || "").localeCompare(a.taken || "")); } catch (e) { k.err = true; }
+      if (this.pick === k && this.open === "foto") this._draw();
+    }
+    async _pickOne(key) {
+      const k = this.pick, o = this.st.photos?.[k.g];
+      k.top = this.k.full.querySelector(".pg")?.scrollTop || 0;
+      Object.assign(k, { key, x: 50, y: 36, z: 1 }, o?.key === key ? o : {});
+      this._draw();
+      if (!this.urls[key]) {
+        try { this.urls[key] = await this._fetch(key); } catch (e) { k.key = null; this.host._toast("Billedet kunne ikke hentes"); }
+        if (this.pick === k && this.open === "foto") this._draw();
+      }
+    }
+    _pickSave(own) {
+      const k = this.pick, photos = { ...this.st.photos };
+      if (own) photos[k.g] = { key: k.key, x: k.x, y: k.y, z: k.z, a: k.a };
+      else delete photos[k.g];
+      this.st = { ...this.st, photos };
+      this._save();
+      this._close();
+    }
+    _pickHtml() {
+      const k = this.pick, t = this.k.games.querySelector(`.gm[data-g="${k.g}"] b`)?.textContent || "", std = this.st.photos?.[k.g] ? `<button class="bigb" data-g="fotostd">Brug standardfotoet</button>` : "";
+      if (k.key) {
+        const u = this.urls[k.key];
+        return `<h2>Foto til ${esc(t)}</h2><p>${u ? "Tryk på det, der skal ses på kortet, fx et ansigt." : "Henter billedet …"}</p>
+          ${u ? `<div class="pv"><img data-fokus src="${u}" alt=""><div class="gm"><img class="ph" src="${u}" alt=""><b>${esc(t)}</b><small>Sådan ser kortet ud</small></div></div>` : ""}
+          <div class="btns">${u ? `<button class="bigb go" data-g="fotook">Brug fotoet</button>` : ""}${u ? `<button class="bigb" data-g="zoom" data-v="-1">Zoom ud</button><button class="bigb" data-g="zoom" data-v="1">Zoom ind</button>` : ""}<button class="bigb" data-g="fotolist">Vælg et andet</button></div>`;
+      }
+      if (!k.list) return `<h2>Foto til ${esc(t)}</h2><p>${k.err ? "Billederne kunne ikke hentes. Prøv igen om lidt." : "Henter jeres billeder med hjerte …"}</p>${std}`;
+      if (!k.list.length) return `<h2>Foto til ${esc(t)}</h2><p>Der er ingen billeder med hjerte endnu. Sæt hjerte på billeder i fanen Fotos, så kan I vælge dem her.</p>${std}`;
+      return `<h2>Foto til ${esc(t)}</h2><p>Vælg blandt jeres ${k.list.length} billeder med hjerte. De nyeste står først.</p><div class="pg scr">${k.list.map((p) => `<button data-g="fotovalg" data-v="${esc(p.key)}" aria-label="Vælg billedet"></button>`).join("")}</div>${std}`;
+    }
+    _pickCrop() { const i = this.k.full.querySelector(".pv .ph"); if (i) i.style.cssText = this._crop(this.pick); }
+    // Miniaturer hentes først, når de er ved at komme til syne
+    _pickWatch() {
+      const pg = this.k.full.querySelector(".pg"), fo = this.k.full.querySelector("[data-fokus]");
+      this._io?.disconnect();
+      if (fo) {
+        fo.addEventListener("click", (e) => {
+          const b = fo.getBoundingClientRect(), k = this.pick;
+          k.x = Math.round(((e.clientX - b.left) / b.width) * 100);
+          k.y = Math.round(((e.clientY - b.top) / b.height) * 100);
+          if (k.z === 1) k.z = 1.4;
+          this._pickCrop();
+        });
+        fo.decode().then(() => { this.pick.a = +(fo.naturalWidth / fo.naturalHeight).toFixed(3); this._pickCrop(); }, () => {});
+      }
+      if (!pg) return;
+      pg.scrollTop = this.pick.top;
+      this._io = new IntersectionObserver((l) => l.forEach(async ({ isIntersecting, target: b }) => {
+        if (!isIntersecting) return;
+        this._io.unobserve(b);
+        try { const i = new Image(); i.src = await this.host._photos.thumbs.get(this.hass, b.dataset.v, "thumb"); await i.decode(); b.replaceChildren(i); } catch (e) { b.remove(); }
+      }), { root: pg, rootMargin: "300px" });
+      pg.querySelectorAll("button").forEach((b) => this._io.observe(b));
     }
     // Kan navnene ikke stå på én linje, bliver de lavere og går over to
     _fitNames() {
@@ -673,6 +771,12 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       else if (g === "hold") { if (!this._teams()) this._teamAct("bland"); this._full("hold"); }
       else if (g === "holdvalg") this._teamAct(v);
       else if (g === "flyt") this._teamAct("", v);
+      else if (g === "foto") this._pickOpen(v);
+      else if (g === "fotovalg") this._pickOne(v);
+      else if (g === "fotolist") { this.pick.key = null; this._draw(); }
+      else if (g === "zoom") { const k = this.pick; k.z = Math.min(4, Math.max(1, +(k.z + v * 0.3).toFixed(1))); this._pickCrop(); }
+      else if (g === "fotook") this._pickSave(true);
+      else if (g === "fotostd") this._pickSave(false);
       else if (g === "stilling") { this.sure = false; this._full("stilling"); }
       else if (g === "plus" || g === "minus") { this.sure = false; this._point(v, "ret", g === "plus" ? 1 : -1); this._draw(); }
       else if (g === "nulstil") {
@@ -746,7 +850,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       const el = this.k.full, n = k === "spil" ? this.play.k : ["mission", "leg", "sang", "ned"].includes(k) ? k : k === "stilling" ? "ned" : "";
       el.hidden = false;
       el.className = "full" + (k === "ret" ? " dim" : "") + (n ? " foto" : "");
-      el.style.setProperty("--foto", n ? `url("${PHOTO(n)}")` : "none");
+      el.style.setProperty("--foto", n ? `url("${this._photo(n).src || PHOTO(n)}")` : "none");
       this._draw();
     }
     _close() {
@@ -760,8 +864,9 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     _draw() {
       const el = this.k.full, x = `<button class="x" data-g="luk" aria-label="Luk">${I.close}</button>`;
       if (this.open === "ret") return this._editorDraw();
-      if (["spil", "mission", "hold", "stilling"].includes(this.open)) {
-        el.innerHTML = `${x}<div class="mid">${this.open === "spil" ? this._playHtml() : this.open === "hold" ? this._teamHtml() : this.open === "stilling" ? this._standHtml() : this._missionHtml()}</div>`;
+      if (["spil", "mission", "hold", "stilling", "foto"].includes(this.open)) {
+        el.innerHTML = `${x}<div class="mid">${this.open === "spil" ? this._playHtml() : this.open === "hold" ? this._teamHtml() : this.open === "stilling" ? this._standHtml() : this.open === "foto" ? this._pickHtml() : this._missionHtml()}</div>`;
+        if (this.open === "foto") this._pickWatch();
         this._clock();
       } else if (this.open === "sang") {
         const { i, v } = this.song, s = SONGS[i];
