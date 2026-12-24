@@ -20,6 +20,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   const dur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ""}`);
   const shuffle = (l) => [...l].map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const KEY = "familie_fester";
+  const HELP = "fs_fest_hjaelpeord";
   const EVENING = "fs_fest_aften"; // point og hemmelige missioner, kun på denne skærm
   const NIGHT = 5; // festen varer til kl. 5 næste morgen
 
@@ -245,6 +246,8 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       this.decks = {};
       this.points = {};
       this.missions = null;
+      this.help = true; // Forbudte ord: vis de fire hjælpeord
+      try { this.help = localStorage.getItem(HELP) !== "fra"; } catch (e) {}
       try { ({ points: this.points = {}, missions: this.missions = null } = JSON.parse(localStorage.getItem(EVENING) || "{}")); } catch (e) {}
     }
     get hass() { return this.host.hass; }
@@ -397,7 +400,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
         card("sig", "#885359", "🎭", "Sig det sådan", "Tilfældig sætning, tilfældig måde at sige den på"),
         card("mission", "#5d7671", "🕵️", "Hemmelige missioner", this.missions ? "Missionerne er i gang. Tryk for at afsløre dem" : "Alle får en opgave, der skal klares i smug"),
         card("mim", "#867a3e", "🙈", "Mim", "Vis det uden ord på ét minut"),
-        card("ord", "#4f6d77", "🤐", "Forbudte ord", "Forklar ordet uden at sige de forbudte"),
+        card("ord", "#4f6d77", "🤐", "Forbudte ord", "Forklar ordet, med eller uden hjælpeord"),
         card("hvem", "#6b7367", "👉", "Hvem af os?", "Alle peger på samme tid"),
         card("leg", "#74494e", "🎁", "Pakkelegen", "Terning, udfordringer og skjult tid"),
         card("sang", "#4d6660", "🎤", "Dans om træet", "Sange med stor tekst"),
@@ -434,6 +437,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     _playAct(v) {
       const g = this.play;
       if (v === "næste") { const s = g.secret; this._new(g.k); this.play.secret = s; }
+      else if (v === "til" || v === "fra") { this.help = v === "til"; try { localStorage.setItem(HELP, v); } catch (e) {} }
       else if (v === "hemmelig") g.secret = !g.secret;
       else if (v === "træk") { Object.assign(g, { step: 1, a: this._draw1("sig", SIG), b: this._draw1("how", HOW) }); if (!g.secret) this._spin(); }
       else if (v === "vis") {
@@ -477,8 +481,10 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
         return `<p>${g.won ? `Gættet!${g.who ? ` Et point til ${esc(g.who)}.` : ""}` : "Det var"}</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1))}`;
       }
       if (g.k === "ord") {
-        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan på ét minut, uden at sige ordet selv eller de fire forbudte.</p>${btns(b("vis", "Start", 1))}`;
-        if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div><div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>${btns(b("gættet", "Gættet!", 1), b("spring", "Spring over"))}`;
+        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan på ét minut, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}.</p>
+          <p style="font-weight:600;color:#fff">Hjælpeord på kortet</p><div class="ch">${[["til", "Til"], ["fra", "Fra"]].map(([v, t]) => `<button data-g="spil" data-v="${v}" class="${this.help === (v === "til") ? "on" : ""}">${t}</button>`).join("")}</div>
+          <p>${this.help ? "Svært: Kortet viser fire ord, der også er forbudte." : "Let: Kortet viser kun det ord, de andre skal gætte."}</p>${btns(b("vis", "Start", 1))}`;
+        if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div>${this.help ? `<div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>` : ""}${btns(b("gættet", "Gættet!", 1), b("spring", "Spring over"))}`;
         return `${this._whoTxt("")}<div class="word">${g.score} rigtige</div>${btns(b("næste", "Næste", 1))}`;
       }
       return `<p>Læs højt, tæl til tre, og peg på samme tid</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1))}`;
