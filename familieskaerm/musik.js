@@ -891,3 +891,5 @@
 // Jukeboxen bygger videre på FSMusik. Den hentes herfra og ikke i loader.js, for browseren kan gemme en ældre loader.js.
 // Kan den ikke hentes, vises kun Spotify
 await import(new URL(`./jukebox.js?t=${Date.now()}`, import.meta.url).href).catch((e) => console.warn("Familieskærm: jukebox.js", e));
+// Fanen Fester hentes herfra af samme grund. Kan den ikke hentes, skjules fanen
+await import(new URL(`./fester.js?t=${Date.now()}`, import.meta.url).href).catch((e) => console.warn("Familieskærm: fester.js", e));

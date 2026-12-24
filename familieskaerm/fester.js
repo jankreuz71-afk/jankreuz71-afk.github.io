@@ -2,7 +2,7 @@
  * Familieskærm – Fester
  * Selskabslege (indhold i festlege.js) og på undersiden Planen:
  * Jul, nytår, fødselsdage og årets andre fester: nedtælling, aftenens plan med madtider, lys og musik,
- * sange med tekst, pakkeleg og nedtælling til midnat. Indlæses af loader.js og bruges af familieskaerm.js
+ * sange med tekst, pakkeleg og nedtælling til midnat. Hentes af musik.js og bruges af familieskaerm.js
  * som globalThis.FSFester. Planerne gemmes på Home Assistant-brugeren, så de er ens på alle skærme.
  */
 const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.js?t=${Date.now()}`, import.meta.url).href);
