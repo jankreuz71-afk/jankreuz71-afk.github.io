@@ -54,10 +54,15 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
 
   // Kun gamle sange, hvor ophavsretten er udløbet
   const SONGS = [
-    { t: "Højt fra træets grønne top", by: "Peter Faber, 1848 · de tre første vers", v: [
+    { t: "Højt fra træets grønne top", by: "Peter Faber, 1848", v: [
       "Højt fra træets grønne top\nstråler juleglansen,\nspillemand, spil lystigt op,\nnu begynder dansen.\nLæg nu smukt din hånd i min,\nikke rør' ved den rosin!\nFørst skal træet vises,\nsiden skal det spises.",
       "Se, børnlil, nu går det godt,\nI forstår at trave,\nlad den lille Sine blot\nfå sin julegave.\nLøs kun selv det røde bånd!\nHvor du ryster på din hånd!\nNår du strammer garnet,\nkvæler du jo barnet.",
-      "Peter har den gren så kær,\nhvorpå trommen hænger,\nhver gang han den kommer nær,\nvil han ikke længer.\nHvad du ønsker, skal du få,\nnår jeg blot tør stole på,\nat du ej vil tromme,\nfør min sang er omme."] },
+      "Peter har den gren så kær,\nhvorpå trommen hænger,\nhver gang han den kommer nær,\nvil han ikke længer.\nHvad du ønsker, skal du få,\nnår jeg blot kan stole på,\nat du ej vil tromme,\nfør min sang er omme.",
+      "Anna hun har ingen ro,\nfør hun får sin pakke:\nfire alen merino\ntil en vinterfrakke.\nBarn, du bli'r mig alt for dyr,\nmen da du så propert syr,\nsparer vi det atter,\nikke sandt, min datter?",
+      "Denne fane, ny og god,\ngiver jeg til Henrik,\ndu er stærk, og du har mod,\ndu skal være fænrik.\nHvor han svinger fanen kækt!\nBørn, I skylder ham respekt;\nvid, det er en ære\nDannebrog at bære.",
+      "Træets allerbedste zir\nskal min William have,\npå det blanke guldpapir\nmå du gerne gnave.\nVær forsigtig og giv agt,\nindenfor er noget lagt,\nsom du ej må kramme,\ndet er til din amme.",
+      "O, hvor den er blød og rar,\nsikken dejlig hue!\nDen skal sikre bedstefar\nimod frost og snue.\nLotte hun kan være stolt,\ntænk jer, hun har garnet holdt!\nDet kan Hanne ikke,\nhun kan bare strikke!",
+      "Børn, nu er jeg blevet træt,\nog I får ej mere,\nmoder er i køkkenet,\nnu skal hun traktere.\nDerfor får hun denne pung,\nløft engang, hvor den er tung!\nJulen varer længe,\nkoster mange penge."] },
     { t: "Nu er det jul igen", by: "Traditionel", v: ["Nu er det jul igen,\nog nu er det jul igen,\nog julen varer lige til påske.\nNej, det er ikke sandt,\nnej, det er ikke sandt,\nfor ind imellem kommer fasten!"] },
     { t: "Dejlig er jorden", by: "B.S. Ingemann, 1850", v: [
       "Dejlig er jorden,\nprægtig er Guds himmel,\nskøn er sjælenes pilgrimsgang!\nGennem de favre\nriger på jorden\ngår vi til Paradis med sang.",
@@ -74,7 +79,10 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       "Forvunden er nu al vor nød,\nos er i dag en frelser fød.\nHalleluja, halleluja!\n\nGuds kære børn vi blev på ny,\nskal holde jul i Himmel-by.\nHalleluja, halleluja!",
       "På stjernetæpper lyseblå\nskal glade vi til kirke gå.\nHalleluja, halleluja!\n\nGuds engle der os lære brat\nat synge, som de sang i nat:\nHalleluja, halleluja!",
       "Da vorde engle vi som de,\nGuds milde ansigt skal vi se.\nHalleluja, halleluja!\n\nHam være pris til evig tid\nfor frelser bold og broder blid!\nHalleluja, halleluja!"] },
-    { t: "Vær velkommen, Herrens år", by: "N.F.S. Grundtvig, 1849", ny: true, v: ["Vær velkommen, Herrens år,\nog velkommen herhid!\nSandheds Gud! lad dit hellige ord\noplive, oplyse det høje Nord!\nVelkommen, nytår, og velkommen her!"] },
+    { t: "Vær velkommen, Herrens år", by: "N.F.S. Grundtvig, 1849", ny: true, v: ["Vær velkommen, Herrens år,\nog velkommen herhid!\nSandheds Gud! lad dit hellige ord\noplive, oplyse det høje Nord!\nVelkommen, nytår, og velkommen her!",
+      "Vær velkommen, Herrens år,\nog velkommen herhid!\nNådens Gud, lad dit solskin i vår\nos skænke på marken et gyldent år!\nVelkommen, nytår, og velkommen her!",
+      "Vær velkommen, Herrens år,\nog velkommen herhid!\nFredens Gud! den livsalige fred\ndu skænke vort land til at blomstres ved!\nVelkommen, nytår, og velkommen her!",
+      "Vær velkommen, Herrens år,\nog velkommen herhid!\nFader Gud! os til glæde og gavn\nnytåret henskride i Jesu navn!\nVelkommen, nytår, og velkommen her!"] },
   ];
 
   const svg = (d, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
