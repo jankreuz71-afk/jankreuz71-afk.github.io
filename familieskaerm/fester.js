@@ -106,7 +106,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   const die = (n) => `<svg viewBox="0 0 100 100" width="250" height="250"><rect x="4" y="4" width="92" height="92" rx="20" fill="#f3efdd"/>${PIPS[n].map((k) => `<circle cx="${26 + ((k - 1) % 3) * 24}" cy="${26 + Math.floor((k - 1) / 3) * 24}" r="8.500" fill="#885359"/>`).join("")}</svg>`;
 
   // Fotos til legene og de tre store fester (kilder i README). Mangler et foto, ses farven bag det
-  const PHOTO = (n) => new URL(`./fester/${n}.webp`, import.meta.url).href;
+  const PHOTO = (n) => new URL(`./fester/${n}.webp?v=2`, import.meta.url).href;
   const PARTY = { jul: "50% 40%", nytaar: "50% 52%", fdag: "50% 42%" };
   const partyPhoto = (x) => { const k = x.bd ? "fdag" : x.id; return PARTY[k] ? `<img class="ph" src="${PHOTO(k)}" style="object-position:${PARTY[k]}" alt="">` : ""; };
 
