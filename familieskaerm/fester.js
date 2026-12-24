@@ -102,13 +102,19 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
   const die = (n) => `<svg viewBox="0 0 100 100" width="250" height="250"><rect x="4" y="4" width="92" height="92" rx="20" fill="#f3efdd"/>${PIPS[n].map((k) => `<circle cx="${26 + ((k - 1) % 3) * 24}" cy="${26 + Math.floor((k - 1) / 3) * 24}" r="8.500" fill="#885359"/>`).join("")}</svg>`;
 
-  // Juletræ med lys, der blinker roligt
-  const TREE = `<svg viewBox="0 0 200 240" width="190" height="228" aria-hidden="true"><path d="M92 200h16v26H92z" fill="#5c4433"/>
-    <path d="M100 24 142 88h-20l34 50h-24l40 62H28l40-62H44l34-50H58z" fill="#3f6455"/><path d="M100 24 142 88h-20l34 50h-24l40 62h-72z" fill="#36584a"/>
-    <path d="M100 6l5 12 13 1-10 8 3 13-11-7-11 7 3-13-10-8 13-1z" fill="#c9b866"/>
-    ${[[88, 70], [112, 82], [74, 116], [104, 112], [130, 128], [60, 168], [90, 156], [118, 170], [146, 184], [84, 188]].map(([x, y], i) => `<circle class="tw" style="animation-delay:-${(i * 0.7).toFixed(1)}s" cx="${x}" cy="${y}" r="5" fill="${["#efcd86", "#b9737b", "#abd6df"][i % 3]}"/>`).join("")}</svg>`;
+  // Fotos til legene og de tre store fester (kilder i README). Mangler et foto, ses farven bag det
+  const PHOTO = (n) => new URL(`./fester/${n}.webp`, import.meta.url).href;
+  const PARTY = { jul: "50% 40%", nytaar: "50% 52%", fdag: "50% 42%" };
+  const partyPhoto = (x) => { const k = x.bd ? "fdag" : x.id; return PARTY[k] ? `<img class="ph" src="${PHOTO(k)}" style="object-position:${PARTY[k]}" alt="">` : ""; };
 
   const CSS = `
+  .fst .ph { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+  .fst .crew, .fst .hero { overflow:hidden; }
+  .fst .crew > :not(.ph), .fst .hero > :not(.ph) { z-index:1; }
+  .fst .hero > .lbl, .fst .hero > h2, .fst .hero > .when { position:relative; }
+  .fst .crew > .lbl { position:relative; color:#e6e8e3; }
+  .fst .crew .ph + .sh { position:absolute; inset:0; z-index:0; background:linear-gradient(90deg,rgba(13,15,14,.9),rgba(13,15,14,.72) 60%,rgba(13,15,14,.12)); }
+  .fst .hero .ph + .sh { position:absolute; inset:0; z-index:0; background:linear-gradient(180deg,rgba(13,15,14,.82),rgba(13,15,14,.2) 45%,rgba(13,15,14,.72)); }
   .fst { position:absolute; inset:0; }
   .fst [hidden] { display:none !important; }
   .fst button { touch-action:manipulation; }
@@ -122,8 +128,6 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .hero .num b { display:block; font-size:78px; line-height:1; font-weight:700; letter-spacing:-3px; font-variant-numeric:tabular-nums; }
   .fst .hero .num b.txt { font-size:46px; letter-spacing:-1px; }
   .fst .hero .num span { font-size:16px; color:#dedcc3; font-weight:600; }
-  .fst .tw { animation:fsTw 3.5s ease-in-out infinite; }
-  @keyframes fsTw { 50% { opacity:.25; } }
   .fst .list { left:0; top:377px; width:411px; height:271px; padding:16px 0 0; }
   .fst .list .scr { position:absolute; left:0; right:0; top:44px; bottom:0; padding:0 10px 12px; }
   .fst .pr { display:flex; align-items:center; height:46px; border-radius:11px; }
@@ -157,6 +161,10 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .mood p { margin:12px 0 0; font-size:12.5px; line-height:1.4; color:var(--muted); }
   .fst .acts { left:837px; top:229px; width:411px; height:419px; padding:18px; }
   .fst .act { width:100%; height:104px; margin-top:12px; border-radius:15px; display:flex; align-items:center; gap:16px; padding:0 18px; text-align:left; color:#fff; }
+  .fst .act { position:relative; overflow:hidden; }
+  .fst .act .ph { object-position:50% 35%; }
+  .fst .act::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgba(13,15,14,.88) 30%,rgba(13,15,14,.25)); }
+  .fst .act i, .fst .act span { position:relative; z-index:1; }
   .fst .act i { width:54px; height:54px; border-radius:50%; background:rgba(255,255,255,.14); display:flex; align-items:center; justify-content:center; flex:none; }
   .fst .act b { display:block; font-size:18px; }
   .fst .act small { display:block; font-size:13px; color:#e4e7e2; margin-top:2px; }
@@ -168,15 +176,15 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .crew .ns { position:absolute; left:22px; right:142px; top:96px; max-height:72px; display:flex; flex-wrap:wrap; gap:8px 12px; margin-top:10px; }
   .fst .crew .ns.tight { margin-top:0; }
   .fst .crew .tools { position:absolute; right:142px; top:20px; display:flex; gap:12px; }
-  .fst .crew .n { height:46px; padding:0 6px 0 15px; border-radius:23px; background:rgba(10,14,13,.42); display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; white-space:nowrap; flex:none; }
+  .fst .crew .n { height:46px; padding:0 6px 0 15px; border-radius:23px; background:rgba(10,14,13,.72); display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; white-space:nowrap; flex:none; }
   .fst .crew .tight .n { height:32px; padding-left:12px; font-size:13.5px; gap:2px; }
   .fst .crew .tight .n em { margin-left:5px; }
   .fst .crew .tight .n button { width:32px; height:32px; }
   .fst .crew .n em { font-style:normal; color:#efe3a6; font-weight:700; }
   .fst .crew .n button { width:38px; height:44px; color:#a9b3b0; font-size:19px; }
-  .fst .crew input { width:200px; flex:none; height:46px; border-radius:23px; border:1px solid #6b7a76; background:rgba(10,14,13,.42); color:#fff; font:inherit; font-size:16px; padding:0 18px; }
+  .fst .crew input { width:200px; flex:none; height:46px; border-radius:23px; border:1px solid #6b7a76; background:rgba(10,14,13,.72); color:#fff; font:inherit; font-size:16px; padding:0 18px; }
   .fst .crew input::placeholder { color:#c3cbc8; }
-  .fst .crew .sm { height:46px; padding:0 16px; border-radius:23px; background:rgba(10,14,13,.42); font-size:14px; font-weight:600; flex:none; }
+  .fst .crew .sm { height:46px; padding:0 16px; border-radius:23px; background:rgba(10,14,13,.72); font-size:14px; font-weight:600; flex:none; }
   .fst .ts { display:inline-block; padding:5px 16px; border-radius:18px; font-size:17px; font-weight:600; color:#fff; margin-right:9px; }
   .fst .crew h2 .ts { margin:0; height:36px; padding:0 16px; display:flex; align-items:center; }
   .fst .ts b { font-size:19px; margin-left:5px; }
@@ -188,10 +196,11 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .tm button { height:54px; padding:0 20px; border-radius:27px; background:#2b3d39; font-size:18px; font-weight:600; }
   .fst .tm small { font-size:15px; color:var(--muted); padding:12px; }
   .fst .games { position:absolute; left:0; right:0; top:185px; bottom:0; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:1fr 1fr; gap:9px; }
-  .fst .gm { border-radius:16px; border:1px solid rgba(255,255,255,.08); padding:18px; text-align:left; color:#fff; display:flex; flex-direction:column; }
-  .fst .gm i { font-style:normal; font-size:52px; line-height:1.1; }
-  .fst .gm b { font-size:21px; margin-top:auto; line-height:1.2; }
-  .fst .gm small { font-size:14px; line-height:1.4; color:#e8ebe6; margin-top:5px; min-height:40px; }
+  .fst .gm { position:relative; overflow:hidden; border-radius:16px; border:1px solid rgba(255,255,255,.12); padding:18px; text-align:left; color:#fff; display:flex; flex-direction:column; justify-content:flex-end; }
+  .fst .gm::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg,rgba(10,12,11,0) 42%,rgba(10,12,11,.78) 70%,rgba(10,12,11,.94)); }
+  .fst .gm b, .fst .gm small { position:relative; z-index:1; }
+  .fst .gm b { font-size:21px; line-height:1.2; }
+  .fst .gm small { font-size:14px; line-height:1.4; color:#eceee9; margin-top:4px; }
   .fst .mid .who { color:#fff; font-size:44px; font-weight:700; margin:0; }
   .fst .reel { width:980px; border-radius:20px; padding:16px 30px 22px; background:#f3efdd; color:#2a2f2c; }
   .fst .reel span { display:block; font-size:13px; letter-spacing:2.2px; font-weight:700; text-transform:uppercase; color:#737b70; }
@@ -210,6 +219,8 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .ms button span { flex:1; }
   .fst .ms button.on { background:#5d7671; }
   .fst .full { position:absolute; left:-16px; right:-16px; top:-80px; bottom:-48px; z-index:20; background:radial-gradient(circle at 50% 30%,#2c3d39,#141615 75%); overflow:hidden; }
+  .fst .full.foto::before { content:""; position:absolute; inset:-30px; background:linear-gradient(rgba(12,15,14,.74),rgba(12,15,14,.74)),var(--foto) center 30%/cover; filter:blur(7px); }
+  .fst .full.bang::before { display:none; }
   .fst .full > .x { position:absolute; right:18px; top:16px; width:56px; height:56px; border-radius:50%; background:rgba(255,255,255,.1); display:flex; align-items:center; justify-content:center; z-index:3; }
   .fst .full canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   .fst .songs { position:absolute; left:24px; top:24px; bottom:24px; width:300px; }
@@ -401,7 +412,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       const spk = this.host._sonosList().find((s) => s.entity === this.host.player())?.name;
       this._put("mood", `<span class="lbl">Stemning</span><div class="two"><button data-g="lys" style="background:${x.c}">${I.bulb}Lys</button><button data-g="musik" style="background:#6d8883">${I.note}Musik</button></div>
         <p>Lys farver de lamper, der er tændt nu. Musik spiller en playliste til festen${spk ? ` på ${esc(spk)}` : ""}.</p>`);
-      const act = (g, c, i, t, s) => `<button class="act" data-g="${g}" style="background:${c}"><i>${i}</i><span><b>${t}</b><small>${s}</small></span></button>`;
+      const act = (g, c, i, t, s) => `<button class="act" data-g="${g}" style="background:${c}"><img class="ph" src="${PHOTO(g)}" alt=""><i>${i}</i><span><b>${t}</b><small>${s}</small></span></button>`;
       const ny = new Date(now.getTime() - NIGHT * 3600000).getFullYear() + 1;
       const acts = [act("sang", "#885359", I.song, "Dans om træet", "Sange med stor tekst"), act("leg", "#5d7671", I.gift, "Pakkelegen", "Terning, udfordringer og skjult tid"), act("ned", "#867a3e", I.clock, "Nytårsnedtælling", `Til ${ny} med fyrværkeri`)];
       if (x.id === "nytaar") acts.unshift(acts.pop());
@@ -411,20 +422,20 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     _games(x) {
       const crew = this.st.crew, [c1, c2] = x.bg.split(",");
       const any = crew.some((n) => this.points[n]) || this.score.some(Boolean), T = this._teams();
-      if (this._put("crew", `<span class="lbl">Selskabslege til ${esc(x.bd ? "fødselsdagen" : x.name.toLowerCase())}</span><h2>${T ? TEAMS.map(([t, c], i) => `<span class="ts" style="background:${c}">${t} <b>${this.score[i]}</b></span>`).join("") : "Hvem er med?"}</h2>
+      if (this._put("crew", `${partyPhoto(x)}<i class="sh"></i><span class="lbl">Selskabslege til ${esc(x.bd ? "fødselsdagen" : x.name.toLowerCase())}</span><h2>${T ? TEAMS.map(([t, c], i) => `<span class="ts" style="background:${c}">${t} <b>${this.score[i]}</b></span>`).join("") : "Hvem er med?"}</h2>
         <div class="tools"><form class="row2"><input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">Tilføj</button></form>${crew.length > 1 ? `<button type="button" class="sm" data-g="hold">${T ? "Ret hold" : "Lav hold"}</button>` : ""}${any ? `<button type="button" class="sm" data-g="nulstil">Nulstil point</button>` : ""}</div>
-        <div class="ns scr">${crew.map((n) => `<span class="n"${T ? ` style="background:${TEAMS[this._team(n)][1]}"` : ""}>${esc(n)}${this.points[n] ? ` <em>${this.points[n]}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div><div class="art">${x.icon}</div>`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
+        <div class="ns scr">${crew.map((n) => `<span class="n"${T ? ` style="background:${TEAMS[this._team(n)][1]}"` : ""}>${esc(n)}${this.points[n] ? ` <em>${this.points[n]}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div>${partyPhoto(x) ? "" : `<div class="art">${x.icon}</div>`}`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
       this._fitNames();
-      const card = (g, c, i, t, s) => `<button class="gm" data-g="${g}" style="background:${c}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`;
+      const card = (g, c, t, s) => `<button class="gm" data-g="${g}" style="background:${c}"><img class="ph" src="${PHOTO(g)}" alt=""><b>${t}</b><small>${s}</small></button>`;
       this._put("games", [
-        card("sig", "#885359", "🎭", "Sig det sådan", "Tilfældig sætning, tilfældig måde at sige den på"),
-        card("mission", "#5d7671", "🕵️", "Hemmelige missioner", this.missions ? "Missionerne er i gang. Tryk for at afsløre dem" : "Alle får en opgave, der skal klares i smug"),
-        card("mim", "#867a3e", "🙈", "Mim", "Vis det uden ord på ét minut"),
-        card("ord", "#4f6d77", "🤐", "Forbudte ord", "Forklar ordet, med eller uden hjælpeord"),
-        card("hvem", "#6b7367", "👉", "Hvem af os?", "Alle peger på samme tid"),
-        card("leg", "#74494e", "🎁", "Pakkelegen", "Terning, udfordringer og skjult tid"),
-        card("sang", "#4d6660", "🎤", "Dans om træet", "Sange med stor tekst"),
-        card("ned", "#736a35", "🎆", "Nytårsnedtælling", "Med fyrværkeri ved midnat"),
+        card("sig", "#885359", "Sig det sådan", "Tilfældig sætning, tilfældig måde at sige den på"),
+        card("mission", "#5d7671", "Hemmelige missioner", this.missions ? "Missionerne er i gang. Tryk for at afsløre dem" : "Alle får en opgave, der skal klares i smug"),
+        card("mim", "#867a3e", "Mim", "Vis det uden ord på ét minut"),
+        card("ord", "#4f6d77", "Forbudte ord", "Forklar ordet, med eller uden hjælpeord"),
+        card("hvem", "#6b7367", "Hvem af os?", "Alle peger på samme tid"),
+        card("leg", "#74494e", "Pakkelegen", "Terning, udfordringer og skjult tid"),
+        card("sang", "#4d6660", "Dans om træet", "Sange med stor tekst"),
+        card("ned", "#736a35", "Nytårsnedtælling", "Med fyrværkeri ved midnat"),
       ].join(""));
     }
     // Kan navnene ikke stå på én linje, bliver de lavere og går over to
@@ -578,8 +589,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       const n = dayDiff(now, x.d), el = this.k.hero;
       const [c1, c2] = x.bg.split(",");
       const num = n > 1 ? `<b>${n}</b><span>dage til</span>` : n === 1 ? `<b class="txt">I morgen</b>` : `<b class="txt">${n < 0 ? "God nat" : "I dag"}</b>`;
-      const art = x.id === "jul" ? TREE : x.icon;
-      if (this._put("hero", `<span class="lbl">${n <= 0 ? "Vi fejrer" : "Vi glæder os til"}</span><h2>${esc(x.name)}</h2><div class="when">${x.sub ? esc(x.sub) + " · " : ""}${cap(DAYS[x.d.getDay()])} ${x.d.getDate()}. ${MONTHS[x.d.getMonth()]}</div><div class="num">${num}</div><div class="art">${art}</div>`)) {
+      if (this._put("hero", `${partyPhoto(x)}<i class="sh"></i><span class="lbl">${n <= 0 ? "Vi fejrer" : "Vi glæder os til"}</span><h2>${esc(x.name)}</h2><div class="when">${x.sub ? esc(x.sub) + " · " : ""}${cap(DAYS[x.d.getDay()])} ${x.d.getDate()}. ${MONTHS[x.d.getMonth()]}</div><div class="num">${num}</div>${partyPhoto(x) ? "" : `<div class="art">${x.icon}</div>`}`)) {
         el.style.background = `linear-gradient(160deg,${c1},${c2})`;
       }
     }
@@ -689,7 +699,14 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     }
 
     // ---------------------------------------------------------------- fuld skærm
-    _full(k) { this.open = k; this.k.full.hidden = false; this.k.full.className = "full" + (k === "ret" ? " dim" : ""); this._draw(); }
+    _full(k) {
+      this.open = k;
+      const el = this.k.full, n = k === "spil" ? this.play.k : ["mission", "leg", "sang", "ned"].includes(k) ? k : "";
+      el.hidden = false;
+      el.className = "full" + (k === "ret" ? " dim" : "") + (n ? " foto" : "");
+      el.style.setProperty("--foto", n ? `url("${PHOTO(n)}")` : "none");
+      this._draw();
+    }
     _close() {
       this.open = null;
       cancelAnimationFrame(this._raf);
