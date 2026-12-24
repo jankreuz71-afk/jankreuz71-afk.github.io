@@ -351,7 +351,6 @@
   const PAGES = [
     ["home", "Hjem"],
     ["cal", "Kalender"],
-    ["fest", "Fester"], // vises kun, når fester.js er hentet
     ["weather", "Vejr"],
     ["house", "Kameraer"],
     ["light", "Lys"],
@@ -360,6 +359,7 @@
     ["appl", "Apparater"],
     ["music", "Spotify"],
     ["photo", "Fotos"], // vises først, når SmugMug-integrationen svarer (se fotos.js)
+    ["fest", "Fester"], // vises kun, når fester.js er hentet
   ];
   const SUBS = {
     cal: [["cal", "Kalender"], ["map", "Vænget"], ["ball", "Sport"]],
