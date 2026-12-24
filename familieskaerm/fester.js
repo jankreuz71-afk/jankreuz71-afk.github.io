@@ -202,10 +202,12 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .gm { position:relative; overflow:hidden; border-radius:16px; border:1px solid rgba(255,255,255,.12); padding:18px; text-align:left; color:#fff; display:flex; flex-direction:column; justify-content:flex-end; }
   .fst .gw { position:relative; min-height:0; }
   .fst .gw .gm { width:100%; height:100%; }
-  .fst .cam { position:absolute; z-index:2; left:8px; top:8px; width:44px; height:44px; border-radius:50%; background:rgba(10,14,13,.6); color:#e6e8e3; display:flex; align-items:center; justify-content:center; }
-  .fst .pg { width:1100px; max-height:500px; display:grid; grid-template-columns:repeat(6,1fr); gap:9px; }
+  .fst .cam { position:absolute; z-index:2; left:2px; top:2px; width:44px; height:44px; border-radius:50%; background:radial-gradient(circle,rgba(10,14,13,.5) 15px,transparent 16px); color:#e6e8e3; display:flex; align-items:center; justify-content:center; }
+  .fst .cam svg { width:18px; height:18px; }
+  .fst .pg { width:1100px; max-height:430px; display:grid; grid-template-columns:repeat(6,1fr); gap:9px; }
   .fst .pg button { height:130px; border-radius:12px; overflow:hidden; background:#22302d; }
   .fst .pg img { width:100%; height:100%; object-fit:cover; object-position:50% 30%; display:block; }
+  .fst label.bigb { cursor:pointer; }
   .fst .pv { display:flex; align-items:center; justify-content:center; gap:28px; }
   .fst .pv [data-fokus] { max-width:640px; max-height:440px; border-radius:14px; cursor:crosshair; }
   .fst .pv .gm { width:306px; height:227px; flex:none; }
@@ -347,6 +349,12 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
         if (b) this._act(b.dataset.g, b.dataset.v);
       });
       el.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.matches(".row2")) this._join(e.target.elements.navn); else this._saveItem(); });
+      el.addEventListener("change", (e) => { if (e.target.matches("[data-fil]")) this._pickFile(e.target.files[0]); });
+      // Er et foto slettet i Home Assistant, vises standardfotoet igen
+      el.addEventListener("error", (e) => {
+        const u = e.target.matches?.("img.ph") && e.target.getAttribute("src");
+        if (u?.startsWith("/api/image/") && this.urls[u] !== false) { this.urls[u] = false; this.update(); }
+      }, true);
     }
 
     // ================================================================ data
@@ -475,7 +483,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     // ---------------------------------------------------------------- egne fotos på kortene
     // Kun billedets nøgle og udsnit gemmes. Selve billedet hentes med login gennem Fotos og forlader aldrig Home Assistant
     _photo(g) {
-      const o = this.st.photos?.[g], url = o && this.urls[o.key];
+      const o = this.st.photos?.[g], url = o && (o.url && this.urls[o.url] !== false ? o.url : this.urls[o.key || o.url]);
       if (!o || url === false) return { src: PHOTO(g) };
       if (url === undefined && this.host._photos?.available) {
         this.urls[o.key] = null; // hentes
@@ -504,10 +512,46 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       try { k.list = (await this.host._photos._hearts({ source: "favourites" })).sort((a, b) => (b.taken || "").localeCompare(a.taken || "")); } catch (e) { k.err = true; }
       if (this.pick === k && this.open === "foto") this._draw();
     }
+    // Billeder fra computer eller iPad lægges i Home Assistants eget billedarkiv
+    async _upload(blob) {
+      const img = await createImageBitmap(blob), f = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * f);
+      c.height = Math.round(img.height * f);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const body = new FormData();
+      body.append("file", new File([await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88))], "legekort.jpg", { type: "image/jpeg" }));
+      const r = await this.hass.fetchWithAuth("/api/image/upload", { method: "POST", body });
+      if (!r.ok) throw new Error(r.status);
+      return { url: `/api/image/serve/${(await r.json()).id}/original`, a: +(c.width / c.height).toFixed(3) };
+    }
+    // Et billede bruges på det åbne kort. En fotopakke (.json) er { leg: "data:image/…" } og fordeler sig selv
+    async _pickFile(file) {
+      const k = this.pick;
+      if (!file || k.busy) return;
+      k.busy = true;
+      this._draw();
+      try {
+        if (/\.json$/i.test(file.name)) {
+          const pack = Object.entries(JSON.parse(await file.text())).filter(([g, v]) => [...this.k.games.querySelectorAll(".gm")].some((b) => b.dataset.g === g) && /^data:image\//.test(v));
+          if (!pack.length) throw new Error("tom pakke");
+          const photos = { ...this.st.photos };
+          for (const [g, v] of pack) photos[g] = { ...(await this._upload(await (await fetch(v)).blob())), x: 50, y: 36, z: 1 };
+          this.st = { ...this.st, photos };
+          this._save();
+          this.host._toast(`${pack.length} kort har fået nyt foto`);
+          if (this.pick === k && this.open === "foto") this._close();
+        } else Object.assign(k, { key: null, x: 50, y: 36, z: 1 }, await this._upload(file));
+      } catch (e) {
+        console.warn("Familieskærm: foto", e);
+        this.host._toast("Filen kunne ikke bruges");
+      }
+      k.busy = false;
+      if (this.pick === k && this.open === "foto") this._draw();
+    }
     async _pickOne(key) {
       const k = this.pick, o = this.st.photos?.[k.g];
       k.top = this.k.full.querySelector(".pg")?.scrollTop || 0;
-      Object.assign(k, { key, x: 50, y: 36, z: 1 }, o?.key === key ? o : {});
+      Object.assign(k, { key, url: null, x: 50, y: 36, z: 1 }, o?.key === key ? o : {});
       this._draw();
       if (!this.urls[key]) {
         try { this.urls[key] = await this._fetch(key); } catch (e) { k.key = null; this.host._toast("Billedet kunne ikke hentes"); }
@@ -516,7 +560,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     }
     _pickSave(own) {
       const k = this.pick, photos = { ...this.st.photos };
-      if (own) photos[k.g] = { key: k.key, x: k.x, y: k.y, z: k.z, a: k.a };
+      if (own) photos[k.g] = { ...(k.url ? { url: k.url } : { key: k.key }), x: k.x, y: k.y, z: k.z, a: k.a };
       else delete photos[k.g];
       this.st = { ...this.st, photos };
       this._save();
@@ -524,15 +568,17 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     }
     _pickHtml() {
       const k = this.pick, t = this.k.games.querySelector(`.gm[data-g="${k.g}"] b`)?.textContent || "", std = this.st.photos?.[k.g] ? `<button class="bigb" data-g="fotostd">Brug standardfotoet</button>` : "";
-      if (k.key) {
-        const u = this.urls[k.key];
+      const file = `<label class="bigb">Hent fra enheden<input type="file" data-fil accept="image/*,.json" hidden></label>`;
+      if (k.busy) return `<h2>Foto til ${esc(t)}</h2><p>Gemmer i Home Assistant …</p>`;
+      if (k.key || k.url) {
+        const u = k.url || this.urls[k.key];
         return `<h2>Foto til ${esc(t)}</h2><p>${u ? "Tryk på det, der skal ses på kortet, fx et ansigt." : "Henter billedet …"}</p>
           ${u ? `<div class="pv"><img data-fokus src="${u}" alt=""><div class="gm"><img class="ph" src="${u}" alt=""><b>${esc(t)}</b><small>Sådan ser kortet ud</small></div></div>` : ""}
           <div class="btns">${u ? `<button class="bigb go" data-g="fotook">Brug fotoet</button>` : ""}${u ? `<button class="bigb" data-g="zoom" data-v="-1">Zoom ud</button><button class="bigb" data-g="zoom" data-v="1">Zoom ind</button>` : ""}<button class="bigb" data-g="fotolist">Vælg et andet</button></div>`;
       }
-      if (!k.list) return `<h2>Foto til ${esc(t)}</h2><p>${k.err ? "Billederne kunne ikke hentes. Prøv igen om lidt." : "Henter jeres billeder med hjerte …"}</p>${std}`;
-      if (!k.list.length) return `<h2>Foto til ${esc(t)}</h2><p>Der er ingen billeder med hjerte endnu. Sæt hjerte på billeder i fanen Fotos, så kan I vælge dem her.</p>${std}`;
-      return `<h2>Foto til ${esc(t)}</h2><p>Vælg blandt jeres ${k.list.length} billeder med hjerte. De nyeste står først.</p><div class="pg scr">${k.list.map((p) => `<button data-g="fotovalg" data-v="${esc(p.key)}" aria-label="Vælg billedet"></button>`).join("")}</div>${std}`;
+      if (!k.list) return `<h2>Foto til ${esc(t)}</h2><p>${k.err ? "Billederne kunne ikke hentes. Prøv igen om lidt." : "Henter jeres billeder med hjerte …"}</p><div class="btns">${file}${std}</div>`;
+      if (!k.list.length) return `<h2>Foto til ${esc(t)}</h2><p>Der er ingen billeder med hjerte endnu. Sæt hjerte på billeder i fanen Fotos, så kan I vælge dem her.</p><div class="btns">${file}${std}</div>`;
+      return `<h2>Foto til ${esc(t)}</h2><p>Vælg blandt jeres ${k.list.length} billeder med hjerte. De nyeste står først.</p><div class="pg scr">${k.list.map((p) => `<button data-g="fotovalg" data-v="${esc(p.key)}" aria-label="Vælg billedet"></button>`).join("")}</div><div class="btns">${file}${std}</div>`;
     }
     _pickCrop() { const i = this.k.full.querySelector(".pv .ph"); if (i) i.style.cssText = this._crop(this.pick); }
     // Miniaturer hentes først, når de er ved at komme til syne
@@ -773,7 +819,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       else if (g === "flyt") this._teamAct("", v);
       else if (g === "foto") this._pickOpen(v);
       else if (g === "fotovalg") this._pickOne(v);
-      else if (g === "fotolist") { this.pick.key = null; this._draw(); }
+      else if (g === "fotolist") { this.pick.key = this.pick.url = null; this._draw(); }
       else if (g === "zoom") { const k = this.pick; k.z = Math.min(4, Math.max(1, +(k.z + v * 0.3).toFixed(1))); this._pickCrop(); }
       else if (g === "fotook") this._pickSave(true);
       else if (g === "fotostd") this._pickSave(false);
