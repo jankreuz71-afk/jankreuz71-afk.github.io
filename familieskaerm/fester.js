@@ -20,6 +20,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   const dur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ""}`);
   const shuffle = (l) => [...l].map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const KEY = "familie_fester";
+  const TEAMS = [["Rødt hold", "#885359"], ["Grønt hold", "#5d7671"]];
   const HELP = "fs_fest_hjaelpeord";
   const EVENING = "fs_fest_aften"; // point og hemmelige missioner, kun på denne skærm
   const NIGHT = 5; // festen varer til kl. 5 næste morgen
@@ -165,12 +166,23 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .crew .art { position:absolute; right:18px; top:18px; font-size:92px; line-height:1.15; }
   .fst .crew .row2 { display:flex; gap:8px; margin-top:12px; align-items:center; padding-right:120px; }
   .fst .crew .ns { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+  .fst .crew .tools { position:absolute; right:142px; top:20px; display:flex; gap:8px; }
   .fst .crew .n { height:46px; padding:0 6px 0 15px; border-radius:23px; background:rgba(10,14,13,.42); display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; white-space:nowrap; flex:none; }
   .fst .crew .n em { font-style:normal; color:#efe3a6; font-weight:700; }
   .fst .crew .n button { width:38px; height:44px; color:#a9b3b0; font-size:19px; }
   .fst .crew input { width:200px; flex:none; height:46px; border-radius:23px; border:1px solid #6b7a76; background:rgba(10,14,13,.42); color:#fff; font:inherit; font-size:16px; padding:0 18px; }
   .fst .crew input::placeholder { color:#c3cbc8; }
   .fst .crew .sm { height:46px; padding:0 16px; border-radius:23px; background:rgba(10,14,13,.42); font-size:14px; font-weight:600; flex:none; }
+  .fst .ts { display:inline-block; padding:5px 16px; border-radius:18px; font-size:17px; font-weight:600; color:#fff; margin-right:9px; }
+  .fst .crew h2 .ts { margin-top:-1px; }
+  .fst .ts b { font-size:19px; margin-left:5px; }
+  .fst .mid .ts { margin:0 0 -12px; }
+  .fst .tm { display:flex; gap:20px; width:900px; }
+  .fst .tm > div { flex:1; border:2px solid; border-radius:18px; overflow:hidden; background:rgba(10,14,13,.35); }
+  .fst .tm > div > b { display:block; padding:12px; font-size:20px; }
+  .fst .tm .scr { height:300px; padding:12px; display:flex; flex-wrap:wrap; gap:9px; align-content:flex-start; }
+  .fst .tm button { height:54px; padding:0 20px; border-radius:27px; background:#2b3d39; font-size:18px; font-weight:600; }
+  .fst .tm small { font-size:15px; color:var(--muted); padding:12px; }
   .fst .games { position:absolute; left:0; right:0; top:159px; bottom:0; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:1fr 1fr; gap:9px; }
   .fst .gm { border-radius:16px; border:1px solid rgba(255,255,255,.08); padding:18px; text-align:left; color:#fff; display:flex; flex-direction:column; }
   .fst .gm i { font-style:normal; font-size:52px; line-height:1.1; }
@@ -236,7 +248,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   class FSFester {
     constructor(host) {
       this.host = host;
-      this.st = { plans: {}, stars: [], crew: [] };
+      this.st = { plans: {}, stars: [], crew: [], teams: null };
       try { this.st = { ...this.st, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) {}
       this.bdays = [];
       this.sel = null;
@@ -245,10 +257,11 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       this.game = { span: 10 };
       this.decks = {};
       this.points = {};
+      this.score = [0, 0]; // holdenes point
       this.missions = null;
       this.help = true; // Forbudte ord: vis de fire hjælpeord
       try { this.help = localStorage.getItem(HELP) !== "fra"; } catch (e) {}
-      try { ({ points: this.points = {}, missions: this.missions = null } = JSON.parse(localStorage.getItem(EVENING) || "{}")); } catch (e) {}
+      try { ({ points: this.points = {}, missions: this.missions = null, score: this.score = [0, 0] } = JSON.parse(localStorage.getItem(EVENING) || "{}")); } catch (e) {}
     }
     get hass() { return this.host.hass; }
 
@@ -297,7 +310,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     async _loadState() {
       try {
         const r = await this.hass.callWS({ type: "frontend/get_user_data", key: KEY });
-        if (r?.value && !this._dirty) { this.st = { plans: {}, stars: [], crew: [], ...r.value }; this._local(); }
+        if (r?.value && !this._dirty) { this.st = { plans: {}, stars: [], crew: [], teams: null, ...r.value }; this._local(); }
       } catch (e) { console.warn("Familieskærm: fester", e); }
     }
     _local() { try { localStorage.setItem(KEY, JSON.stringify(this.st)); } catch (e) {} }
@@ -392,9 +405,9 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     // ================================================================ selskabslege
     _games(x) {
       const crew = this.st.crew, [c1, c2] = x.bg.split(",");
-      const any = crew.some((n) => this.points[n]);
-      if (this._put("crew", `<span class="lbl">Selskabslege til ${esc(x.bd ? "fødselsdagen" : x.name.toLowerCase())}</span><h2>Hvem er med?</h2>
-        <form class="row2"><div class="ns">${crew.map((n) => `<span class="n">${esc(n)}${this.points[n] ? ` <em>${this.points[n]}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div><input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">Tilføj</button>${any ? `<button type="button" class="sm" data-g="nulstil">Nulstil point</button>` : ""}</form><div class="art">${x.icon}</div>`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
+      const any = crew.some((n) => this.points[n]) || this.score.some(Boolean), T = this._teams();
+      if (this._put("crew", `<span class="lbl">Selskabslege til ${esc(x.bd ? "fødselsdagen" : x.name.toLowerCase())}</span><h2>${T ? TEAMS.map(([t, c], i) => `<span class="ts" style="background:${c}">${t} <b>${this.score[i]}</b></span>`).join("") : "Hvem er med?"}</h2>
+        <form class="row2"><div class="ns">${crew.map((n) => `<span class="n"${T ? ` style="background:${TEAMS[this._team(n)][1]}"` : ""}>${esc(n)}${this.points[n] ? ` <em>${this.points[n]}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div><input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">Tilføj</button></form><div class="tools">${crew.length > 1 ? `<button type="button" class="sm" data-g="hold">${T ? "Ret hold" : "Lav hold"}</button>` : ""}${any ? `<button type="button" class="sm" data-g="nulstil">Nulstil point</button>` : ""}</div><div class="art">${x.icon}</div>`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
       const card = (g, c, i, t, s) => `<button class="gm" data-g="${g}" style="background:${c}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`;
       this._put("games", [
         card("sig", "#885359", "🎭", "Sig det sådan", "Tilfældig sætning, tilfældig måde at sige den på"),
@@ -413,11 +426,42 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       if (!n) return;
       if (this.st.crew.some((q) => q.toLowerCase() === n.toLowerCase())) return this.host._toast(`${n} er allerede med`);
       this.st = { ...this.st, crew: [...this.st.crew, n] };
+      // Kommer nogen til undervejs, går de på det mindste hold
+      if (this.st.teams) { const t = this.st.teams, i = t[0].length <= t[1].length ? 0 : 1; this.st.teams = t.map((l, k) => (k === i ? [...l, n] : l)); }
       this._save();
       this.k.crew.querySelector("input")?.focus();
     }
-    _evening() { try { localStorage.setItem(EVENING, JSON.stringify({ points: this.points, missions: this.missions })); } catch (e) {} }
-    _point(n, k = 1) { if (n) { this.points[n] = Math.max(0, (this.points[n] || 0) + k); this._evening(); } }
+    _evening() { try { localStorage.setItem(EVENING, JSON.stringify({ points: this.points, missions: this.missions, score: this.score })); } catch (e) {} }
+    _point(n, k = 1) {
+      if (!n) return;
+      this.points[n] = Math.max(0, (this.points[n] || 0) + k);
+      if (this._teams()) { const i = this._team(n); this.score[i] = Math.max(0, this.score[i] + k); }
+      this._evening();
+    }
+    // Hold bruges kun, når der er mindst én på hvert
+    _teams() { const t = this.st.teams; return t && t[0].length && t[1].length ? t : null; }
+    _team(n) { return this.st.teams?.[1].includes(n) ? 1 : 0; }
+    _teamTag(n) { return n && this._teams() ? `<span class="ts" style="background:${TEAMS[this._team(n)][1]}">${TEAMS[this._team(n)][0]}</span>` : ""; }
+    _teamAct(v, who) {
+      const c = this.st.crew, t = this.st.teams;
+      if (v === "bland") {
+        const l = shuffle(c), h = Math.random() < 0.5 ? Math.ceil(l.length / 2) : Math.floor(l.length / 2);
+        this.st = { ...this.st, teams: [l.slice(0, h), l.slice(h)] };
+      } else if (v === "uden") {
+        this.st = { ...this.st, teams: null };
+        this.score = [0, 0];
+        this._evening();
+        this._save();
+        return this._close();
+      } else this.st = { ...this.st, teams: this._team(who) ? [[...t[0], who], t[1].filter((n) => n !== who)] : [t[0].filter((n) => n !== who), [...t[1], who]] };
+      this._save();
+      this._draw();
+    }
+    _teamHtml() {
+      return `<h2>To hold</h2><p>Bland navnene tilfældigt, eller tryk på et navn for at flytte det til det andet hold.</p>
+        <div class="tm">${TEAMS.map(([t, c], i) => `<div style="border-color:${c}"><b style="background:${c}">${t}</b><div class="scr">${this.st.teams[i].map((n) => `<button data-g="flyt" data-v="${esc(n)}">${i ? "‹ " : ""}${esc(n)}${i ? "" : " ›"}</button>`).join("") || `<small>Ingen endnu</small>`}</div></div>`).join("")}</div>
+        <div class="btns"><button class="bigb" data-g="holdvalg" data-v="bland">Bland hold</button><button class="bigb go" data-g="luk">Brug holdene</button><button class="bigb" data-g="holdvalg" data-v="uden">Spil uden hold</button></div>`;
+    }
     // Trækker uden gentagelser, til bunken er tom. Festens egne kort blandes med dem, der altid er med
     _draw1(name, src) {
       const x = this._cur(), id = x.bd ? "fdag" : x.id, key = `${name}|${id}`;
@@ -428,11 +472,19 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     _turn() {
       const c = this.st.crew;
       if (!c.length) return "";
+      const T = this._teams();
+      if (T) {
+        // Holdene skiftes, og på hvert hold kommer alle til, før nogen får tur igen
+        const i = (this.side = this.side === 0 ? 1 : 0), o = (this.orders ||= [[], []]);
+        o[i] = o[i].filter((n) => T[i].includes(n));
+        if (!o[i].length) o[i] = shuffle(T[i]);
+        return (this.who = o[i].pop());
+      }
       this.order = (this.order || []).filter((n) => c.includes(n));
       if (!this.order.length) { this.order = shuffle(c); if (c.length > 1 && this.order[this.order.length - 1] === this.who) this.order.reverse(); }
       return (this.who = this.order.pop());
     }
-    _whoTxt(t, n = this.play.who) { return `<p class="who">${esc(n ? `${n}${t}` : "Næste spiller")}</p>`; }
+    _whoTxt(t, n = this.play.who) { return `${this._teamTag(n)}<p class="who">${esc(n ? `${n}${t}` : "Næste spiller")}</p>`; }
     _new(k) { this.play = { k, step: 0, who: k === "hvem" ? "" : this._turn(), score: 0 }; if (k === "hvem") this.play.q = this._draw1("hvem", HVEM); }
     _playAct(v) {
       const g = this.play;
@@ -475,13 +527,13 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
         return `${this._whoTxt("")}${reels()}${btns(b("næste", "Næste", 1))}`;
       }
       if (g.k === "mim") {
-        if (!g.step) return `${this._whoTxt(" skal mime")}<p>Kun den, der mimer, må se ordet. Ingen lyde og ingen ord.</p>${btns(b("vis", "Vis mig ordet", 1))}`;
+        if (!g.step) return `${this._whoTxt(" skal mime")}<p>Kun den, der mimer, må se ordet. Ingen lyde og ingen ord.${this._teams() ? " Kun jeres eget hold gætter." : ""}</p>${btns(b("vis", "Vis mig ordet", 1))}`;
         if (g.step === 1) return `<p>Husk det, og vend dig mod de andre</p><div class="word">${esc(g.q)}</div>${btns(b("klar", "Skjul og start tiden", 1))}`;
         if (g.step === 2) return `${this._whoTxt(" mimer")}<div class="time" data-tid></div>${btns(b("gættet", "Gættet!", 1), b("svar", "Giv op"))}`;
-        return `<p>${g.won ? `Gættet!${g.who ? ` Et point til ${esc(g.who)}.` : ""}` : "Det var"}</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1))}`;
+        return `<p>${g.won ? `Gættet!${g.who ? ` Et point til ${esc(g.who)}${this._teams() ? ` og ${TEAMS[this._team(g.who)][0].toLowerCase()}` : ""}.` : ""}` : "Det var"}</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1))}`;
       }
       if (g.k === "ord") {
-        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan på ét minut, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}.</p>
+        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan på ét minut, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}.${this._teams() ? " Kun dit eget hold gætter." : ""}</p>
           <p style="font-weight:600;color:#fff">Hjælpeord på kortet</p><div class="ch">${[["til", "Til"], ["fra", "Fra"]].map(([v, t]) => `<button data-g="spil" data-v="${v}" class="${this.help === (v === "til") ? "on" : ""}">${t}</button>`).join("")}</div>
           <p>${this.help ? "Svært: Kortet viser fire ord, der også er forbudte." : "Let: Kortet viser kun det ord, de andre skal gætte."}</p>${btns(b("vis", "Start", 1))}`;
         if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div>${this.help ? `<div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>` : ""}${btns(b("gættet", "Gættet!", 1), b("spring", "Spring over"))}`;
@@ -559,8 +611,11 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       else if (g === "kast") this._roll();
       else if (g === "slut") { this.game = { span: this.game.span }; this.k.full.classList.remove("bang"); this._draw(); }
       else if (g === "ned") { this._full("ned"); this._fire(); }
-      else if (g === "ud") { this.st = { ...this.st, crew: this.st.crew.filter((n) => n !== v) }; this._save(); }
-      else if (g === "nulstil") { this.points = {}; this._evening(); this.update(); }
+      else if (g === "ud") { this.st = { ...this.st, crew: this.st.crew.filter((n) => n !== v), teams: this.st.teams?.map((l) => l.filter((n) => n !== v)) || null }; this._save(); }
+      else if (g === "hold") { if (!this._teams()) this._teamAct("bland"); this._full("hold"); }
+      else if (g === "holdvalg") this._teamAct(v);
+      else if (g === "flyt") this._teamAct("", v);
+      else if (g === "nulstil") { this.points = {}; this.score = [0, 0]; this._evening(); this.update(); }
       else if (["sig", "mim", "ord", "hvem"].includes(g)) { this._new(g); this._full("spil"); }
       else if (g === "spil") this._playAct(v);
       else if (g === "mission") { this.reveal = this.peek = false; this._full("mission"); }
@@ -633,8 +688,8 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     _draw() {
       const el = this.k.full, x = `<button class="x" data-g="luk" aria-label="Luk">${I.close}</button>`;
       if (this.open === "ret") return this._editorDraw();
-      if (this.open === "spil" || this.open === "mission") {
-        el.innerHTML = `${x}<div class="mid">${this.open === "spil" ? this._playHtml() : this._missionHtml()}</div>`;
+      if (["spil", "mission", "hold"].includes(this.open)) {
+        el.innerHTML = `${x}<div class="mid">${this.open === "spil" ? this._playHtml() : this.open === "hold" ? this._teamHtml() : this._missionHtml()}</div>`;
         this._clock();
       } else if (this.open === "sang") {
         const { i, v } = this.song, s = SONGS[i];
