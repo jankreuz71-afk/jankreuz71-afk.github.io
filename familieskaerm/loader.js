@@ -11,4 +11,6 @@ await fresh("robotter.js").catch((e) => console.warn("Familieskærm: robotter.js
 await fresh("kamerahistorik.js").catch((e) => console.warn("Familieskærm: kamerahistorik.js", e));
 // Spotify og radio (henter selv jukebox.js). Uden den viser fanen Spotify en besked.
 await fresh("musik.js").catch((e) => console.warn("Familieskærm: musik.js", e));
+// Fester: jul, nytår og fødselsdage. Uden den skjules fanen.
+await fresh("fester.js").catch((e) => console.warn("Familieskærm: fester.js", e));
 await fresh("familieskaerm.js");
