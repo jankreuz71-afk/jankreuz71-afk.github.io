@@ -768,6 +768,13 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
     _missionAct(v) {
       if (v === "del") { this.missions = { at: 0, l: shuffle(this.st.crew).map((n) => ({ n, q: this._draw1("mission", MISSION) })) }; this.peek = false; }
       else if (v === "kig") this.peek = true;
+      else if (v === "igen") {
+        // Ny mission til samme person, aldrig en, som en anden allerede har fået
+        const l = this.missions.l, m = l[this.missions.at];
+        let q;
+        do q = this._draw1("mission", MISSION); while (l.some((o) => o.q === q));
+        m.q = q;
+      }
       else if (v === "videre") { this.peek = false; this.missions.at++; }
       else if (v === "afslør") this.reveal = true;
       else if (v === "slut") { this.missions = null; this.reveal = false; this._evening(); return this._full("stilling"); }
@@ -780,7 +787,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       if (!M) return this.st.crew.length < 2 ? `<h2>Hemmelige missioner</h2><p>Skriv først navnene på dem, der er med. I skal være mindst to.</p><button class="bigb go" data-g="luk">Tilbage</button>`
         : `<h2>Hemmelige missioner</h2><p>Send skærmen rundt. Hver person får en mission, som ingen andre må kende. Den skal klares i løbet af aftenen, uden at nogen opdager det.</p>${b("del", `Del ${this.st.crew.length} missioner ud`, 1)}`;
       const m = M.l[M.at];
-      if (m) return this.peek ? `<p>${esc(m.n)}, din mission er</p><div class="word" style="font-size:44px">${esc(m.q)}</div>${b("videre", "Forstået, skjul den", 1)}` : `<p>Giv skærmen til</p><p class="who">${esc(m.n)}</p><div class="btns">${b("kig", `Jeg er ${esc(m.n)}`, 1)}${this._wipeBtn("mission")}</div>`;
+      if (m) return this.peek ? `<p>${esc(m.n)}, din mission er</p><div class="word" style="font-size:44px">${esc(m.q)}</div><div class="btns">${b("videre", "Forstået, skjul den", 1)}${b("igen", "Prøv igen")}</div>` : `<p>Giv skærmen til</p><p class="who">${esc(m.n)}</p><div class="btns">${b("kig", `Jeg er ${esc(m.n)}`, 1)}${this._wipeBtn("mission")}</div>`;
       if (!this.reveal) return `<h2>Missionerne er i gang</h2><p>Afslør dem sidst på aftenen, og se, hvem der klarede det.</p><div class="btns">${b("afslør", "Afslør missionerne", 1)}<button class="bigb" data-g="luk">Ikke endnu</button>${this._wipeBtn("mission")}</div>`;
       return `<h2>Hvem klarede det?</h2><div class="ms scr">${M.l.map((q, i) => `<button class="${q.ok ? "on" : ""}" data-g="opgave" data-v="${i}"><b>${esc(q.n)}</b><span>${esc(q.q)}</span>${q.ok ? `✓ ${POINT.mission} point` : "Tryk, hvis klaret"}</button>`).join("")}</div><div class="btns">${b("slut", "Se stillingen", 1)}${this._wipeBtn("mission")}</div>`;
     }
