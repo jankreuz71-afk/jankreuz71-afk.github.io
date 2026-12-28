@@ -815,7 +815,7 @@ export const HVEM = {
   nytaar: ["Hvem bryder først sit nytårsforsæt?", "Hvem sover før midnat?", "Hvem er mest bange for fyrværkeri?", "Hvem får det vildeste nye år?", "Hvem kan flest replikker fra 90-års fødselsdagen?"],
   fdag: ["Hvem spiser det største stykke kage?", "Hvem holder den længste tale?", "Hvem lyver om sin alder?", "Hvem giver de mest mærkelige gaver?", "Hvem går sidst hjem fra festen?"],
 };
-// Twist til det hold, der ikke gættede: straffekort, lynopgaver på 15 sekunder og forhindringer til næste tur
+// Twist, når en spiller er færdig: straffekort, lynopgaver på 15 sekunder og forhindringer til næste tur
 export const STRAF = {
   alle: [
     "Syng svaret på de næste tre spørgsmål, I får.",
@@ -848,6 +848,29 @@ export const STRAF = {
     "Hold hinanden i hånden, til det bliver jeres tur.",
     "Find på et kampråb, og råb det tre gange.",
     "Lad modstanderne vælge en sang, som I nynner omkvædet af.",
+  ],
+  // til én person, når der spilles uden hold
+  en: [
+    "Syng dit svar på de næste tre spørgsmål, du får.",
+    "Hold en nytårstale på 20 sekunder til en stol.",
+    "Dans uden musik i 15 sekunder. Smil imens.",
+    "Stå på ét ben, til den næste spiller er færdig.",
+    "Tal som en pirat, til det bliver din tur igen.",
+    "Fortæl en vittighed. Griner ingen, skal du fortælle en til.",
+    "Efterlign tre dyr efter hinanden. De andre vælger dem.",
+    "Lav fyrværkeri med munden i ti sekunder. Husk det store brag til sidst.",
+    "Gå en runde om bordet som en pingvin.",
+    "Giv alle ved bordet et kompliment, der begynder med »For en gangs skyld«.",
+    "Lav en levende statue med titlen »Nederlaget«. Hold den i ti sekunder.",
+    "Kald alle »Deres Majestæt« resten af runden.",
+    "Vis, hvordan du ser ud, når du åbner en gave med sokker.",
+    "Fremfør vejrudsigten for i morgen, som om det er verdens undergang.",
+    "Tal kun med hviskestemme, til det bliver din tur igen.",
+    "Lav lyden af en bil, der ikke vil starte. Den skal give op til sidst.",
+    "Sig alfabetet baglæns, så langt du kan komme.",
+    "Syng første linje af en sang, som de andre vælger.",
+    "Giv alle ved bordet en highfive og en undskyldning for noget opdigtet.",
+    "Gå hen til spejlet eller vinduet, og hold en peptalk for dig selv.",
   ],
 };
 export const HAEVN = {
