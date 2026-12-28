@@ -6,7 +6,7 @@
  * som globalThis.FSFester. Planerne gemmes på Home Assistant-brugeren, så de er ens på alle skærme.
  */
 const hent = (f) => import(new URL(`./${f}?t=${Date.now()}`, import.meta.url).href);
-const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Festeffekter }] = await Promise.all([hent("festlege.js"), hent("festeffekter.js")]);
+const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEKTER, Festeffekter }] = await Promise.all([hent("festlege.js"), hent("festeffekter.js")]);
 (() => {
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pad = (n) => String(n).padStart(2, "0");
@@ -27,8 +27,8 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
   const FXKEY = "fs_fest_effekter";
   const TWKEY = "fs_fest_twist";
   // Det, der sker, hver gang en spiller er færdig. Vælges ved spillets start og gælder alle runder
-  const TWIST = { hjul: "Lykkehjul", straf: "Straffekort", haevn: "Hævn", hind: "Forhindring" };
-  const TWTXT = { hjul: "Hjulet bestemmer, hvad der sker", straf: "En sjov opgave med det samme", haevn: "15 sekunder til at stjæle eller redde 1 point", hind: "Næste tur bliver sværere", "": "Bare videre til næste spiller" };
+  const TWIST = { hjul: "Lykkehjul", straf: "Straffekort", haevn: "Hævn", hind: "Forhindring", skaal: "Skål" };
+  const TWTXT = { hjul: "Hjulet bestemmer, hvad der sker", straf: "En sjov opgave med det samme", haevn: "15 sekunder til at stjæle eller redde 1 point", hind: "Næste tur bliver sværere", skaal: "Små tåre af det, I har i glasset", "": "Bare videre til næste spiller" };
   const WHEEL = [["Straf", "#885359"], ["Stjæl 1 point", "#a6984f"], ["Skål", "#4f6d77"], ["Hævn", "#6d8883"], ["Dans", "#885359"], ["Fri", "#5d7671"], ["Mist 1 point", "#8a7a34"], ["Forhindring", "#4f6d77"]];
   // Point pr. leg. Kun disse tre lege tæller med i stillingen
   const POINT = { mission: 3, mim: 2, ord: 1 };
@@ -273,7 +273,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
   .fst .fxb small { display:block; font-size:14px; font-weight:500; color:#a9b3b0; margin-top:3px; }
   .fst .mid h3 { margin:8px 0 -4px; font-size:22px; font-weight:700; color:#efe3a6; }
   .fst .twp { display:flex; gap:14px; }
-  .fst .twp button { width:206px; height:126px; padding:0 18px; border-radius:18px; background:rgba(10,14,13,.66); border:2px solid rgba(255,255,255,.12); text-align:left; }
+  .fst .twp button { width:184px; height:126px; padding:0 16px; border-radius:18px; background:rgba(10,14,13,.66); border:2px solid rgba(255,255,255,.12); text-align:left; }
   .fst .twp b { display:block; font-size:20px; }
   .fst .twp small { display:block; margin-top:7px; font-size:14.5px; line-height:1.4; font-weight:500; color:#c3ccc8; }
   .fst .twp .on { border-color:#efcd86; background:#a6984f; color:#14191a; }
@@ -874,6 +874,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
       // Uden hold bruges kun de kort, der giver mening for én person eller for resten af bordet
       const fit = (l, no) => ({ alle: l.filter((q) => !no.test(q)) });
       if (t === "straf") w.q = hit.solo ? this._draw1("straf-en", { alle: STRAF.en }) : T ? this._draw1("straf", { alle: STRAF.alle }) : this._draw1("straf-alle", fit(STRAF.alle, /holdet|modstander|anfører/i));
+      if (t === "skaal") w.q = hit.solo ? this._draw1("skaal-en", { alle: SKAAL.en }) : T ? this._draw1("skaal", { alle: SKAAL.alle }) : this._draw1("skaal-alle", fit(SKAAL.alle, /holdet|modstander|hold,/i));
       if (t === "haevn") w.q = hit.solo ? this._draw1("haevn-en", fit(HAEVN.alle, /holdet|modstander|jer |kor|skiftes|alle sammen/i)) : T ? this._draw1("haevn", HAEVN) : this._draw1("haevn-alle", fit(HAEVN.alle, /holdet|modstander/i));
       if (t === "hind") {
         // Hver fjerde gang er forhindringen mindre tid
@@ -921,6 +922,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
       const steal = h.team == null ? `${h.own ? h.name : o.name} mister 1 point` : h.own ? `${o.name} stjæler 1 point fra ${h.low}` : `${h.name} stjæler 1 point fra ${o.low}`;
       const when = h.team != null ? "i jeres næste tur" : h.solo && g.who ? "i din næste tur" : "for den næste spiller";
       if (w.t === "straf") return `${tag}<p>${I} trækker et straffekort</p>${big(w.q)}${btns(next, b("tw!straf", "Træk et andet"))}`;
+      if (w.t === "skaal") return `${tag}<p>Skål! Sodavand og vand tæller også</p>${big(w.q)}${btns(next, b("tw!skaal", "Træk et andet"))}`;
       if (w.t === "hind") return `${tag}<p>Det gælder ${when}</p>${big(w.q)}${btns(next, b("tw!hind", "Træk en anden"))}`;
       if (w.t === "haevn") {
         if (w.done) return `${tag}<h2>${!w.ok ? "Det gik ikke" : h.own ? "Reddet på stregen" : "Hævnen er sød"}</h2><p>${w.ok !== !!h.own ? esc(steal) : "Der flyttes ingen point"}.</p>${btns(next)}`;
