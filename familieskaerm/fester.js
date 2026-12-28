@@ -26,8 +26,9 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
   const HELP = "fs_fest_hjaelpeord";
   const FXKEY = "fs_fest_effekter";
   const TWKEY = "fs_fest_twist";
-  // Det, der rammer modstanderholdet, når noget bliver gættet. Vælges ved spillets start og gælder alle runder
+  // Det, der sker, hver gang en spiller er færdig. Vælges ved spillets start og gælder alle runder
   const TWIST = { hjul: "Lykkehjul", straf: "Straffekort", haevn: "Hævn", hind: "Forhindring" };
+  const TWTXT = { hjul: "Hjulet bestemmer, hvad der sker", straf: "En sjov opgave med det samme", haevn: "15 sekunder til at stjæle eller redde 1 point", hind: "Næste tur bliver sværere", "": "Bare videre til næste spiller" };
   const WHEEL = [["Straf", "#885359"], ["Stjæl 1 point", "#a6984f"], ["Skål", "#4f6d77"], ["Hævn", "#6d8883"], ["Dans", "#885359"], ["Fri", "#5d7671"], ["Mist 1 point", "#8a7a34"], ["Forhindring", "#4f6d77"]];
   // Point pr. leg. Kun disse tre lege tæller med i stillingen
   const POINT = { mission: 3, mim: 2, ord: 1 };
@@ -270,6 +271,13 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
   .fst .set { display:flex; align-items:center; gap:18px; }
   .fst .fxb { height:80px; padding:0 24px; border-radius:18px; background:rgba(10,14,13,.62); border:2px solid transparent; text-align:left; font-size:17px; font-weight:600; }
   .fst .fxb small { display:block; font-size:14px; font-weight:500; color:#a9b3b0; margin-top:3px; }
+  .fst .mid h3 { margin:8px 0 -4px; font-size:22px; font-weight:700; color:#efe3a6; }
+  .fst .twp { display:flex; gap:14px; }
+  .fst .twp button { width:206px; height:126px; padding:0 18px; border-radius:18px; background:rgba(10,14,13,.66); border:2px solid rgba(255,255,255,.12); text-align:left; }
+  .fst .twp b { display:block; font-size:20px; }
+  .fst .twp small { display:block; margin-top:7px; font-size:14.5px; line-height:1.4; font-weight:500; color:#c3ccc8; }
+  .fst .twp .on { border-color:#efcd86; background:#a6984f; color:#14191a; }
+  .fst .twp .on small { color:#24261c; }
   .fst .len.tw { gap:10px; }
   .fst .len.tw button { width:auto; padding:0 18px; font-size:16px; border:2px solid transparent; }
   .fst .len.tw button.on { border-color:#c9b866; color:#efe3a6; }
@@ -344,8 +352,9 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
       this.extra = {}; // spil → [rødt, grønt]: point, som holdene har vundet eller mistet i et twist
       this.points = {}; // navn → { mission, mim, ord, ret }, hvor ret er rettelser med + og −
       this.missions = null;
-      this.twist = "";
-      try { const t = localStorage.getItem(TWKEY); if (TWIST[t]) this.twist = t; } catch (e) {}
+      this.twist = "hjul";
+      this.hinds = []; // forhindringer, der venter på en tur: { k, team | who, q, less }
+      try { const t = localStorage.getItem(TWKEY); if (t === "" || TWIST[t]) this.twist = t; } catch (e) {}
       this.party = false; // særlig festlige effekter i Mim og Forbudte ord
       try { this.party = localStorage.getItem(FXKEY) === "til"; } catch (e) {}
       this.help = true; // Forbudte ord: vis de fire hjælpeord
@@ -703,7 +712,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
           // Ét spil begynder forfra med en nyblandet bunke. De andre spils point og rettelser bliver stående
           for (const p of Object.values(this.points)) delete p[k];
           delete this.extra[k];
-          if (this.hind?.k === k) this.hind = null;
+          this.hinds = this.hinds.filter((h) => h.k !== k);
           for (const d of Object.keys(this.decks)) if (d.startsWith(`${k}|`)) delete this.decks[d];
           if (k === "mission") { this.missions = null; this.reveal = this.peek = false; }
           if (this.open === "spil") this._new(k);
@@ -720,7 +729,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
     _teamAct(v, who) {
       const c = this.st.crew, t = this.st.teams;
       if (v === "bland") {
-        this.hind = null;
+        this.hinds = [];
         const l = shuffle(c), h = Math.random() < 0.5 ? Math.ceil(l.length / 2) : Math.floor(l.length / 2);
         this.st = { ...this.st, teams: [l.slice(0, h), l.slice(h)] };
       } else if (v === "uden") {
@@ -772,13 +781,14 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
       else if (v === "-30" || v === "+30") this._setSecs(+v);
       else if (v === "til" || v === "fra") { this.help = v === "til"; try { localStorage.setItem(HELP, v); } catch (e) {} }
       else if (v.startsWith("tw-")) { this.twist = v.slice(3); try { localStorage.setItem(TWKEY, this.twist); } catch (e) {} }
+      else if (v === "go") g.on = true;
       else if (v === "twist") this._twistGo(this.twist);
       else if (v.startsWith("tw!")) this._twistGo(v.slice(3));
       else if (v === "lyn") { g.tw.on = true; this._sound(); g.end = Date.now() + 15000; }
       else if (v === "klaret" || v === "ikke") {
         g.tw.done = true;
         g.tw.ok = v === "klaret";
-        if (g.tw.ok) this._steal(g);
+        if (g.tw.ok !== !!g.tw.hit.own) this._steal(g); // modstanderne stjæler, når de klarer den. Eget hold redder sit point
       }
       else if (v === "fest") {
         this.party = !this.party;
@@ -790,7 +800,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
       else if (v === "vis") {
         this.fx?.stop(); // kortet skal kunne læses
         g.hind = this._hindNow();
-        if (g.hind) this.hind = null;
+        if (g.hind) this.hinds = this.hinds.filter((h) => h !== g.hind);
         g.step = 1;
         if (g.k === "mim") g.q = this._draw1("mim", MIM);
         if (g.k === "ord") { g.q = this._draw1("ord", ORD); this._time(); }
@@ -829,22 +839,50 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
       });
     }
     _time() { this._sound(); this.play.end = Date.now() + Math.max(15, this.secs[this.play.k] - (this.play.hind?.less || 0)) * 1000; }
-    // ---- twist til modstanderholdet
-    _foe(g = this.play) { return this._teams() && g.who ? 1 - this._team(g.who) : null; }
-    _hindNow() { const h = this.hind, g = this.play; return h && h.k === g.k && this._teams() && h.team === this._team(g.who) ? h : null; }
-    _steal(g) { this._twistPoint(g.k, g.tw.team, 1); this._twistPoint(g.k, 1 - g.tw.team, -1); }
+    // ---- twist, når en spiller er færdig
+    // Blev der gættet, rammer det modstanderne. Ellers rammer det spillerens eget hold. Uden hold er det de andre eller spilleren selv
+    _hit() {
+      const g = this.play, T = this._teams(), won = g.k === "mim" ? !!g.won : g.score > 0;
+      const name = (i) => ({ name: TEAMS[i][0], low: TEAMS[i][0].toLowerCase(), col: TEAMS[i][1], team: i });
+      if (T && g.who) { const own = this._team(g.who), i = won ? 1 - own : own; return { ...name(i), own: !won, oth: name(1 - i) }; }
+      const me = { name: g.who || "Spilleren", low: g.who || "spilleren", col: "#885359", solo: true }, all = { name: "De andre", low: "de andre", col: "#5d7671" };
+      return won ? { ...all, oth: me } : { ...me, own: true, oth: all };
+    }
+    _hindNow() {
+      const g = this.play, T = this._teams();
+      return this.hinds.find((h) => h.k === g.k && (h.team != null ? T && h.team === this._team(g.who) : !T && (!h.who || h.who === g.who))) || null;
+    }
+    // Point går altid fra det hold, der havde turen og blev straffet, eller fra det hold, der gættede, når modstanderne slår igen.
+    // Uden hold mister spilleren et point
+    _steal(g) {
+      const h = g.tw.hit;
+      if (h.team == null) return this._point(g.who, "ret", -1);
+      this._twistPoint(g.k, h.team, h.own ? -1 : 1);
+      this._twistPoint(g.k, h.oth.team, h.own ? 1 : -1);
+    }
+    _lose(g) {
+      const h = g.tw.hit;
+      if (h.team != null) this._twistPoint(g.k, h.team, -1);
+      else if (h.solo) this._point(g.who, "ret", -1);
+      else this.st.crew.filter((n) => n !== g.who).forEach((n) => this._point(n, "ret", -1));
+    }
     _twistGo(t) {
-      const g = this.play, team = this._foe();
+      const g = this.play, hit = g.tw?.hit || this._hit(), T = hit.team != null;
       this.fx?.stop();
       g.step = "twist";
-      const w = (g.tw = { t, team });
-      if (t === "straf") w.q = this._draw1("straf", STRAF);
-      if (t === "haevn") w.q = this._draw1("haevn", HAEVN);
+      const w = (g.tw = { t, hit });
+      // Uden hold bruges kun de kort, der giver mening for én person eller for resten af bordet
+      const fit = (l, no) => ({ alle: l.filter((q) => !no.test(q)) });
+      if (t === "straf") w.q = hit.solo ? this._draw1("straf-en", { alle: STRAF.en }) : T ? this._draw1("straf", { alle: STRAF.alle }) : this._draw1("straf-alle", fit(STRAF.alle, /holdet|modstander|anfører/i));
+      if (t === "haevn") w.q = hit.solo ? this._draw1("haevn-en", fit(HAEVN.alle, /holdet|modstander|jer |kor|skiftes|alle sammen/i)) : T ? this._draw1("haevn", HAEVN) : this._draw1("haevn-alle", fit(HAEVN.alle, /holdet|modstander/i));
       if (t === "hind") {
         // Hver fjerde gang er forhindringen mindre tid
         const less = Math.random() < 0.25;
-        w.q = less ? "I får 30 sekunder mindre på uret." : this._draw1(`hind-${g.k}`, HIND[g.k]);
-        this.hind = { k: g.k, team, q: w.q, less: less ? 30 : 0 };
+        w.q = less ? "Der er 30 sekunder mindre på uret." : this._draw1(`hind-${g.k}`, HIND[g.k]);
+        if (!T) w.q = w.q.replace("til dit hold", "til de andre").replace("Dit hold", "De andre").replace("en modstander", "en anden");
+        const h = { k: g.k, team: hit.team, who: hit.solo && g.who ? g.who : null, q: w.q, less: less ? 30 : 0 };
+        // Den nyeste forhindring afløser en, der allerede venter på de samme
+        this.hinds = [...this.hinds.filter((o) => o.k !== h.k || o.team !== h.team || o.who !== h.who), h];
       }
       if (t === "hjul") {
         w.n = Math.floor(Math.random() * WHEEL.length);
@@ -855,42 +893,51 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
           if (this.play !== g || g.tw !== w || this.open !== "spil") return;
           w.done = true;
           if (w.n === 1) this._steal(g);
-          if (w.n === 6) this._twistPoint(g.k, team, -1);
+          if (w.n === 6) this._lose(g);
           this._fanfare([784, 1047]);
           this._draw();
         }, 4300);
         requestAnimationFrame(() => requestAnimationFrame(() => { const e = this.k.full.querySelector(".wheel svg"); if (e && !w.done) { e.style.transition = "transform 4.1s cubic-bezier(.12,.72,.12,1)"; e.style.transform = `rotate(${w.rot}deg)`; } }));
       }
     }
-    _twistPick() {
-      if (!this._teams()) return `<p>Med to hold kan I også spille med twist til modstanderne.</p>`;
-      return `<div class="len tw"><span>Twist til modstanderne<small>Når noget bliver gættet. Gælder alle runder</small></span>${[["", "Intet"], ...Object.entries(TWIST)].map(([v, t]) => `<button data-g="spil" data-v="tw-${v}" class="${this.twist === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
+    // Det første, man ser, når spillet åbnes. Valgene gælder alle runder
+    _setupHtml(g, b, btns) {
+      const chip = (v, t, on) => `<button data-g="spil" data-v="${v}" class="${on ? "on" : ""}">${t}</button>`;
+      return `<h2>${g.k === "mim" ? "Mim" : "Forbudte ord"}</h2><p>Vælg, hvordan I vil spille. Det gælder alle runder.</p>
+        ${this._secsHtml()}
+        ${g.k === "ord" ? `<div class="len tw"><span>Hjælpeord på kortet<small>${this.help ? "Svært: Fire ekstra ord er også forbudte" : "Let: Kun ordet selv er forbudt"}</small></span>${chip("til", "Til", this.help)}${chip("fra", "Fra", !this.help)}</div>` : ""}
+        <h3>Hvad skal der ske, hver gang en spiller er færdig?</h3>
+        <p>${this._teams() ? "Bliver det gættet, rammer det modstanderholdet. Ellers rammer det spillerens eget hold." : "Bliver det gættet, rammer det de andre. Ellers rammer det spilleren selv."}</p>
+        <div class="twp">${[...Object.entries(TWIST), ["", "Ingenting"]].map(([v, t]) => chip(`tw-${v}`, `<b>${t}</b><small>${TWTXT[v]}</small>`, this.twist === v)).join("")}</div>
+        ${btns(b("go", "Start spillet", 1), this._wipeBtn(g.k))}`;
     }
     _wheelHtml(w) {
       const n = WHEEL.length, a = 360 / n, r = 190, pt = (d, q = r) => `${(Math.sin((d * Math.PI) / 180) * q).toFixed(1)},${(-Math.cos((d * Math.PI) / 180) * q).toFixed(1)}`;
       return `<div class="wheel"><svg viewBox="-200 -200 400 400" style="transform:rotate(${w.done ? w.rot : 0}deg)"><circle r="198" fill="#dedcc3"/>${WHEEL.map(([t, c], i) => `<path d="M0,0L${pt(i * a)}A${r},${r} 0 0 1 ${pt((i + 1) * a)}Z" fill="${c}" stroke="#dedcc3" stroke-width="3"/><text transform="rotate(${(i + 0.5) * a - 90}) translate(112 0)" text-anchor="middle" dominant-baseline="central">${t}</text>`).join("")}<circle r="30" fill="#dedcc3"/><circle r="19" fill="#a6984f"/></svg><i></i></div>`;
     }
     _twistHtml(g, b, btns) {
-      const w = g.tw, foe = TEAMS[w.team][0], us = TEAMS[1 - w.team][0], tag = `<span class="ts" style="background:${TEAMS[w.team][1]}">${foe}</span>`, next = b("næste", "Næste tur", 1);
-      const big = (t) => `<div class="word long">${esc(t)}</div>`;
-      if (w.t === "straf") return `${tag}<p>I trækker et straffekort</p>${big(w.q)}${btns(next, b("tw!straf", "Træk et andet"))}`;
-      if (w.t === "hind") return `${tag}<p>Det gælder i jeres næste tur</p>${big(w.q)}${btns(next, b("tw!hind", "Træk en anden"))}`;
+      const w = g.tw, h = w.hit, o = h.oth, tag = `<span class="ts" style="background:${h.col}">${esc(h.name)}</span>`, next = b("næste", "Næste spiller", 1);
+      const big = (t) => `<div class="word long">${esc(t)}</div>`, I = h.solo ? "Du" : "I", i = h.solo ? "du" : "I", jer = h.solo ? "dig" : "jer";
+      const steal = h.team == null ? `${h.own ? h.name : o.name} mister 1 point` : h.own ? `${o.name} stjæler 1 point fra ${h.low}` : `${h.name} stjæler 1 point fra ${o.low}`;
+      const when = h.team != null ? "i jeres næste tur" : h.solo && g.who ? "i din næste tur" : "for den næste spiller";
+      if (w.t === "straf") return `${tag}<p>${I} trækker et straffekort</p>${big(w.q)}${btns(next, b("tw!straf", "Træk et andet"))}`;
+      if (w.t === "hind") return `${tag}<p>Det gælder ${when}</p>${big(w.q)}${btns(next, b("tw!hind", "Træk en anden"))}`;
       if (w.t === "haevn") {
-        if (w.done) return `${tag}<h2>${w.ok ? "Hævnen er sød" : "Det gik ikke"}</h2><p>${w.ok ? `${foe} stjæler 1 point fra ${us.toLowerCase()}.` : `${us} beholder alle sine point.`}</p>${btns(next)}`;
-        if (!w.on) return `${tag}<h2>15 sekunder til hævn</h2><p>Der kommer en lynopgave. Klarer I den, stjæler I 1 point fra ${us.toLowerCase()}.</p>${btns(b("lyn", "Vis opgaven, og start tiden", 1))}`;
-        return `${tag}${w.late ? `<div class="time">Tiden er gået</div>` : `<div class="time" data-tid></div>`}${big(w.q)}${btns(b("klaret", "Klaret! Stjæl 1 point", 1), b("ikke", "Ikke klaret"))}`;
+        if (w.done) return `${tag}<h2>${!w.ok ? "Det gik ikke" : h.own ? "Reddet på stregen" : "Hævnen er sød"}</h2><p>${w.ok !== !!h.own ? esc(steal) : "Der flyttes ingen point"}.</p>${btns(next)}`;
+        if (!w.on) return `${tag}<h2>15 sekunder til ${h.own ? `at redde ${jer}` : "hævn"}</h2><p>Der kommer en lynopgave. Klarer ${i} den${h.own ? " ikke" : ""}, sker der dette: ${esc(steal)}.</p>${btns(b("lyn", "Vis opgaven, og start tiden", 1))}`;
+        return `${tag}${w.late ? `<div class="time">Tiden er gået</div>` : `<div class="time" data-tid></div>`}${big(w.q)}${btns(b("klaret", "Klaret!", 1), b("ikke", "Ikke klaret"))}`;
       }
       const [t, x, go] = [
-        ["Straf", "I skal trække et straffekort.", b("tw!straf", "Træk straffekort", 1)],
-        ["Stjæl 1 point", `I stjæler 1 point fra ${us.toLowerCase()}.`],
-        ["Skål", `Rejs jer, og udbring en skål for ${us.toLowerCase()}.`],
-        ["Hævn", "I får 15 sekunder til en lynopgave.", b("tw!haevn", "Tag hævn", 1)],
-        ["Dans", "Hele holdet danser, til de andre klapper."],
-        ["Fri", "I slipper denne gang."],
-        ["Mist 1 point", "Det koster jer 1 point."],
-        ["Forhindring", "I får en forhindring i jeres næste tur.", b("tw!hind", "Se forhindringen", 1)],
+        ["Straf", `${I} skal trække et straffekort.`, b("tw!straf", "Træk straffekort", 1)],
+        ["Stjæl 1 point", `${steal}.`],
+        ["Skål", `Rejs ${jer}, og udbring en skål for ${o.low}.`],
+        ["Hævn", h.own ? `${I} har 15 sekunder til at redde ${h.solo ? "dit" : "jeres"} point.` : `${I} får 15 sekunder til en lynopgave.`, b("tw!haevn", h.own ? `Red ${jer}` : "Tag hævn", 1)],
+        ["Dans", `${h.name} danser, til ${o.solo || h.solo ? o.low : "de andre"} klapper.`],
+        ["Fri", `${I} slipper denne gang.`],
+        ["Mist 1 point", h.team == null && !h.solo ? "Det koster jer 1 point hver." : `Det koster ${jer} 1 point.`],
+        ["Forhindring", `Der kommer en forhindring ${when}.`, b("tw!hind", "Se forhindringen", 1)],
       ][w.n];
-      return `<div class="spinrow">${this._wheelHtml(w)}<div>${tag}${w.done ? `<h2>${t}</h2><p>${x}</p>${btns(go || next)}` : `<h2>Hjulet drejer …</h2><p>Hvad venter der ${foe.toLowerCase()}?</p>`}</div></div>`;
+      return `<div class="spinrow">${this._wheelHtml(w)}<div>${tag}${w.done ? `<h2>${t}</h2><p>${esc(x)}</p>${btns(go || next)}` : `<h2>Hjulet drejer …</h2><p>Hvad venter der ${esc(h.low)}?</p>`}</div></div>`;
     }
     // Tiden vælges, når spillet åbnes, og gælder alle runder, til spillet lukkes
     _setSecs(d) {
@@ -899,8 +946,8 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
       try { localStorage.setItem(TIME, JSON.stringify(this.secs)); } catch (e) {}
     }
     _secsHtml() {
-      const { k, on } = this.play, s = this.secs[k], b = (d, t, l) => `<button data-g="spil" data-v="${d}" aria-label="${l}" ${s + +d < 30 || s + +d > 300 ? "disabled" : ""}>${t}</button>`;
-      return `<div class="set">${on ? `<p>Tid pr. tur: ${mmss(s)}${this.twist && this._teams() ? `<br>Twist: ${TWIST[this.twist]}` : ""}</p>` : `<div class="len"><span>Tid pr. tur<small>Gælder alle runder i spillet</small></span>${b("-30", "−", "30 sekunder mindre")}<b>${mmss(s)}</b>${b("+30", "+", "30 sekunder mere")}</div>`}<button class="fxb ${this.party ? "on" : ""}" data-g="spil" data-v="fest" aria-pressed="${this.party}">Særlig festlige effekter<small>${this.party ? "Slået til" : "Slået fra. Tryk for at prøve"}</small></button></div>`;
+      const { k } = this.play, s = this.secs[k], b = (d, t, l) => `<button data-g="spil" data-v="${d}" aria-label="${l}" ${s + +d < 30 || s + +d > 300 ? "disabled" : ""}>${t}</button>`;
+      return `<div class="set"><div class="len"><span>Tid pr. tur<small>Trin på 30 sekunder</small></span>${b("-30", "−", "30 sekunder mindre")}<b>${mmss(s)}</b>${b("+30", "+", "30 sekunder mere")}</div><button class="fxb ${this.party ? "on" : ""}" data-g="spil" data-v="fest" aria-pressed="${this.party}">Særlig festlige effekter<small>${this.party ? "Slået til" : "Slået fra. Tryk for at prøve"}</small></button></div>`;
     }
     _spin() {
       this.play.spin = Date.now() + 1300;
@@ -917,10 +964,10 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
       const g = this.play, b = (v, t, go) => `<button class="bigb ${go ? "go" : ""}" data-g="spil" data-v="${v}">${t}</button>`, btns = (...l) => `<div class="btns">${l.join("")}</div>`;
       const st = g.who ? `<button class="bigb" data-g="stilling">Stilling</button>` : "";
       if (g.step === "twist") return this._twistHtml(g, b, btns);
-      const won = g.k === "mim" ? g.won : g.score > 0, foe = this._foe();
-      const next = this.twist && won && foe != null ? [b("twist", `${TWIST[this.twist]} til ${TEAMS[foe][0].toLowerCase()}`, 1), b("næste", "Spring over")] : [b("næste", "Næste", 1)];
+      if (!g.step && !g.on && this.secs[g.k]) return this._setupHtml(g, b, btns);
+      const next = this.twist && POINT[g.k] && g.step ? [b("twist", `${TWIST[this.twist]} til ${esc(this._hit().low)}`, 1), b("næste", "Spring over")] : [b("næste", "Næste", 1)];
       const h = g.step ? g.hind : this._hindNow(), hind = h ? `<div class="hind"><b>Forhindring</b>${esc(h.q)}</div>` : "";
-      const pick = g.on ? "" : this._twistPick();
+      const info = `<p>Tid: ${mmss(this.secs[g.k] || 0)}${this.twist ? ` · Bagefter: ${TWIST[this.twist]}` : ""}</p>`;
       const reels = (both = true) => `<div class="reel"><span>Sig</span><b>»${esc(g.a)}«</b></div>${both ? `<div class="reel h"><span>Sådan</span><b>${esc(g.b)}</b></div>` : ""}`;
       if (g.k === "sig") {
         if (!g.step) return `${this._whoTxt(" har turen")}<p>${g.secret ? "Kun den, der har turen, må se kortet. De andre gætter måden bagefter." : "Træk en sætning og en måde at sige den på. De andre bedømmer præstationen."}</p>${btns(b("træk", g.secret ? "Vis mit kort" : "Træk", 1), b("hemmelig", g.secret ? "Spil åbent" : "Lad de andre gætte"))}`;
@@ -929,15 +976,13 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND }, { EFFEKTER, Fe
         return `${this._whoTxt("")}${reels()}${btns(b("næste", "Næste", 1))}`;
       }
       if (g.k === "mim") {
-        if (!g.step) return `${this._whoTxt(" skal mime")}<p>Kun den, der mimer, må se ordet. Ingen lyde og ingen ord.${this._teams() ? " Kun jeres eget hold gætter." : ""}</p>${hind}${this._secsHtml()}${pick}${btns(b("vis", "Vis mig ordet", 1), this._wipeBtn("mim"))}`;
+        if (!g.step) return `${this._whoTxt(" skal mime")}<p>Kun den, der mimer, må se ordet. Ingen lyde og ingen ord.${this._teams() ? " Kun jeres eget hold gætter." : ""}</p>${hind}${info}${btns(b("vis", "Vis mig ordet", 1), this._wipeBtn("mim"))}`;
         if (g.step === 1) return `<p>Husk det, og vend dig mod de andre</p><div class="word ${g.q.length > 50 ? "long" : ""}">${esc(g.q)}</div>${btns(b("klar", "Skjul og start tiden", 1))}`;
         if (g.step === 2) return `${this._whoTxt(" mimer")}<div class="time" data-tid></div>${hind}${btns(b("gættet", "Gættet!", 1), b("svar", "Giv op"))}`;
         return `<p>${g.won ? `Gættet!${g.who ? ` ${POINT.mim} point til ${esc(g.who)}${this._teams() ? ` og ${TEAMS[this._team(g.who)][0].toLowerCase()}` : ""}.` : ""}` : "Det var"}</p><div class="word ${g.q.length > 50 ? "long" : ""}">${esc(g.q)}</div>${btns(...next, st, this._wipeBtn("mim"))}`;
       }
       if (g.k === "ord") {
-        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan, før tiden er gået, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}.${this._teams() ? " Kun dit eget hold gætter." : ""}</p>
-          <p style="font-weight:600;color:#fff">Hjælpeord på kortet</p><div class="ch">${[["til", "Til"], ["fra", "Fra"]].map(([v, t]) => `<button data-g="spil" data-v="${v}" class="${this.help === (v === "til") ? "on" : ""}">${t}</button>`).join("")}</div>
-          <p>${this.help ? "Svært: Kortet viser fire ord, der også er forbudte." : "Let: Kortet viser kun det ord, de andre skal gætte."}</p>${hind}${this._secsHtml()}${pick}${btns(b("vis", "Start", 1), this._wipeBtn("ord"))}`;
+        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan, før tiden er gået, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}.${this._teams() ? " Kun dit eget hold gætter." : ""}</p>${hind}${info}${btns(b("vis", "Start", 1), this._wipeBtn("ord"))}`;
         if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div>${this.help ? `<div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>` : ""}${hind}${btns(b("gættet", "Gættet!", 1), b("spring", "Spring over"))}`;
         return `${this._whoTxt("")}<div class="word">${g.score} ${g.score === 1 ? "rigtigt" : "rigtige"}</div>${g.who && g.score ? `<p>${g.score * POINT.ord} point til ${esc(g.who)}${this._teams() ? ` og ${TEAMS[this._team(g.who)][0].toLowerCase()}` : ""}.</p>` : ""}${btns(...next, st, this._wipeBtn("ord"))}`;
       }
