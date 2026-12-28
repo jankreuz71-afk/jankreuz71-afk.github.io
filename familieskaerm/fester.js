@@ -26,6 +26,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
   const HELP = "fs_fest_hjaelpeord";
   const FXKEY = "fs_fest_effekter";
   const TWKEY = "fs_fest_twist";
+  const STREAK = 3; // så mange i træk udløser konsekvensen i Forbudte ord
   // Det, der sker, hver gang en spiller er færdig. Vælges ved spillets start og gælder alle runder
   const TWIST = { hjul: "Lykkehjul", straf: "Straffekort", haevn: "Hævn", hind: "Forhindring", skaal: "Skål" };
   const TWTXT = { hjul: "Hjulet bestemmer, hvad der sker", straf: "En sjov opgave med det samme", haevn: "15 sekunder til at stjæle eller redde 1 point", hind: "Næste tur bliver sværere", skaal: "Små tåre af det, I har i glasset", "": "Bare videre til næste spiller" };
@@ -818,8 +819,9 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       else if (v === "svar") g.step = 3;
       else if (v === "klar") { g.step = 2; this._time(); }
       else if (v === "gættet" && g.k === "mim") { g.step = 3; g.won = true; this._point(g.who, "mim"); if (this.party) this._cheer(); }
-      else if (v === "gættet") { g.score++; if (this.party) this._cheer("drys"); this._point(g.who, "ord"); g.q = this._draw1("ord", ORD); }
-      else if (v === "spring") g.q = this._draw1("ord", ORD);
+      else if (v === "gættet") { g.score++; if (this.party) this._cheer("drys"); this._point(g.who, "ord"); g.q = this._draw1("ord", ORD); this._streak(true); }
+      else if (v === "spring") { g.q = this._draw1("ord", ORD); this._streak(false); }
+      else if (v === "fortsæt") { this.fx?.stop(); g.tw = null; g.step = 1; g.end = Date.now() + g.rest; }
       this._draw();
     }
     // Skifter mellem effekterne, så den samme ikke kommer to gange i træk
@@ -848,10 +850,22 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       });
     }
     _time() { this._sound(); this.play.end = Date.now() + Math.max(15, this.secs[this.play.k] - (this.play.hind?.less || 0)) * 1000; }
-    // ---- twist, når en spiller er færdig
+    // ---- twist, når en spiller er færdig i Mim, og ved tre i træk i Forbudte ord
+    // g.run tæller gættede i træk opad og sprunget over i træk nedad. Ved tre holder uret pause, mens konsekvensen vises
+    _streak(ok) {
+      const g = this.play;
+      if (!this.twist) return;
+      g.run = ok ? Math.max(0, g.run || 0) + 1 : Math.min(0, g.run || 0) - 1;
+      if (Math.abs(g.run) < STREAK) return;
+      g.run = 0;
+      g.won = ok;
+      g.rest = Math.max(0, g.end - Date.now());
+      if (ok) this._fanfare([784, 1047, 1319]); else this._alarm(2);
+      this._twistGo(this.twist);
+    }
     // Blev der gættet, rammer det modstanderne. Ellers rammer det spillerens eget hold. Uden hold er det de andre eller spilleren selv
     _hit() {
-      const g = this.play, T = this._teams(), won = g.k === "mim" ? !!g.won : g.score > 0;
+      const g = this.play, T = this._teams(), won = !!g.won;
       const name = (i) => ({ name: TEAMS[i][0], low: TEAMS[i][0].toLowerCase(), col: TEAMS[i][1], team: i });
       if (T && g.who) { const own = this._team(g.who), i = won ? 1 - own : own; return { ...name(i), own: !won, oth: name(1 - i) }; }
       const me = { name: g.who || "Spilleren", low: g.who || "spilleren", col: "#885359", solo: true }, all = { name: "De andre", low: "de andre", col: "#5d7671" };
@@ -917,7 +931,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
     // Viser en konsekvens fra startskærmen uden at røre point, tur, bunker eller ventende forhindringer
     _demo(t, won = true) {
       const back = this.play.back || this.play;
-      this.play = { k: back.k, who: back.who, won, score: won ? 1 : 0, demo: true, back };
+      this.play = { k: back.k, who: back.who, won, demo: true, back };
       this.play.first = t;
       this._twistGo(t);
     }
@@ -927,9 +941,9 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       return `<h2>${g.k === "mim" ? "Mim" : "Forbudte ord"}</h2><p>Vælg, hvordan I vil spille. Det gælder alle runder.</p>
         ${this._secsHtml()}
         ${g.k === "ord" ? `<div class="len tw"><span>Hjælpeord på kortet<small>${this.help ? "Svært: Fire ekstra ord er også forbudte" : "Let: Kun ordet selv er forbudt"}</small></span>${chip("til", "Til", this.help)}${chip("fra", "Fra", !this.help)}</div>` : ""}
-        <h3>Hvad skal der ske, hver gang en spiller er færdig?</h3>
-        <p style="max-width:none">${this._teams() ? "Bliver det gættet, rammer det modstanderholdet. Ellers rammer det spillerens eget hold." : "Bliver det gættet, rammer det de andre. Ellers rammer det spilleren selv."}</p>
-        <div class="twp">${[...Object.entries(TWIST), ["", "Ingenting"]].map(([v, t]) => `<div>${chip(`tw-${v}`, `<b>${t}</b><small>${TWTXT[v]}</small>`, this.twist === v)}${v ? `<button class="ex" data-g="spil" data-v="eks-${v}" aria-label="Se eksempel på ${t}">Se eksempel</button>` : ""}</div>`).join("")}</div>
+        <h3>${g.k === "ord" ? "Hvad skal der ske ved tre i træk?" : "Hvad skal der ske, hver gang en spiller er færdig?"}</h3>
+        <p style="max-width:none">${g.k === "ord" ? `Tre gættede ord i træk rammer ${this._teams() ? "modstanderholdet" : "de andre"}. Tre gange »Spring over« i træk rammer ${this._teams() ? "spillerens eget hold" : "spilleren selv"}.` : this._teams() ? "Bliver det gættet, rammer det modstanderholdet. Ellers rammer det spillerens eget hold." : "Bliver det gættet, rammer det de andre. Ellers rammer det spilleren selv."}</p>
+        <div class="twp">${[...Object.entries(TWIST), ["", "Ingenting"]].map(([v, t]) => `<div>${chip(`tw-${v}`, `<b>${t}</b><small>${!v && g.k === "ord" ? "Turen fortsætter uden afbrydelser" : TWTXT[v]}</small>`, this.twist === v)}${v ? `<button class="ex" data-g="spil" data-v="eks-${v}" aria-label="Se eksempel på ${t}">Se eksempel</button>` : ""}</div>`).join("")}</div>
         ${btns(b("go", "Start spillet", 1), this._wipeBtn(g.k))}`;
     }
     _wheelHtml(w) {
@@ -937,7 +951,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       return `<div class="wheel"><svg viewBox="-200 -200 400 400" style="transform:rotate(${w.done ? w.rot : 0}deg)"><circle r="198" fill="#dedcc3"/>${WHEEL.map(([t, c], i) => `<path d="M0,0L${pt(i * a)}A${r},${r} 0 0 1 ${pt((i + 1) * a)}Z" fill="${c}" stroke="#dedcc3" stroke-width="3"/><text transform="rotate(${(i + 0.5) * a - 90}) translate(112 0)" text-anchor="middle" dominant-baseline="central">${t}</text>`).join("")}<circle r="30" fill="#dedcc3"/><circle r="19" fill="#a6984f"/></svg><i></i></div>`;
     }
     _twistHtml(g, b, btns) {
-      const w = g.tw, h = w.hit, o = h.oth, tag = `<span class="ts" style="background:${h.col}">${esc(h.name)}</span>`, next = g.demo ? b("tilbage", "Tilbage til valgene", 1) : b("næste", "Næste spiller", 1);
+      const w = g.tw, h = w.hit, o = h.oth, tag = `<span class="ts" style="background:${h.col}">${esc(h.name)}</span>`, next = g.demo ? b("tilbage", "Tilbage til valgene", 1) : g.k === "ord" ? b("fortsæt", `Fortsæt turen · ${mmss(Math.ceil(g.rest / 1000))}`, 1) : b("næste", "Næste spiller", 1);
       const big = (t) => `<div class="word long">${esc(t)}</div>`, I = h.solo ? "Du" : "I", i = h.solo ? "du" : "I", jer = h.solo ? "dig" : "jer";
       const steal = h.team == null ? `${h.own ? h.name : o.name} mister 1 point` : h.own ? `${o.name} stjæler 1 point fra ${h.low}` : `${h.name} stjæler 1 point fra ${o.low}`;
       const when = h.team != null ? "i jeres næste tur" : h.solo && g.who ? "i din næste tur" : "for den næste spiller";
@@ -987,12 +1001,14 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       const st = g.who ? `<button class="bigb" data-g="stilling">Stilling</button>` : "";
       if (g.step === "twist") {
         const html = this._twistHtml(g, b, btns), c = (v, t, on) => `<button data-g="spil" data-v="${v}" class="${on ? "on" : ""}">${t}</button>`;
-        return g.demo ? `<div class="demo"><b>Eksempel: ${TWIST[g.first]}</b>${c("demo1", "Når det bliver gættet", g.won)}${c("demo0", "Når det ikke bliver gættet", !g.won)}${c("tilbage", "Luk eksemplet")}</div>${html}` : html;
+        const ord = g.k === "ord";
+        if (g.demo) return `<div class="demo"><b>Eksempel: ${TWIST[g.first]}</b>${c("demo1", ord ? "Tre gættet i træk" : "Når det bliver gættet", g.won)}${c("demo0", ord ? "Tre sprunget over i træk" : "Når det ikke bliver gættet", !g.won)}${c("tilbage", "Luk eksemplet")}</div>${html}`;
+        return ord ? `<div class="demo"><b>${g.won ? "Tre gættet i træk!" : "Tre sprunget over i træk"}</b><span>Uret holder pause</span></div>${html}` : html;
       }
       if (!g.step && !g.on && this.secs[g.k]) return this._setupHtml(g, b, btns);
-      const next = this.twist && POINT[g.k] && g.step ? [b("twist", `${TWIST[this.twist]} til ${esc(this._hit().low)}`, 1), b("næste", "Spring over")] : [b("næste", "Næste", 1)];
+      const next = this.twist && g.k === "mim" && g.step ? [b("twist", `${TWIST[this.twist]} til ${esc(this._hit().low)}`, 1), b("næste", "Spring over")] : [b("næste", "Næste", 1)];
       const h = g.step ? g.hind : this._hindNow(), hind = h ? `<div class="hind"><b>Forhindring</b>${esc(h.q)}</div>` : "";
-      const info = `<p>Tid: ${mmss(this.secs[g.k] || 0)}${this.twist ? ` · Bagefter: ${TWIST[this.twist]}` : ""}</p>`;
+      const info = `<p>Tid: ${mmss(this.secs[g.k] || 0)}${this.twist ? ` · ${g.k === "ord" ? "Tre i træk" : "Bagefter"}: ${TWIST[this.twist]}` : ""}</p>`;
       const reels = (both = true) => `<div class="reel"><span>Sig</span><b>»${esc(g.a)}«</b></div>${both ? `<div class="reel h"><span>Sådan</span><b>${esc(g.b)}</b></div>` : ""}`;
       if (g.k === "sig") {
         if (!g.step) return `${this._whoTxt(" har turen")}<p>${g.secret ? "Kun den, der har turen, må se kortet. De andre gætter måden bagefter." : "Træk en sætning og en måde at sige den på. De andre bedømmer præstationen."}</p>${btns(b("træk", g.secret ? "Vis mit kort" : "Træk", 1), b("hemmelig", g.secret ? "Spil åbent" : "Lad de andre gætte"))}`;
@@ -1008,7 +1024,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       }
       if (g.k === "ord") {
         if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan, før tiden er gået, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}.${this._teams() ? " Kun dit eget hold gætter." : ""}</p>${hind}${info}${btns(b("vis", "Start", 1), this._wipeBtn("ord"))}`;
-        if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div>${this.help ? `<div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>` : ""}${hind}${btns(b("gættet", "Gættet!", 1), b("spring", "Spring over"))}`;
+        if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div>${this.help ? `<div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>` : ""}${hind}${this.twist ? `<p>${g.run < 0 ? "Sprunget over" : "Gættet"} i træk: ${Math.abs(g.run || 0)} af ${STREAK}</p>` : ""}${btns(b("gættet", "Gættet!", 1), b("spring", "Spring over"))}`;
         return `${this._whoTxt("")}<div class="word">${g.score} ${g.score === 1 ? "rigtigt" : "rigtige"}</div>${g.who && g.score ? `<p>${g.score * POINT.ord} point til ${esc(g.who)}${this._teams() ? ` og ${TEAMS[this._team(g.who)][0].toLowerCase()}` : ""}.</p>` : ""}${btns(...next, st, this._wipeBtn("ord"))}`;
       }
       return `<p>Læs højt, tæl til tre, og peg på samme tid</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1))}`;
