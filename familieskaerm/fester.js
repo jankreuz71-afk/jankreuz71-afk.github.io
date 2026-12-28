@@ -273,7 +273,13 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
   .fst .fxb small { display:block; font-size:14px; font-weight:500; color:#a9b3b0; margin-top:3px; }
   .fst .mid h3 { margin:8px 0 -4px; font-size:22px; font-weight:700; color:#efe3a6; }
   .fst .twp { display:flex; gap:14px; }
+  .fst .mid:has(.twp) { gap:16px; }
   .fst .twp button { width:184px; height:126px; padding:0 16px; border-radius:18px; background:rgba(10,14,13,.66); border:2px solid rgba(255,255,255,.12); text-align:left; }
+  .fst .twp button.ex { height:46px; margin-top:8px; padding:0; border-radius:13px; border-color:transparent; background:#2b3d39; text-align:center; font-size:15px; font-weight:600; color:#e6e8e3; }
+  .fst .demo { position:absolute; left:50%; top:20px; transform:translateX(-50%); display:flex; align-items:center; gap:10px; padding:8px 10px 8px 22px; border-radius:18px; background:rgba(10,14,13,.72); white-space:nowrap; }
+  .fst .demo b { margin-right:12px; font-size:17px; color:#efe3a6; }
+  .fst .demo button { height:48px; padding:0 18px; border-radius:13px; background:#2b3d39; border:2px solid transparent; font-size:15px; font-weight:600; }
+  .fst .demo .on { border-color:#c9b866; color:#efe3a6; }
   .fst .twp b { display:block; font-size:20px; }
   .fst .twp small { display:block; margin-top:7px; font-size:14.5px; line-height:1.4; font-weight:500; color:#c3ccc8; }
   .fst .twp .on { border-color:#efcd86; background:#a6984f; color:#14191a; }
@@ -771,7 +777,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
     _whoTxt(t, n = this.play.who) { return `${this._teamTag(n)}<p class="who">${esc(n ? `${n}${t}` : "Næste spiller")}</p>`; }
     _new(k) {
       // En tur, der ikke er begyndt, går ikke tabt, når spillet lukkes. Ellers fik det andet hold en tur mere
-      const p = this.play, T = this._teams(), keep = p && !p.step && this.st.crew.includes(p.who) && (!T || this._team(p.who) === this.side);
+      const p = this.play?.back || this.play, T = this._teams(), keep = p && !p.step && this.st.crew.includes(p.who) && (!T || this._team(p.who) === this.side);
       this.play = { k, step: 0, who: k === "hvem" ? "" : keep ? p.who : this._turn(), score: 0 };
       if (k === "hvem") this.play.q = this._draw1("hvem", HVEM);
     }
@@ -782,6 +788,9 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       else if (v === "til" || v === "fra") { this.help = v === "til"; try { localStorage.setItem(HELP, v); } catch (e) {} }
       else if (v.startsWith("tw-")) { this.twist = v.slice(3); try { localStorage.setItem(TWKEY, this.twist); } catch (e) {} }
       else if (v === "go") g.on = true;
+      else if (v.startsWith("eks-")) this._demo(v.slice(4));
+      else if (v === "demo1" || v === "demo0") this._demo(g.first || g.tw.t, v === "demo1");
+      else if (v === "tilbage") { this.fx?.stop(); this.play = g.back; }
       else if (v === "twist") this._twistGo(this.twist);
       else if (v.startsWith("tw!")) this._twistGo(v.slice(3));
       else if (v === "lyn") { g.tw.on = true; this._sound(); g.end = Date.now() + 15000; }
@@ -855,12 +864,14 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
     // Point går altid fra det hold, der havde turen og blev straffet, eller fra det hold, der gættede, når modstanderne slår igen.
     // Uden hold mister spilleren et point
     _steal(g) {
+      if (g.demo) return;
       const h = g.tw.hit;
       if (h.team == null) return this._point(g.who, "ret", -1);
       this._twistPoint(g.k, h.team, h.own ? -1 : 1);
       this._twistPoint(g.k, h.oth.team, h.own ? 1 : -1);
     }
     _lose(g) {
+      if (g.demo) return;
       const h = g.tw.hit;
       if (h.team != null) this._twistPoint(g.k, h.team, -1);
       else if (h.solo) this._point(g.who, "ret", -1);
@@ -871,19 +882,21 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       this.fx?.stop();
       g.step = "twist";
       const w = (g.tw = { t, hit });
+      // Et eksempel bruger ikke af bunken
+      const draw = (n, l) => (g.demo ? l.alle[Math.floor(Math.random() * l.alle.length)] : this._draw1(n, l));
       // Uden hold bruges kun de kort, der giver mening for én person eller for resten af bordet
       const fit = (l, no) => ({ alle: l.filter((q) => !no.test(q)) });
-      if (t === "straf") w.q = hit.solo ? this._draw1("straf-en", { alle: STRAF.en }) : T ? this._draw1("straf", { alle: STRAF.alle }) : this._draw1("straf-alle", fit(STRAF.alle, /holdet|modstander|anfører/i));
-      if (t === "skaal") w.q = hit.solo ? this._draw1("skaal-en", { alle: SKAAL.en }) : T ? this._draw1("skaal", { alle: SKAAL.alle }) : this._draw1("skaal-alle", fit(SKAAL.alle, /holdet|modstander|hold,/i));
-      if (t === "haevn") w.q = hit.solo ? this._draw1("haevn-en", fit(HAEVN.alle, /holdet|modstander|jer |kor|skiftes|alle sammen/i)) : T ? this._draw1("haevn", HAEVN) : this._draw1("haevn-alle", fit(HAEVN.alle, /holdet|modstander/i));
+      if (t === "straf") w.q = hit.solo ? draw("straf-en", { alle: STRAF.en }) : T ? draw("straf", { alle: STRAF.alle }) : draw("straf-alle", fit(STRAF.alle, /holdet|modstander|anfører/i));
+      if (t === "skaal") w.q = hit.solo ? draw("skaal-en", { alle: SKAAL.en }) : T ? draw("skaal", { alle: SKAAL.alle }) : draw("skaal-alle", fit(SKAAL.alle, /holdet|modstander|hold,/i));
+      if (t === "haevn") w.q = hit.solo ? draw("haevn-en", fit(HAEVN.alle, /holdet|modstander|jer |kor|skiftes|alle sammen/i)) : T ? draw("haevn", HAEVN) : draw("haevn-alle", fit(HAEVN.alle, /holdet|modstander/i));
       if (t === "hind") {
         // Hver fjerde gang er forhindringen mindre tid
         const less = Math.random() < 0.25;
-        w.q = less ? "Der er 30 sekunder mindre på uret." : this._draw1(`hind-${g.k}`, HIND[g.k]);
+        w.q = less ? "Der er 30 sekunder mindre på uret." : draw(`hind-${g.k}`, HIND[g.k]);
         if (!T) w.q = w.q.replace("til dit hold", "til de andre").replace("Dit hold", "De andre").replace("en modstander", "en anden");
         const h = { k: g.k, team: hit.team, who: hit.solo && g.who ? g.who : null, q: w.q, less: less ? 30 : 0 };
         // Den nyeste forhindring afløser en, der allerede venter på de samme
-        this.hinds = [...this.hinds.filter((o) => o.k !== h.k || o.team !== h.team || o.who !== h.who), h];
+        if (!g.demo) this.hinds = [...this.hinds.filter((o) => o.k !== h.k || o.team !== h.team || o.who !== h.who), h];
       }
       if (t === "hjul") {
         w.n = Math.floor(Math.random() * WHEEL.length);
@@ -901,6 +914,13 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
         requestAnimationFrame(() => requestAnimationFrame(() => { const e = this.k.full.querySelector(".wheel svg"); if (e && !w.done) { e.style.transition = "transform 4.1s cubic-bezier(.12,.72,.12,1)"; e.style.transform = `rotate(${w.rot}deg)`; } }));
       }
     }
+    // Viser en konsekvens fra startskærmen uden at røre point, tur, bunker eller ventende forhindringer
+    _demo(t, won = true) {
+      const back = this.play.back || this.play;
+      this.play = { k: back.k, who: back.who, won, score: won ? 1 : 0, demo: true, back };
+      this.play.first = t;
+      this._twistGo(t);
+    }
     // Det første, man ser, når spillet åbnes. Valgene gælder alle runder
     _setupHtml(g, b, btns) {
       const chip = (v, t, on) => `<button data-g="spil" data-v="${v}" class="${on ? "on" : ""}">${t}</button>`;
@@ -908,8 +928,8 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
         ${this._secsHtml()}
         ${g.k === "ord" ? `<div class="len tw"><span>Hjælpeord på kortet<small>${this.help ? "Svært: Fire ekstra ord er også forbudte" : "Let: Kun ordet selv er forbudt"}</small></span>${chip("til", "Til", this.help)}${chip("fra", "Fra", !this.help)}</div>` : ""}
         <h3>Hvad skal der ske, hver gang en spiller er færdig?</h3>
-        <p>${this._teams() ? "Bliver det gættet, rammer det modstanderholdet. Ellers rammer det spillerens eget hold." : "Bliver det gættet, rammer det de andre. Ellers rammer det spilleren selv."}</p>
-        <div class="twp">${[...Object.entries(TWIST), ["", "Ingenting"]].map(([v, t]) => chip(`tw-${v}`, `<b>${t}</b><small>${TWTXT[v]}</small>`, this.twist === v)).join("")}</div>
+        <p style="max-width:none">${this._teams() ? "Bliver det gættet, rammer det modstanderholdet. Ellers rammer det spillerens eget hold." : "Bliver det gættet, rammer det de andre. Ellers rammer det spilleren selv."}</p>
+        <div class="twp">${[...Object.entries(TWIST), ["", "Ingenting"]].map(([v, t]) => `<div>${chip(`tw-${v}`, `<b>${t}</b><small>${TWTXT[v]}</small>`, this.twist === v)}${v ? `<button class="ex" data-g="spil" data-v="eks-${v}" aria-label="Se eksempel på ${t}">Se eksempel</button>` : ""}</div>`).join("")}</div>
         ${btns(b("go", "Start spillet", 1), this._wipeBtn(g.k))}`;
     }
     _wheelHtml(w) {
@@ -917,7 +937,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       return `<div class="wheel"><svg viewBox="-200 -200 400 400" style="transform:rotate(${w.done ? w.rot : 0}deg)"><circle r="198" fill="#dedcc3"/>${WHEEL.map(([t, c], i) => `<path d="M0,0L${pt(i * a)}A${r},${r} 0 0 1 ${pt((i + 1) * a)}Z" fill="${c}" stroke="#dedcc3" stroke-width="3"/><text transform="rotate(${(i + 0.5) * a - 90}) translate(112 0)" text-anchor="middle" dominant-baseline="central">${t}</text>`).join("")}<circle r="30" fill="#dedcc3"/><circle r="19" fill="#a6984f"/></svg><i></i></div>`;
     }
     _twistHtml(g, b, btns) {
-      const w = g.tw, h = w.hit, o = h.oth, tag = `<span class="ts" style="background:${h.col}">${esc(h.name)}</span>`, next = b("næste", "Næste spiller", 1);
+      const w = g.tw, h = w.hit, o = h.oth, tag = `<span class="ts" style="background:${h.col}">${esc(h.name)}</span>`, next = g.demo ? b("tilbage", "Tilbage til valgene", 1) : b("næste", "Næste spiller", 1);
       const big = (t) => `<div class="word long">${esc(t)}</div>`, I = h.solo ? "Du" : "I", i = h.solo ? "du" : "I", jer = h.solo ? "dig" : "jer";
       const steal = h.team == null ? `${h.own ? h.name : o.name} mister 1 point` : h.own ? `${o.name} stjæler 1 point fra ${h.low}` : `${h.name} stjæler 1 point fra ${o.low}`;
       const when = h.team != null ? "i jeres næste tur" : h.solo && g.who ? "i din næste tur" : "for den næste spiller";
@@ -965,7 +985,10 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
     _playHtml() {
       const g = this.play, b = (v, t, go) => `<button class="bigb ${go ? "go" : ""}" data-g="spil" data-v="${v}">${t}</button>`, btns = (...l) => `<div class="btns">${l.join("")}</div>`;
       const st = g.who ? `<button class="bigb" data-g="stilling">Stilling</button>` : "";
-      if (g.step === "twist") return this._twistHtml(g, b, btns);
+      if (g.step === "twist") {
+        const html = this._twistHtml(g, b, btns), c = (v, t, on) => `<button data-g="spil" data-v="${v}" class="${on ? "on" : ""}">${t}</button>`;
+        return g.demo ? `<div class="demo"><b>Eksempel: ${TWIST[g.first]}</b>${c("demo1", "Når det bliver gættet", g.won)}${c("demo0", "Når det ikke bliver gættet", !g.won)}${c("tilbage", "Luk eksemplet")}</div>${html}` : html;
+      }
       if (!g.step && !g.on && this.secs[g.k]) return this._setupHtml(g, b, btns);
       const next = this.twist && POINT[g.k] && g.step ? [b("twist", `${TWIST[this.twist]} til ${esc(this._hit().low)}`, 1), b("næste", "Spring over")] : [b("næste", "Næste", 1)];
       const h = g.step ? g.hind : this._hindNow(), hind = h ? `<div class="hind"><b>Forhindring</b>${esc(h.q)}</div>` : "";
