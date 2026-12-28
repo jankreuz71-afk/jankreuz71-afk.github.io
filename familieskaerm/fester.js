@@ -246,6 +246,7 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
   .fst .reel.h span { color:#f1d9db; }
   .fst .reel.spin b { opacity:.55; filter:blur(1.5px); }
   .fst .word { font-size:64px; font-weight:700; line-height:1.15; max-width:1050px; }
+  .fst .word.long { font-size:48px; line-height:1.25; }
   .fst .no { display:flex; gap:12px; }
   .fst .no span { padding:12px 24px; border-radius:14px; background:#885359; font-size:26px; font-weight:700; }
   .fst .time { font-size:40px; font-weight:700; font-variant-numeric:tabular-nums; color:#efe3a6; }
@@ -787,9 +788,9 @@ const { SIG, HOW, MISSION, MIM, ORD, HVEM } = await import(new URL(`./festlege.j
       }
       if (g.k === "mim") {
         if (!g.step) return `${this._whoTxt(" skal mime")}<p>Kun den, der mimer, må se ordet. Ingen lyde og ingen ord.${this._teams() ? " Kun jeres eget hold gætter." : ""}</p>${this._secsHtml()}${btns(b("vis", "Vis mig ordet", 1), this._wipeBtn("mim"))}`;
-        if (g.step === 1) return `<p>Husk det, og vend dig mod de andre</p><div class="word">${esc(g.q)}</div>${btns(b("klar", "Skjul og start tiden", 1))}`;
+        if (g.step === 1) return `<p>Husk det, og vend dig mod de andre</p><div class="word ${g.q.length > 50 ? "long" : ""}">${esc(g.q)}</div>${btns(b("klar", "Skjul og start tiden", 1))}`;
         if (g.step === 2) return `${this._whoTxt(" mimer")}<div class="time" data-tid></div>${btns(b("gættet", "Gættet!", 1), b("svar", "Giv op"))}`;
-        return `<p>${g.won ? `Gættet!${g.who ? ` ${POINT.mim} point til ${esc(g.who)}${this._teams() ? ` og ${TEAMS[this._team(g.who)][0].toLowerCase()}` : ""}.` : ""}` : "Det var"}</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1), st, this._wipeBtn("mim"))}`;
+        return `<p>${g.won ? `Gættet!${g.who ? ` ${POINT.mim} point til ${esc(g.who)}${this._teams() ? ` og ${TEAMS[this._team(g.who)][0].toLowerCase()}` : ""}.` : ""}` : "Det var"}</p><div class="word ${g.q.length > 50 ? "long" : ""}">${esc(g.q)}</div>${btns(b("næste", "Næste", 1), st, this._wipeBtn("mim"))}`;
       }
       if (g.k === "ord") {
         if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan, før tiden er gået, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}.${this._teams() ? " Kun dit eget hold gætter." : ""}</p>
