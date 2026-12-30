@@ -662,6 +662,7 @@
       return this._names[u];
     }
     async _playStation(it) {
+      await this.host._readySpeaker();
       this.run = (this.run || 0) + 1;
       this._newSt = { id: this._id(), t: Date.now(), old: (this._attr().media_content_id || "").split("?")[0], title: it.title, thumbnail: it.thumbnail };
       await this._svc("media_player", "play_media", { entity_id: this._id(), media_content_id: it.media_content_id, media_content_type: it.mime || "music" });
@@ -670,9 +671,9 @@
 
     // ================================================================ afspilning
     _media(it, extra) { return { entity_id: this._id(), media_content_id: it.media_content_id, media_content_type: it.media_content_type, ...extra }; }
-    _shuffleTo(on) {
+    _shuffleTo(on, id = this._id()) {
       (this._want ||= {}).shuffle = { v: on, t: Date.now() };
-      return this._svc("media_player", "shuffle_set", { entity_id: this._id(), shuffle: on });
+      return this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: on });
     }
 
     async _play(l, i) {
@@ -713,11 +714,12 @@
 
     // Playliste, album eller podcast. shuffle: true/false sætter bland, undefined lader den være
     async _playContext(it, { shuffle, from, near = 0 } = {}) {
+      await this.host._readySpeaker();
       const id = this._id(), run = (this.run = (this.run || 0) + 1);
       this.host._used(uriOf(it));
       if (!this._isSonos(id) || (!shuffle && !from)) {
         await this._svc("media_player", "play_media", this._media(it, this._isSonos(id) ? { extra: listName(it) } : {}));
-        if (shuffle != null && run === this.run) await this._shuffleTo(shuffle);
+        if (shuffle != null && run === this.run) await this._shuffleTo(shuffle, id);
         return true;
       }
       // Læg listen i køen med bland slået fra, så pladserne passer. Bland slås først til, når den spiller:
@@ -726,7 +728,7 @@
       if (this.host.a(id, "shuffle")) await this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: false });
       (this._want ||= {}).shuffle = { v: on, t: Date.now() };
       await this._svc("media_player", "clear_playlist", { entity_id: id });
-      await this._svc("media_player", "play_media", this._media(it, { enqueue: "add", extra: listName(it) }));
+      await this._svc("media_player", "play_media", this._media(it, { entity_id: id, enqueue: "add", extra: listName(it) }));
       const q = await this._getQueue(id);
       if (run !== this.run) return true;
       let at = 0;
@@ -737,17 +739,18 @@
         at = hits.sort((x, y) => Math.abs(x - near) - Math.abs(y - near))[0];
       } else at = Math.floor(Math.random() * Math.max(1, q.length));
       await this._svc("sonos", "play_queue", { entity_id: id, queue_position: at });
-      if (on) await this._shuffleTo(true);
+      if (on) await this._shuffleTo(true, id);
       return true;
     }
 
     // Løse sange: den første spiller straks, resten lægges i køen bagefter
     async _playTracks(items, i, shuffle) {
+      await this.host._readySpeaker();
       const id = this._id(), run = (this.run = (this.run || 0) + 1);
       const list = shuffle ? mix(items.filter(isTrack)) : items.slice(i).filter(isTrack);
       if (!list.length) return;
       await this._svc("media_player", "play_media", this._media(list[0]));
-      if (shuffle != null) await this._shuffleTo(shuffle);
+      if (shuffle != null) await this._shuffleTo(shuffle, id);
       if (!this._isSonos(id)) return;
       for (const x of list.slice(1, QUEUE_MAX)) {
         if (run !== this.run) return; // der er valgt noget andet imens
@@ -755,6 +758,7 @@
       }
     }
     async _enqueue(it, enqueue) {
+      await this.host._readySpeaker();
       const empty = !this.queue.length;
       await this._svc("media_player", "play_media", this._media(it, { enqueue: empty ? "replace" : enqueue }));
       this.host._toast(empty ? `Spiller ${it.title}` : enqueue === "next" ? `${it.title} spiller som den næste` : `${it.title} er lagt i køen`);
@@ -966,7 +970,7 @@
           const { items, ctx } = this.lists[l];
           return void go(() => (ctx?.account && type(ctx) === "playlist" ? this._playShared(ctx, v === "1") : ctx ? this._playContext(ctx, { shuffle: v === "1" }) : this._playTracks(items, 0, v === "1")));
         }
-        case "qplay": return void go(() => this._svc("sonos", "play_queue", { entity_id: id, queue_position: +v }));
+        case "qplay": return void go(async () => { await this.host._readySpeaker(); await this._svc("sonos", "play_queue", { entity_id: this._id(), queue_position: +v }); });
         case "qdel":
           return this._qEdit(id, +v, null, () => this._svc("sonos", "remove_from_queue", { entity_id: id, queue_position: +v }));
         case "jump": {

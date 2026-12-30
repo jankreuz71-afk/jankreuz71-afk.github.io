@@ -17,6 +17,7 @@
     ["artists", "Kunstnere", svg('<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', 22)],
     ["liked", "Favoritter", svg('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>', 22)],
   ];
+  const TV = svg('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/>', 17);
   const BOX = svg('<rect x="6" y="3" width="12" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01" stroke-width="2.6"/>', 17);
 
   // Kabinet, mursten, knapper og papir er billeder renderet fra vores egen 3D-model (mappen jukebox/)
@@ -113,7 +114,10 @@
   .juke .rooms { left:134px; width:446px; }
   .juke .jump { left:668px; width:446px; }
   .juke .jump button, .juke .room { flex:1 1 0; min-width:0; height:54px; padding:0 3px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; font-size:11.5px; font-weight:700; line-height:1.15; }
-  .juke .rooms .room { font-size:10.5px; line-height:1.05; }
+  .juke .rooms .room { font-size:10.5px; line-height:1.05; width:100%; }
+  .juke .rm { flex:1 1 0; min-width:0; position:relative; }
+  .juke .plus { position:absolute; right:-3px; top:-12px; width:44px; height:38px; display:flex; justify-content:flex-end; padding:3px 3px 0 0; }
+  .juke .plus i { width:25px; height:25px; border-radius:50%; background:#ffb547; color:#35120a; border:2px solid #7d1209; box-sizing:border-box; font:800 20px/20px sans-serif; text-align:center; box-shadow:0 2px 4px rgba(0,0,0,.7); }
   .juke .jump button { border-radius:4px; color:var(--ink); background:url("${IMG("papir")}") 0 0/360px 160px; box-shadow:inset 0 5px 0 rgba(150,32,20,.88), inset 0 -3px 0 rgba(150,32,20,.8), inset 0 0 14px rgba(110,60,15,.6), 0 3px 7px rgba(0,0,0,.85); }
   .juke .jump button { font-size:10.5px; letter-spacing:-.2px; padding:0 1px; }
   .juke .jump button:nth-child(even) { background-position:-190px -80px; }
@@ -236,7 +240,8 @@
       this.root.classList.toggle("still", !!h.saver);
       const html = h._sonosList().map((x) => {
         const on = grp.includes(x.entity), gone = h.v(x.entity) === "unavailable";
-        return `<button class="room${on ? " on" : ""}${gone ? " gone" : ""}" data-m="room" data-v="${esc(x.entity)}" aria-pressed="${on}">${on ? svg('<path d="m5.5 12.5 4 4L18.5 8" stroke-width="2.6"/>', 17) : BOX}<span>${esc(x.name)}</span></button>`;
+        const btn = `<button class="room${on ? " on" : ""}${gone ? " gone" : ""}" data-m="room" data-v="${esc(x.entity)}" aria-pressed="${on}">${on ? svg('<path d="m5.5 12.5 4 4L18.5 8" stroke-width="2.6"/>', 17) : h._isTv(x.entity) ? TV : BOX}<span>${esc(x.name)}</span></button>`;
+        return `<div class="rm">${btn}${on || gone ? "" : `<button class="plus" data-m="roomadd" data-v="${esc(x.entity)}" aria-label="Spil også i ${esc(x.name)}"><i>+</i></button>`}</div>`;
       }).join("");
       if (this.sig.spk !== html) this.k.spk.innerHTML = this.sig.spk = html;
     }
@@ -255,12 +260,16 @@
       if (d.m === "room") {
         const e = d.v, grp = this._group(), id = this._id();
         if (h.v(e) === "unavailable") return h._toast("Højttaleren er ikke på nettet");
-        if (!grp.includes(e)) return h._sonosGroup(id, [e], true);
-        if (grp.length < 2) return h._toast("Tryk på et andet rum for at tilføje det");
+        if (!grp.includes(e)) { // skift til rummet. Det, der spiller i de andre rum, fortsætter
+          h._pickSpeaker(e);
+          return this.update();
+        }
+        if (grp.length < 2) return h._toast("Tryk på + ved et andet rum for at spille begge steder");
         // Styrer rummet gruppen, fortsætter musikken i de andre rum, så følg med derhen
-        if (h.player() === e || id === e) h.ui.speaker = grp.find((x) => x !== e);
+        if (h.player() === e || id === e) h._pickSpeaker(grp.find((x) => x !== e));
         return h._sonosGroup(id, [e], false);
       }
+      if (d.m === "roomadd") return h._tvOk(d.v) ? h._sonosGroup(this._id(), [d.v], true) : undefined;
       return super._act(d, el);
     }
   }
