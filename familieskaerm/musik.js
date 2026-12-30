@@ -300,7 +300,8 @@
       const a = this._attr();
       return this._isSonos() ? a.queue_position != null && !this._isRadio(a) : !!((a.supported_features || 0) & 32768);
     }
-    async _svc(domain, service, data) { return this.hass.callService(domain, service, data); }
+    _isConn(id = this._id()) { return id === "connect.computer"; } // computeren, der styres gennem Spotify Connect
+    async _svc(domain, service, data) { if (this._isConn(data?.entity_id)) return this.host._connCall(service, data); return this.hass.callService(domain, service, data); }
     async _try(fn) {
       try { return await fn(); } catch (e) { this.host._toast(e?.message || "Det lykkedes ikke"); }
     }
@@ -310,10 +311,11 @@
     }
 
     update() {
+      this.host._connPoll();
       const h = this.host, id = this._id(), a = this._attr(), st = h.v(id), playing = st === "playing";
       const put = (k, v) => { if (this.k[k].textContent !== v) this.k[k].textContent = v; };
       const can = this._canShuffle(), radio = this._isRadio(a), sta = radio ? this._station(id, a) : null;
-      const name = h._sonosList().find((x) => x.entity === id)?.name;
+      const name = h._speakerList().find((x) => x.entity === id)?.name;
       put("state", `${playing ? "Spiller" : "Pause"}${name ? ` · ${name}` : ""}`);
       put("title", sta?.title || a.media_title || a.media_channel || (a.source === "TV" ? "TV" : "Intet afspilles"));
       put("artist", radio ? [a.media_title, (a.media_artist || "").replace(/^[\s/]+/, "")].filter(Boolean).join(" · ") || "Direkte radio" : a.media_artist || (a.media_channel !== a.media_title && a.media_channel) || (a.media_title ? "" : "Vælg noget til højre"));
@@ -341,7 +343,7 @@
 
       const track = [id, a.media_title, a.media_content_id].join("|");
       if (this.sig.track !== track) { this.sig.track = track; this._marks(); }
-      const q = this._isSonos(id) ? [id, a.queue_size, a.media_playlist, a.media_content_id, a.shuffle].join("|") : "";
+      const q = this._isSonos(id) ? [id, a.queue_size, a.media_playlist, a.media_content_id, a.shuffle].join("|") : id;
       if (this.sig.q !== q) {
         this.sig.q = q;
         clearTimeout(this._qt);
@@ -480,7 +482,7 @@
       this.k.qinfo.textContent = !can ? (n ? "Radio eller tv spiller uden kø" : "") : n ? `${a.queue_position} af ${n}${on ? " · blandet" : ""}` : "";
       this.qEl.innerHTML = n
         ? this.queue.map((x, i) => `<div class="q${i === cur ? " cur" : ""}"><button data-m="qplay" data-v="${i}"><i>${i === cur ? "♪" : i + 1}</i><span class="tt"><b>${esc(x.media_title || "Ukendt")}</b><small>${esc(x.media_artist || "")}</small></span></button>${this.canMove && n > 1 ? `<button class="grip" aria-label="Flyt ${esc(x.media_title)}">${GRIP}</button>` : ""}<button class="x" data-m="qdel" data-v="${i}" aria-label="Fjern ${esc(x.media_title)} fra køen">${I.close(15)}</button></div>`).join("")
-        : `<div class="msg" style="padding:6px 8px">Køen er tom. Tryk på en sang til højre.</div>`;
+        : `<div class="msg" style="padding:6px 8px">${this._isConn() ? "Køen kan ses i Spotify på computeren." : "Køen er tom. Tryk på en sang til højre."}</div>`;
       // Følg sangen, men ikke mens nogen selv ruller i køen
       if (Date.now() - (this._qTouched || 0) > 15000) {
         this.qEl.scrollTop = Math.max(0, (cur - 1) * this.rowH);
@@ -662,6 +664,7 @@
       return this._names[u];
     }
     async _playStation(it) {
+      if (this._isConn()) throw new Error("Radiostationer kan kun spilles i rummene. Vælg et rum først");
       await this.host._readySpeaker();
       this.run = (this.run || 0) + 1;
       this._newSt = { id: this._id(), t: Date.now(), old: (this._attr().media_content_id || "").split("?")[0], title: it.title, thumbnail: it.thumbnail };
@@ -688,7 +691,7 @@
       if (it.account && k === "playlist") return this._playShared(it, this._canShuffle() ? !!this._attr().shuffle : undefined);
       if (!isTrack(it)) return this._playContext(it, { shuffle: this._canShuffle() ? !!this._attr().shuffle : undefined });
       // En sang i en liste: hele listen lægges i køen, og der startes ved sangen
-      if (ctx && this._isSonos()) {
+      if (ctx && (this._isSonos() || this._isConn())) {
         const run = this.run || 0;
         try {
           if (await this._playContext(ctx, { from: it, near: i })) return;
@@ -717,6 +720,10 @@
       await this.host._readySpeaker();
       const id = this._id(), run = (this.run = (this.run || 0) + 1);
       this.host._used(uriOf(it));
+      if (this._isConn(id)) {
+        await this.host._connPlay({ context: uriOf(it), offset: from ? uriOf(from) : undefined, shuffle });
+        return true;
+      }
       if (!this._isSonos(id) || (!shuffle && !from)) {
         await this._svc("media_player", "play_media", this._media(it, this._isSonos(id) ? { extra: listName(it) } : {}));
         if (shuffle != null && run === this.run) await this._shuffleTo(shuffle, id);
@@ -749,6 +756,7 @@
       const id = this._id(), run = (this.run = (this.run || 0) + 1);
       const list = shuffle ? mix(items.filter(isTrack)) : items.slice(i).filter(isTrack);
       if (!list.length) return;
+      if (this._isConn(id)) return void (await this.host._connPlay({ uris: list.slice(0, QUEUE_MAX).map(uriOf), shuffle }));
       await this._svc("media_player", "play_media", this._media(list[0]));
       if (shuffle != null) await this._shuffleTo(shuffle, id);
       if (!this._isSonos(id)) return;
