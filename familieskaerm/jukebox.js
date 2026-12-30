@@ -16,6 +16,7 @@
     ["artists", "Kunstnere", svg('<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', 22)],
     ["liked", "Favoritter", svg('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>', 22)],
   ];
+  const PERSON = svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>', 22);
   const BOX = svg('<rect x="6" y="3" width="12" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01" stroke-width="2.6"/>', 17);
 
   // Kabinet, mursten, knapper og papir er billeder renderet fra vores egen 3D-model (mappen jukebox/)
@@ -192,6 +193,8 @@
       this.input.placeholder = "Søg sange, kunstnere, radio";
       this.k.found.style.top = "56px";
     }
+
+    _jumpLabel(name) { return `${PERSON}<span class="ellipsis" style="max-width:100%">${name}</span>`; }
 
     _cover(html) {
       const d = this.root.querySelector(".disc");
