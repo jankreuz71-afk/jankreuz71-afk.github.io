@@ -115,6 +115,7 @@
   .juke .jump { left:668px; width:446px; }
   .juke .jump button, .juke .room { flex:1 1 0; min-width:0; height:54px; padding:0 3px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; font-size:11.5px; font-weight:700; line-height:1.15; }
   .juke .rooms .room { font-size:10.5px; line-height:1.05; width:100%; }
+  .juke .rooms:has(.rm:nth-child(6)) .room { font-size:9.5px; letter-spacing:-.2px; }
   .juke .rm { flex:1 1 0; min-width:0; position:relative; }
   .juke .plus { position:absolute; right:-3px; top:-12px; width:44px; height:38px; display:flex; justify-content:flex-end; padding:3px 3px 0 0; }
   .juke .plus i { width:25px; height:25px; border-radius:50%; background:#ffb547; color:#35120a; border:2px solid #7d1209; box-sizing:border-box; font:800 20px/20px sans-serif; text-align:center; box-shadow:0 2px 4px rgba(0,0,0,.7); }
@@ -231,6 +232,7 @@
       return (h.a(p, "group_members") || [p]).filter((e) => h.s(e));
     }
     _volume() {
+      if (this._isConn() && !this.host._connActive()) return void (this.k.gvol.textContent = "Lydstyrke");
       const v = this._group().map((e) => this.host._vol(e)), lo = Math.min(...v), hi = Math.max(...v);
       this.k.gvol.textContent = `Lydstyrke ${lo === hi ? `${lo} %` : `${lo}–${hi} %`}`;
     }
@@ -238,10 +240,10 @@
       const h = this.host, grp = this._group();
       this.root.classList.toggle("run", h.v(this._id()) === "playing");
       this.root.classList.toggle("still", !!h.saver);
-      const html = h._sonosList().map((x) => {
+      const html = h._speakerList().map((x) => {
         const on = grp.includes(x.entity), gone = h.v(x.entity) === "unavailable";
         const btn = `<button class="room${on ? " on" : ""}${gone ? " gone" : ""}" data-m="room" data-v="${esc(x.entity)}" aria-pressed="${on}">${on ? svg('<path d="m5.5 12.5 4 4L18.5 8" stroke-width="2.6"/>', 17) : h._isTv(x.entity) ? TV : BOX}<span>${esc(x.name)}</span></button>`;
-        return `<div class="rm">${btn}${on || gone ? "" : `<button class="plus" data-m="roomadd" data-v="${esc(x.entity)}" aria-label="Spil også i ${esc(x.name)}"><i>+</i></button>`}</div>`;
+        return `<div class="rm">${btn}${on || gone || this._isConn() || this._isConn(x.entity) ? "" : `<button class="plus" data-m="roomadd" data-v="${esc(x.entity)}" aria-label="Spil også i ${esc(x.name)}"><i>+</i></button>`}</div>`;
       }).join("");
       if (this.sig.spk !== html) this.k.spk.innerHTML = this.sig.spk = html;
     }
@@ -259,12 +261,13 @@
       }
       if (d.m === "room") {
         const e = d.v, grp = this._group(), id = this._id();
+        if (this._isConn(e) && !h._connReady()) return;
         if (h.v(e) === "unavailable") return h._toast("Højttaleren er ikke på nettet");
         if (!grp.includes(e)) { // skift til rummet. Det, der spiller i de andre rum, fortsætter
           h._pickSpeaker(e);
           return this.update();
         }
-        if (grp.length < 2) return h._toast("Tryk på + ved et andet rum for at spille begge steder");
+        if (grp.length < 2) return h._toast(this._isConn(e) ? "Tryk på et rum for at skifte til det" : "Tryk på + ved et andet rum for at spille begge steder");
         // Styrer rummet gruppen, fortsætter musikken i de andre rum, så følg med derhen
         if (h.player() === e || id === e) h._pickSpeaker(grp.find((x) => x !== e));
         return h._sonosGroup(id, [e], false);
