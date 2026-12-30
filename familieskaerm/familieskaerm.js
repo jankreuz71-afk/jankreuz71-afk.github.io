@@ -363,6 +363,7 @@
     ["music", "Spotify"],
     ["photo", "Fotos"], // vises først, når SmugMug-integrationen svarer (se fotos.js)
     ["fest", "Fester"], // vises kun, når fester.js er hentet
+    ["skriv", "Skrivehjælp"], // vises kun, når skrivehjaelp.js er hentet
   ];
   const SUBS = {
     cal: [["cal", "Kalender"], ["map", "Vænget"], ["ball", "Sport"]],
@@ -1286,6 +1287,8 @@
       ),
     fest: (s) => // gave med sløjfe
       svg(`<path fill="currentColor" d="M4.500 13h6.500v8H6.500a2 2 0 0 1-2-2zM13 13h6.500v6a2 2 0 0 1-2 2H13zM3 8.500A1.500 1.500 0 0 1 4.500 7H11v4.500H3zM13 7h6.500A1.500 1.500 0 0 1 21 8.500v3h-8z"/><path fill="none" stroke="currentColor" stroke-width="1.900" d="M12 6.800C8.500 6.800 6.800 5.300 7.600 3.700 8.700 1.700 12 3.800 12 6.800zM12 6.800c3.500 0 5.200-1.500 4.400-3.100C15.300 1.700 12 3.800 12 6.800z"/>`, s),
+    skriv: (s) => // blyant og papir
+      svg(`<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path fill="currentColor" d="M18.600 2.700a1.900 1.900 0 0 1 2.700 2.700l-8.600 8.600-3.700 1 1-3.700z"/>`, s),
     photo: (s) =>
       svg(`<path fill="currentColor" fill-rule="evenodd" d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4zM8.3 7.2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8zM5.5 17.3h13.2l-4.6-6.1-3.4 4.2-1.9-2z"/>`, s),
     ball: (s) =>
@@ -2871,9 +2874,9 @@
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
       this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
-        <nav>${PAGES.filter(([k]) => (k !== "photo" || this._photos?.available) && (k !== "fest" || globalThis.FSFester)).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "meter" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
+        <nav>${PAGES.filter(([k]) => (k !== "photo" || this._photos?.available) && (k !== "fest" || globalThis.FSFester) && (k !== "skriv" || globalThis.FSSkriv)).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "meter" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
         <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, juke: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto, fest: () => "", festplan: () => "" }[this.page];
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, juke: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto, fest: () => "", festplan: () => "", skriv: () => "" }[this.page];
       let html = "";
       try {
         html = fn.call(this, now);
@@ -2891,6 +2894,7 @@
       else if (this.page === "juke" && globalThis.FSJukebox) (this._juke ||= new globalThis.FSJukebox(this)).mount(mainEl);
       else if (this.page === "music" && globalThis.FSMusik) (this._music ||= new globalThis.FSMusik(this)).mount(mainEl); // har sin egen DOM
       else if (mainOf(this.page) === "fest" && globalThis.FSFester) (this._fest ||= new globalThis.FSFester(this)).mount(mainEl, this.page === "fest"); // har sin egen DOM
+      else if (this.page === "skriv" && globalThis.FSSkriv) (this._skriv ||= new globalThis.FSSkriv(this)).mount(mainEl); // har sin egen DOM
       else if (this.page === "camlog" && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).mount(mainEl, this._cams());
       else {
         this._swap(mainEl, html, [this.page, this.ui.sportView, this.ui.sportKind].join("|"));
