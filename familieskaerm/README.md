@@ -15,3 +15,6 @@ Fanen Fester ligger i `fester.js`. Sætninger, missioner og ord til selskabslege
 Med kameraet på et legekort vælger man et billede med hjerte fra Fotos eller henter et fra enheden, som så lægges i Home Assistants billedarkiv. En fotopakke (.json med { leg: data-adresse }) fordeler sig selv på kortene. Kun billedets adresse og udsnit gemmes på Home Assistant-brugeren; billeder, man selv vælger på skærmen, kommer aldrig i dette repo.
 
 Billederne til de otte lege i `fester/` er familiens egne og ligger her efter ejerens ønske. Topfotos er fra [Pexels](https://www.pexels.com/license/) (gratis at bruge, beskåret): jul 34654313, nytaar 14935449, fdag 15211704.
+
+## Skrivehjælp
+Fanen Skrivehjælp (`skrivehjaelp.js`, direkte på `/familie#skriv`) laver en færdig prompt, som man selv kopierer til ChatGPT. Intet sendes herfra, og det, man skriver i felterne, gemmes ikke. Almindelige opgaver ligger i `skrivopgaver.js`. Opgaver til et bestemt job og egne prompts ligger kun i Home Assistant.

@@ -1031,3 +1031,5 @@
 await import(new URL(`./jukebox.js?t=${Date.now()}`, import.meta.url).href).catch((e) => console.warn("Familieskærm: jukebox.js", e));
 // Fanen Fester hentes herfra af samme grund. Kan den ikke hentes, skjules fanen
 await import(new URL(`./fester.js?t=${Date.now()}`, import.meta.url).href).catch((e) => console.warn("Familieskærm: fester.js", e));
+// Skrivehjælp hentes også herfra. Kan den ikke hentes, skjules fanen
+await import(new URL(`./skrivehjaelp.js?t=${Date.now()}`, import.meta.url).href).catch((e) => console.warn("Familieskærm: skrivehjaelp.js", e));
