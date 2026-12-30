@@ -23,17 +23,21 @@
   const listName = (it) => ({ title: it.title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") });
   const mainArtist = (it) => (type(it) === "artist" ? it.title : (it.subtitle || "").split(", ")[0]);
 
-  // "Anna" → "Annas", "Lars" → "Lars'". Kun fornavnet, så der er plads på knapperne
-  const firstName = (n) => (n || "").trim().split(/\s+/)[0] || "Spotify";
-  const owns = (n) => firstName(n) + (/[sxz]$/i.test(firstName(n)) ? "'" : "s");
+  // Kun fornavnet, så der er plads på knapperne
+  const firstName = (n) => (n || "").trim().split(/\s+/)[0];
 
   const QUEUE_MAX = 100; // så mange løse sange lægges højst i køen ad gangen
   const RADIO_KEY = "fs_radio_brugt";
   const NAME_KEY = "fs_radio_navne";
   const SLEEP_KEY = "fs_sovetimer";
+  const WHO_KEY = "fs_musik_person"; // "main", "all" eller den ekstra kontos id
+  const PERIOD_KEY = "fs_musik_periode";
+  // Spotify oplyser kun rækkefølgen, ikke antal afspilninger, og kun for disse tre perioder
+  const PERIODS = [["top_short", "4 uger"], ["top", "Halvt år"], ["top_long", "1 år"]];
+  const KINDS = ["recent", "playlists", "artists", "albums", "shows", "liked", "top", "top_short", "top_long"];
   const SECTIONS = [
-    ["recent", "Senest spillet"], ["radio", "Radio"], ["playlists", "Playlister"], ["mood", "Stemning"], ["artists", "Kunstnere"],
-    ["albums", "Album"], ["shows", "Podcast"], ["top", "Mest spillede"], ["liked", "Likede sange"],
+    ["recent", "Senest spillet"], ["top", "Mest spillede"], ["radio", "Radio"], ["playlists", "Playlister"], ["mood", "Stemning"], ["artists", "Kunstnere"],
+    ["albums", "Album"], ["shows", "Podcast"], ["liked", "Likede sange"],
   ];
   const MOODS = [
     ["Jul", "julemusik", "#885359"], ["Hygge", "hygge", "#a6984f"], ["Fest", "fest hits", "#6d8883"], ["Middag", "middagsmusik", "#737b70"],
@@ -58,6 +62,8 @@
     search: (s) => svg('<circle cx="10.5" cy="10.5" r="6.2"/><path d="m15.5 15.5 4.5 4.5"/>', s),
     close: (s) => svg('<path d="m6 6 12 12M18 6 6 18"/>', s),
     back: (s) => svg('<path d="M15 5.5 8.5 12l6.5 6.5"/>', s),
+    one: (s) => svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>', s),
+    two: (s) => svg('<circle cx="9" cy="8.5" r="3.6"/><path d="M2.5 19.5a6.5 6.5 0 0 1 13 0M15.5 5.2a3.6 3.6 0 0 1 0 6.6M18 14.2a6.5 6.5 0 0 1 3.5 5.3"/>', s),
     note: (s) => svg('<path d="M9 17V6l10-2v11"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>', s),
     vol: (s) => svg('<path fill="currentColor" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.5a3.6 3.6 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/>', s),
   };
@@ -101,7 +107,12 @@
   .mus .tt b, .mus .tt small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mus .tt b { font-size:13.5px; font-weight:600; }
   .mus .tt small { font-size:11.5px; color:var(--muted); }
-  .mus .bar1 { position:absolute; left:0; right:0; top:0; height:104px; padding:12px 18px 0; z-index:2; }
+  .mus { --who:0px; }
+  .mus.has-who { --who:58px; }
+  .mus .who { position:absolute; left:18px; right:18px; top:12px; height:50px; padding:3px; border-radius:25px; background:rgba(0,0,0,.35); border:1px solid #3a4a46; display:flex; gap:3px; z-index:2; }
+  .mus .who button { flex:1 1 0; min-width:0; border-radius:22px; display:flex; align-items:center; justify-content:center; gap:9px; font-size:17px; font-weight:700; color:#a9b3b0; }
+  .mus .who button.on { background:#8fb3ad; color:#10201d; }
+  .mus .bar1 { position:absolute; left:0; right:0; top:var(--who); height:104px; padding:12px 18px 0; z-index:2; }
   .mus .find { position:relative; display:block; margin:0; }
   .mus .find > svg { position:absolute; left:14px; top:12px; color:#93a09d; pointer-events:none; }
   .mus .find input { width:100%; height:42px; border-radius:21px; border:1px solid #333c3a; background:var(--card2); color:#fff; font:inherit; font-size:16px; padding:0 46px 0 42px; outline:none; }
@@ -111,7 +122,7 @@
   .mus .jump { display:flex; gap:4px; margin-top:8px; overflow-x:auto; }
   .mus .jump button { height:36px; padding:0 9px; border-radius:18px; font-size:12.5px; font-weight:600; color:#a9b3b0; white-space:nowrap; flex:none; }
   .mus .jump button.on { background:#2b3d39; color:#fff; }
-  .mus .body { position:absolute; left:0; right:0; top:104px; bottom:0; padding:0 18px 24px; }
+  .mus .body { position:absolute; left:0; right:0; top:calc(104px + var(--who)); bottom:0; padding:0 18px 24px; }
   .mus .sec h3 { margin:0; padding:14px 0 9px; font-size:17px; font-weight:700; display:flex; align-items:baseline; gap:8px; }
   .mus .sec h3 small { font-size:12px; font-weight:500; color:var(--muted); }
   .mus .grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:14px 12px; }
@@ -133,6 +144,12 @@
   .mus .r > button:first-child { flex:1; min-width:0; height:50px; display:flex; align-items:center; gap:10px; text-align:left; }
   .mus .r .pic { width:40px; height:40px; border-radius:7px; flex:none; }
   .mus .r.cur b { color:#a9d0c9; }
+  .mus .rank { display:grid; grid-template-rows:repeat(4,auto); grid-auto-flow:column; grid-auto-columns:344px; gap:0 16px; }
+  .mus .rank .r > button:first-child i { width:25px; flex:none; text-align:right; font-style:normal; font-size:15px; font-weight:700; color:#c9b866; }
+  .mus .opt { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .mus .per { display:flex; margin-left:auto; border-radius:20px; background:rgba(0,0,0,.3); }
+  .mus .per button { height:40px; padding:0 14px; border-radius:20px; font-size:13px; font-weight:600; color:#a9b3b0; white-space:nowrap; }
+  .mus .per button.on { background:#2b3d39; color:#fff; }
   .mus .sub { position:absolute; inset:0; z-index:3; background:var(--cardbg); border-radius:16px; }
   .mus .sub .top { display:flex; align-items:center; gap:8px; height:66px; padding:0 18px; }
   .mus .sub .top .tt b { font-size:17px; font-weight:700; }
@@ -207,10 +224,11 @@
     }
     _libHtml() {
       return `
+          <div class="who" data-k="who" role="group" aria-label="Hvis musik" hidden></div>
           <div class="bar1"><form class="find">${I.search(18)}<input type="search" placeholder="Søg efter sange, kunstnere, playlister, podcasts og radio" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Søg"><button type="button" class="x" data-m="clear" aria-label="Ryd søgning" hidden>${I.close(18)}</button></form>
             <div class="jump">${SECTIONS.map(([k, l]) => `<button data-m="jump" data-v="${k}">${l}</button>`).join("")}</div></div>
           <div class="body scr" data-keep data-k="body">${SECTIONS.map(([k]) => `<section class="sec" data-s="${k}" hidden></section>`).join("")}<div class="msg" data-k="wait">Henter fra Spotify …</div></div>
-          <div class="body scr" data-k="found" style="top:62px" hidden></div>
+          <div class="body scr" data-k="found" style="top:calc(62px + var(--who))" hidden></div>
           <div class="sub" data-k="sub" hidden></div>`;
     }
 
@@ -282,7 +300,8 @@
       const a = this._attr();
       return this._isSonos() ? a.queue_position != null && !this._isRadio(a) : !!((a.supported_features || 0) & 32768);
     }
-    async _svc(domain, service, data) { return this.hass.callService(domain, service, data); }
+    _isConn(id = this._id()) { return id === "connect.computer"; } // computeren, der styres gennem Spotify Connect
+    async _svc(domain, service, data) { if (this._isConn(data?.entity_id)) return this.host._connCall(service, data); return this.hass.callService(domain, service, data); }
     async _try(fn) {
       try { return await fn(); } catch (e) { this.host._toast(e?.message || "Det lykkedes ikke"); }
     }
@@ -292,10 +311,11 @@
     }
 
     update() {
+      this.host._connPoll();
       const h = this.host, id = this._id(), a = this._attr(), st = h.v(id), playing = st === "playing";
       const put = (k, v) => { if (this.k[k].textContent !== v) this.k[k].textContent = v; };
       const can = this._canShuffle(), radio = this._isRadio(a), sta = radio ? this._station(id, a) : null;
-      const name = h._sonosList().find((x) => x.entity === id)?.name;
+      const name = h._speakerList().find((x) => x.entity === id)?.name;
       put("state", `${playing ? "Spiller" : "Pause"}${name ? ` · ${name}` : ""}`);
       put("title", sta?.title || a.media_title || a.media_channel || (a.source === "TV" ? "TV" : "Intet afspilles"));
       put("artist", radio ? [a.media_title, (a.media_artist || "").replace(/^[\s/]+/, "")].filter(Boolean).join(" · ") || "Direkte radio" : a.media_artist || (a.media_channel !== a.media_title && a.media_channel) || (a.media_title ? "" : "Vælg noget til højre"));
@@ -323,7 +343,7 @@
 
       const track = [id, a.media_title, a.media_content_id].join("|");
       if (this.sig.track !== track) { this.sig.track = track; this._marks(); }
-      const q = this._isSonos(id) ? [id, a.queue_size, a.media_playlist, a.media_content_id, a.shuffle].join("|") : "";
+      const q = this._isSonos(id) ? [id, a.queue_size, a.media_playlist, a.media_content_id, a.shuffle].join("|") : id;
       if (this.sig.q !== q) {
         this.sig.q = q;
         clearTimeout(this._qt);
@@ -462,7 +482,7 @@
       this.k.qinfo.textContent = !can ? (n ? "Radio eller tv spiller uden kø" : "") : n ? `${a.queue_position} af ${n}${on ? " · blandet" : ""}` : "";
       this.qEl.innerHTML = n
         ? this.queue.map((x, i) => `<div class="q${i === cur ? " cur" : ""}"><button data-m="qplay" data-v="${i}"><i>${i === cur ? "♪" : i + 1}</i><span class="tt"><b>${esc(x.media_title || "Ukendt")}</b><small>${esc(x.media_artist || "")}</small></span></button>${this.canMove && n > 1 ? `<button class="grip" aria-label="Flyt ${esc(x.media_title)}">${GRIP}</button>` : ""}<button class="x" data-m="qdel" data-v="${i}" aria-label="Fjern ${esc(x.media_title)} fra køen">${I.close(15)}</button></div>`).join("")
-        : `<div class="msg" style="padding:6px 8px">Køen er tom. Tryk på en sang til højre.</div>`;
+        : `<div class="msg" style="padding:6px 8px">${this._isConn() ? "Køen kan ses i Spotify på computeren." : "Køen er tom. Tryk på en sang til højre."}</div>`;
       // Følg sangen, men ikke mens nogen selv ruller i køen
       if (Date.now() - (this._qTouched || 0) > 15000) {
         this.qEl.scrollTop = Math.max(0, (cur - 1) * this.rowH);
@@ -472,53 +492,102 @@
 
     // ================================================================ bibliotek
     _library() {
-      const b = this.host.data.browse || {};
+      const b = this._browse(), who = this._who(), per = this._period(b);
+      this._drawWho();
       const draw = (k, items, html) => {
         // Rækkefølgen følger senest brugt, men flyttes først, næste gang siden åbnes – ikke under fingeren
-        const sig = items.map((x) => uriOf(x) || x.media_content_id || x.title).sort().join();
+        const sig = `${who}|${k === "top" ? per : ""}|` + items.map((x) => uriOf(x) || x.media_content_id || x.title)[k === "top" ? "slice" : "sort"]().join();
         if (this.sig["s" + k] === sig) return;
         this.sig["s" + k] = sig;
         const s = this.root.querySelector(`[data-s="${k}"]`);
         s.hidden = !items.length;
         { const j = this.root.querySelector(`.jump [data-v="${k}"]`); if (j) j.hidden = !items.length; }
-        const x = s.querySelector(".shelf")?.scrollLeft;
+        const x = this._drawnFor === who && s.querySelector(".shelf")?.scrollLeft;
         this.lists[k] = { items };
         s.innerHTML = items.length ? html() : "";
         if (x) s.querySelector(".shelf").scrollLeft = x;
         this._marks();
       };
-      this._accounts(b.accounts || []);
       const head = (k, n) => `<h3>${SECTIONS.find((x) => x[0] === k)[1]}${n ? ` <small>${n}</small>` : ""}</h3>`;
-      for (const k of ["recent", "artists", "albums", "shows", "top"]) draw(k, b[k] || [], () => head(k) + this._shelf(k));
+      for (const k of ["recent", "artists", "albums", "shows"]) draw(k, b[k] || [], () => head(k) + this._shelf(k));
+      draw("top", b[per] || [], () => head("top") + this._ranking(b, per));
       draw("radio", this.stations || [], () => head("radio", `${this.stations.length} stationer`) + this._shelf("radio"));
       draw("playlists", b.playlists || [], () => head("playlists", b.playlists.length) + `<div class="grid">${b.playlists.map((it, i) => this._tile(it, "playlists", i)).join("")}</div>`);
       draw("mood", this.full ? MOODS.map((m) => ({ title: m[0] })) : [], () => head("mood") + `<div class="shelf">${MOODS.map(([t, q, c]) => `<button class="m" style="background:${c}" data-m="mood" data-v="${esc(q)}" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`);
       draw("liked", b.liked || [], () => head("liked", b.liked.length) + `<div style="display:flex;gap:8px;margin-bottom:8px">${this._playBtns("liked")}</div>` + this._rows("liked"));
-      this.k.wait.hidden = !!(b.playlists || this.stations?.length);
+      this._drawnFor = who;
+      const mine = KINDS.some((k) => b[k]?.length);
+      this.k.wait.hidden = who === "main" ? !!(b.playlists || this.stations?.length) : mine;
+      if (who !== "main") this.k.wait.textContent = this.host.data.browse.accounts ? "Kunne ikke hente musikken fra Spotify. Skærmen prøver igen om lidt." : "Henter fra Spotify …";
       if (!this.k.wait.hidden && !this.full && !this.host._browseVia) this.k.wait.textContent = "Kan ikke hente biblioteket. Tilføj Sonos-højttalere, eller log ind på Spotify i Home Assistant.";
       this.root.querySelector(".find").style.visibility = this.full ? "" : "hidden";
       this._spy();
     }
-    // Resten af familiens egne Spotify-konti: hver sin sektion lige efter playlisterne, med mest spillede og playlister
-    _accounts(all) {
-      const accs = all.filter((x) => x.top.length || x.playlists.length);
-      const sig = JSON.stringify(accs.map((x) => [x.id, x.name, x.top.map(uriOf), x.playlists.map(uriOf).sort()]));
-      if (this.sig.accounts === sig) return;
-      this.sig.accounts = sig;
-      this.root.querySelectorAll("[data-acc]").forEach((x) => x.remove());
-      let sec = this.root.querySelector('[data-s="playlists"]'), btn = this.root.querySelector('.jump [data-v="playlists"]');
-      accs.forEach((x, n) => {
-        const k = `acc${n}`, t = `${k}top`, p = `${k}pl`;
-        this.lists[t] = { items: x.top };
-        this.lists[p] = { items: x.playlists };
-        sec.insertAdjacentHTML("afterend", `<section class="sec" data-s="${k}" data-acc>${x.top.length ? `<h3>${esc(owns(x.name))} mest spillede <small>det seneste halve år</small></h3><div style="display:flex;gap:8px;margin-bottom:9px">${this._playBtns(t)}</div>${this._shelf(t)}` : ""}${x.playlists.length ? `<h3>${esc(owns(x.name))} playlister <small>${x.playlists.length}</small></h3><div class="grid">${x.playlists.map((it, i) => this._tile(it, p, i)).join("")}</div>` : ""}</section>`);
-        btn.insertAdjacentHTML("afterend", `<button data-m="jump" data-v="${k}" data-acc>${this._jumpLabel(esc(firstName(x.name)))}</button>`);
-        sec = sec.nextElementSibling;
-        btn = btn.nextElementSibling;
-      });
-      this._marks();
+    // ---- hvis musik: hovedkontoen, en af de andre konti eller alle sammen
+    _pref(key, v) {
+      const m = (this.host._musPref ||= {});
+      if (v !== undefined) {
+        m[key] = v;
+        try { localStorage.setItem(key, v); } catch (e) {}
+      } else if (!(key in m)) {
+        try { m[key] = localStorage.getItem(key); } catch (e) { m[key] = null; }
+      }
+      return m[key];
     }
-    _jumpLabel(name) { return name; }
+    _who() {
+      const w = this._pref(WHO_KEY) || "main", accs = this.host.data.browse?.accounts;
+      if (w === "main" || !accs) return w; // ikke hentet endnu: vent på den valgte i stedet for at vise en andens
+      return accs.length && (w === "all" || accs.some((x) => x.id === w)) ? w : "main";
+    }
+    _browse() {
+      const b = this.host.data.browse || {}, who = this._who();
+      if (who === "main") return b;
+      if (!b.accounts) return {};
+      if (who !== "all") return b.accounts.find((x) => x.id === who);
+      const all = [b, ...b.accounts];
+      if (this._mixOf?.some((x, i) => x !== all[i]) === false && this._mixSig === this._sigOf(all)) return this._mixed;
+      this._mixOf = all;
+      this._mixSig = this._sigOf(all);
+      return (this._mixed = Object.fromEntries(KINDS.map((k) => [k, (/^top/.test(k) ? this._mergeRank : this._mergeTurns)(all.map((x) => x[k] || []))])));
+    }
+    _sigOf(all) { return all.map((x) => KINDS.map((k) => `${x[k]?.length || 0}${uriOf(x[k]?.[0])}`)).join(); }
+    // Skiftevis én fra hver, så begges nyeste står forrest. Det, begge har, kommer kun med én gang
+    _mergeTurns(ls) {
+      const out = [];
+      for (let i = 0; i < Math.max(...ls.map((l) => l.length)); i++) for (const l of ls) if (l[i]) out.push(l[i]);
+      return uniq(out, (x) => uriOf(x) || x.media_content_id);
+    }
+    // Nr. 1 giver 50 point, nr. 50 giver 1. Pointene lægges sammen, så sange, flere hører, rykker op
+    _mergeRank(ls) {
+      const m = new Map();
+      for (const l of ls) l.forEach((x, i) => {
+        const o = m.get(uriOf(x)) || { x, p: 0 };
+        o.p += Math.max(1, 50 - i);
+        m.set(uriOf(x), o);
+      });
+      return [...m.values()].sort((a, b) => b.p - a.p).map((o) => o.x);
+    }
+    _drawWho() {
+      const accs = this.host.data.browse?.accounts || [], who = this._who();
+      const btn = (v, icon, name) => `<button data-m="who" data-v="${esc(v)}" class="${v === who ? "on" : ""}" aria-pressed="${v === who}">${icon}<span class="ellipsis">${esc(name)}</span></button>`;
+      const html = accs.length ? btn("main", I.one(20), firstName(accs[0].main) || "Vores") + accs.map((x) => btn(x.id, I.one(20), firstName(x.name) || "Spotify")).join("") + btn("all", I.two(22), "Fælles") : "";
+      if (this.sig.who === html) return;
+      this.sig.who = html;
+      this.k.who.innerHTML = html;
+      this.k.who.hidden = !html;
+      this.root.classList.toggle("has-who", !!html);
+    }
+
+    // ---- mest spillede som rangliste
+    _period(b) {
+      const p = this._pref(PERIOD_KEY);
+      return PERIODS.some(([k]) => k === p) && b[p]?.length ? p : "top";
+    }
+    _ranking(b, per) {
+      const has = PERIODS.filter(([k]) => b[k]?.length);
+      return `<div class="opt">${this._playBtns("top")}${has.length > 1 ? `<span class="per" role="group" aria-label="Periode">${has.map(([k, t]) => `<button data-m="period" data-v="${k}" class="${k === per ? "on" : ""}" aria-pressed="${k === per}">${t}</button>`).join("")}</span>` : ""}</div>
+        <div class="shelf rank">${this.lists.top.items.map((it, i) => this._row(it, "top", i, i + 1)).join("")}</div>`;
+    }
     _playBtns(list) {
       return `<button class="pb p" data-m="all" data-l="${list}" data-v="0">${I.play(15)} Afspil</button><button class="pb" data-m="all" data-l="${list}" data-v="1">${I.shuffle(16)} Bland</button>`;
     }
@@ -533,9 +602,9 @@
       const direct = isTrack(it) || type(it) === "radio", at = `data-l="${l}" data-v="${i}"`;
       return `<div class="t" data-u="${esc(uriOf(it) || it.media_content_id)}" data-n="${esc(it.title)}"><button data-m="${direct ? "play" : "open"}" ${at}>${this._pic(it, type(it) === "artist" ? "round" : "")}<span class="tt"><b>${esc(it.title)}</b>${it.subtitle ? `<small>${esc(it.subtitle)}</small>` : ""}</span></button>${direct ? "" : `<button class="go" data-m="play" ${at} aria-label="Afspil ${esc(it.title)}"><span>${I.play(15)}</span></button>`}</div>`;
     }
-    _row(it, l, i) {
+    _row(it, l, i, no) {
       const at = `data-l="${l}" data-v="${i}"`;
-      return `<div class="r" data-n="${esc(it.title)}"><button data-m="play" ${at}>${this._pic(it)}<span class="tt"><b>${esc(it.title)}</b><small>${esc(it.subtitle || "")}</small></span></button><button class="x" data-m="more" ${at} aria-label="Mere om ${esc(it.title)}">${I.more(18)}</button></div>`;
+      return `<div class="r" data-n="${esc(it.title)}"><button data-m="play" ${at}>${no ? `<i>${no}</i>` : ""}${this._pic(it)}<span class="tt"><b>${esc(it.title)}</b><small>${esc(it.subtitle || "")}</small></span></button><button class="x" data-m="more" ${at} aria-label="Mere om ${esc(it.title)}">${I.more(18)}</button></div>`;
     }
     // Fremhæv det, der spiller
     _marks() {
@@ -595,6 +664,8 @@
       return this._names[u];
     }
     async _playStation(it) {
+      if (this._isConn()) throw new Error("Radiostationer kan kun spilles i rummene. Vælg et rum først");
+      await this.host._readySpeaker();
       this.run = (this.run || 0) + 1;
       this._newSt = { id: this._id(), t: Date.now(), old: (this._attr().media_content_id || "").split("?")[0], title: it.title, thumbnail: it.thumbnail };
       await this._svc("media_player", "play_media", { entity_id: this._id(), media_content_id: it.media_content_id, media_content_type: it.mime || "music" });
@@ -603,9 +674,9 @@
 
     // ================================================================ afspilning
     _media(it, extra) { return { entity_id: this._id(), media_content_id: it.media_content_id, media_content_type: it.media_content_type, ...extra }; }
-    _shuffleTo(on) {
+    _shuffleTo(on, id = this._id()) {
       (this._want ||= {}).shuffle = { v: on, t: Date.now() };
-      return this._svc("media_player", "shuffle_set", { entity_id: this._id(), shuffle: on });
+      return this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: on });
     }
 
     async _play(l, i) {
@@ -620,7 +691,7 @@
       if (it.account && k === "playlist") return this._playShared(it, this._canShuffle() ? !!this._attr().shuffle : undefined);
       if (!isTrack(it)) return this._playContext(it, { shuffle: this._canShuffle() ? !!this._attr().shuffle : undefined });
       // En sang i en liste: hele listen lægges i køen, og der startes ved sangen
-      if (ctx && this._isSonos()) {
+      if (ctx && (this._isSonos() || this._isConn())) {
         const run = this.run || 0;
         try {
           if (await this._playContext(ctx, { from: it, near: i })) return;
@@ -646,11 +717,16 @@
 
     // Playliste, album eller podcast. shuffle: true/false sætter bland, undefined lader den være
     async _playContext(it, { shuffle, from, near = 0 } = {}) {
+      await this.host._readySpeaker();
       const id = this._id(), run = (this.run = (this.run || 0) + 1);
       this.host._used(uriOf(it));
+      if (this._isConn(id)) {
+        await this.host._connPlay({ context: uriOf(it), offset: from ? uriOf(from) : undefined, shuffle });
+        return true;
+      }
       if (!this._isSonos(id) || (!shuffle && !from)) {
         await this._svc("media_player", "play_media", this._media(it, this._isSonos(id) ? { extra: listName(it) } : {}));
-        if (shuffle != null && run === this.run) await this._shuffleTo(shuffle);
+        if (shuffle != null && run === this.run) await this._shuffleTo(shuffle, id);
         return true;
       }
       // Læg listen i køen med bland slået fra, så pladserne passer. Bland slås først til, når den spiller:
@@ -659,7 +735,7 @@
       if (this.host.a(id, "shuffle")) await this._svc("media_player", "shuffle_set", { entity_id: id, shuffle: false });
       (this._want ||= {}).shuffle = { v: on, t: Date.now() };
       await this._svc("media_player", "clear_playlist", { entity_id: id });
-      await this._svc("media_player", "play_media", this._media(it, { enqueue: "add", extra: listName(it) }));
+      await this._svc("media_player", "play_media", this._media(it, { entity_id: id, enqueue: "add", extra: listName(it) }));
       const q = await this._getQueue(id);
       if (run !== this.run) return true;
       let at = 0;
@@ -670,17 +746,19 @@
         at = hits.sort((x, y) => Math.abs(x - near) - Math.abs(y - near))[0];
       } else at = Math.floor(Math.random() * Math.max(1, q.length));
       await this._svc("sonos", "play_queue", { entity_id: id, queue_position: at });
-      if (on) await this._shuffleTo(true);
+      if (on) await this._shuffleTo(true, id);
       return true;
     }
 
     // Løse sange: den første spiller straks, resten lægges i køen bagefter
     async _playTracks(items, i, shuffle) {
+      await this.host._readySpeaker();
       const id = this._id(), run = (this.run = (this.run || 0) + 1);
       const list = shuffle ? mix(items.filter(isTrack)) : items.slice(i).filter(isTrack);
       if (!list.length) return;
+      if (this._isConn(id)) return void (await this.host._connPlay({ uris: list.slice(0, QUEUE_MAX).map(uriOf), shuffle }));
       await this._svc("media_player", "play_media", this._media(list[0]));
-      if (shuffle != null) await this._shuffleTo(shuffle);
+      if (shuffle != null) await this._shuffleTo(shuffle, id);
       if (!this._isSonos(id)) return;
       for (const x of list.slice(1, QUEUE_MAX)) {
         if (run !== this.run) return; // der er valgt noget andet imens
@@ -688,6 +766,7 @@
       }
     }
     async _enqueue(it, enqueue) {
+      await this.host._readySpeaker();
       const empty = !this.queue.length;
       await this._svc("media_player", "play_media", this._media(it, { enqueue: empty ? "replace" : enqueue }));
       this.host._toast(empty ? `Spiller ${it.title}` : enqueue === "next" ? `${it.title} spiller som den næste` : `${it.title} er lagt i køen`);
@@ -880,13 +959,26 @@
           go(() => this._svc("media_player", "repeat_set", { entity_id: id, repeat: nx }));
           return this.update();
         }
+        case "who": {
+          this._pref(WHO_KEY, v);
+          this.subs = [];
+          this._drawSub();
+          this.input.value = "";
+          this._search("");
+          this._library();
+          return void (this.k.body.scrollTop = this.k.body._top = 0);
+        }
+        case "period":
+          this._pref(PERIOD_KEY, v);
+          this._library();
+          return void (this.root.querySelector('[data-s="top"] .shelf').scrollLeft = 0);
         case "play": return void go(() => this._play(l, +v));
         case "open": return void this._open(this.lists[l].items[+v]);
         case "all": {
           const { items, ctx } = this.lists[l];
           return void go(() => (ctx?.account && type(ctx) === "playlist" ? this._playShared(ctx, v === "1") : ctx ? this._playContext(ctx, { shuffle: v === "1" }) : this._playTracks(items, 0, v === "1")));
         }
-        case "qplay": return void go(() => this._svc("sonos", "play_queue", { entity_id: id, queue_position: +v }));
+        case "qplay": return void go(async () => { await this.host._readySpeaker(); await this._svc("sonos", "play_queue", { entity_id: this._id(), queue_position: +v }); });
         case "qdel":
           return this._qEdit(id, +v, null, () => this._svc("sonos", "remove_from_queue", { entity_id: id, queue_position: +v }));
         case "jump": {

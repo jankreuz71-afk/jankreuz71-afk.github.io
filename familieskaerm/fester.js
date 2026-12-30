@@ -102,6 +102,10 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
 
   const svg = (d, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const I = {
+    pen: svg('<path d="M4.500 19.500l1-4.200L16 4.800a1.800 1.800 0 0 1 2.600 0l.6.6a1.800 1.800 0 0 1 0 2.600L8.700 18.500z"/><path d="m14.200 6.600 3.200 3.200"/>', 20),
+    add: svg('<path d="M12 5v14M5 12h14"/>', 20),
+    team: svg('<circle cx="8.500" cy="8" r="3.300"/><path d="M2.500 19.500c0-3.600 2.600-5.800 6-5.800s6 2.200 6 5.800"/><path d="M15.500 4.900a3.300 3.300 0 0 1 0 6.200M17.500 14c2.500.7 4 2.700 4 5.500"/>', 22),
+    cup: svg('<path d="M7.500 4h9v5.500a4.500 4.500 0 0 1-9 0zM7.500 5.500H4c0 3 1.200 5 3.800 5.300M16.500 5.500H20c0 3-1.200 5-3.800 5.300M12 14v3.500M8.500 20h7M9.500 20c0-1.600 1-2.500 2.500-2.500s2.500.9 2.500 2.500"/>', 22),
     cam: svg('<path d="M4 8h3l1.500-2.500h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>'),
     close: svg('<path d="m6 6 12 12M18 6 6 18"/>', 24),
     bulb: svg('<path d="M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.6.5.9 1.2.9 2h5.4c0-.8.3-1.5.9-2A6 6 0 0 0 12 3.5z"/>'),
@@ -186,19 +190,26 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
   .fst .crew { left:0; top:0; width:1248px; height:176px; padding:18px 22px; }
   .fst .crew h2 { position:absolute; left:22px; top:47px; margin:0; height:36px; display:flex; align-items:center; gap:12px; font-size:25px; line-height:1; font-weight:700; }
   .fst .crew .art { position:absolute; right:18px; top:34px; font-size:92px; line-height:1.15; }
-  .fst .crew .row2 { display:flex; gap:12px; }
+  .fst .crew .row2 { display:flex; align-items:center; gap:4px; position:relative; color:#a9b3b0; }
+  .fst .crew .row2 > svg { position:absolute; left:14px; pointer-events:none; }
   .fst .crew .ns { position:absolute; left:22px; right:142px; top:96px; max-height:72px; display:flex; flex-wrap:wrap; gap:8px 12px; margin-top:10px; }
   .fst .crew .ns.tight { margin-top:0; }
-  .fst .crew .tools { position:absolute; right:142px; top:20px; display:flex; gap:12px; }
+  .fst .crew .tools { position:absolute; right:142px; top:16px; display:flex; align-items:center; gap:4px; padding:4px; border-radius:20px; background:rgba(18,27,25,.95); border:1px solid #42524e; }
+  .fst .crew .tools > .sm { position:relative; margin-left:9px; }
+  .fst .crew .tools > .sm::before { content:""; position:absolute; left:-7px; top:10px; bottom:10px; width:1px; background:#42524e; }
   .fst .crew .n { height:46px; padding:0 6px 0 15px; border-radius:23px; background:rgba(10,14,13,.72); display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; white-space:nowrap; flex:none; }
   .fst .crew .tight .n { height:32px; padding-left:12px; font-size:13.5px; gap:2px; }
   .fst .crew .tight .n em { margin-left:5px; }
   .fst .crew .tight .n button { width:32px; height:32px; }
   .fst .crew .n em { font-style:normal; color:#efe3a6; font-weight:700; }
   .fst .crew .n button { width:38px; height:44px; color:#a9b3b0; font-size:19px; }
-  .fst .crew input { width:200px; flex:none; height:46px; border-radius:23px; border:1px solid #6b7a76; background:rgba(10,14,13,.72); color:#fff; font:inherit; font-size:16px; padding:0 18px; }
+  .fst .crew input { width:190px; flex:none; height:46px; border-radius:16px; border:1px solid transparent; background:#0d1312; color:#fff; font:inherit; font-size:16px; padding:0 14px 0 42px; outline:none; }
+  .fst .crew input:focus { border-color:#8fb3ad; }
   .fst .crew input::placeholder { color:#c3cbc8; }
-  .fst .crew .sm { height:46px; padding:0 16px; border-radius:23px; background:rgba(10,14,13,.72); font-size:14px; font-weight:600; flex:none; }
+  .fst .crew .sm { height:46px; padding:0 15px 0 12px; border-radius:16px; display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; color:#f4f4f5; white-space:nowrap; flex:none; }
+  .fst .crew .sm svg { color:#a9ccc5; }
+  .fst .crew .row2 .sm { background:#4c6964; }
+  .fst .crew .row2 .sm svg { color:#fff; }
   .fst .ts { display:inline-block; padding:5px 16px; border-radius:18px; font-size:17px; font-weight:600; color:#fff; margin-right:9px; }
   .fst .crew h2 .ts { margin:0; height:36px; padding:0 16px; display:flex; align-items:center; }
   .fst .ts b { font-size:19px; margin-left:5px; }
@@ -520,7 +531,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       const crew = this.st.crew, [c1, c2] = x.bg.split(",");
       const T = this._teams();
       if (this._put("crew", `${partyPhoto(x)}<i class="sh"></i><span class="lbl">Selskabslege til ${esc(x.bd ? "fødselsdagen" : x.name.toLowerCase())}</span><h2>${T ? TEAMS.map(([t, c], i) => `<span class="ts" style="background:${c}">${t} <b>${this._teamSum(i)}</b></span>`).join("") : "Hvem er med?"}</h2>
-        <div class="tools"><form class="row2"><input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">Tilføj</button></form>${crew.length > 1 ? `<button type="button" class="sm" data-g="hold">${T ? "Ret hold" : "Lav hold"}</button>` : ""}${crew.length ? `<button type="button" class="sm" data-g="stilling">Stilling</button>` : ""}</div>
+        <div class="tools"><form class="row2">${I.pen}<input name="navn" placeholder="Skriv et navn" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="sm">${I.add}Tilføj</button></form>${crew.length > 1 ? `<button type="button" class="sm" data-g="hold">${I.team}${T ? "Ret hold" : "Lav hold"}</button>` : ""}${crew.length ? `<button type="button" class="sm" data-g="stilling">${I.cup}Stilling</button>` : ""}</div>
         <div class="ns scr">${crew.map((n) => `<span class="n"${T ? ` style="background:${TEAMS[this._team(n)][1]}"` : ""}>${esc(n)}${this._sum(n) ? ` <em>${this._sum(n)}</em>` : ""}<button type="button" data-g="ud" data-v="${esc(n)}" aria-label="Fjern ${esc(n)}">×</button></span>`).join("")}</div>${partyPhoto(x) ? "" : `<div class="art">${x.icon}</div>`}`)) this.k.crew.style.background = `linear-gradient(100deg,${c1},${c2})`;
       this._fitNames();
       const own = this.host._photos?.available;

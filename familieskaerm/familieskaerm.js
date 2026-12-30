@@ -6,7 +6,9 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.37";
+  const VERSION = "1.40";
+
+  const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -137,7 +139,8 @@
     },
 
     // Spotify: entity = Spotify-kontoen. speakers = højttalere (fx Sonos) der afspiller og kan gennemse Spotify.
-    spotify: { entity: "media_player.spotify", sources: [], speakers: [] },
+    // connect: en computer med Spotify-appen, der kan vælges som højttaler. match = en del af dens navn i Spotify
+    spotify: { entity: "media_player.spotify", sources: [], speakers: [], connect: { name: "iMac", match: "imac" } },
 
     shopping: { entity: "todo.shopping_list", recipes_url: null },
 
@@ -2371,14 +2374,16 @@
         this.data.browse.playlists = all;
         this._fsSpotify = true;
         this._schedule();
-        for (const k of ["liked", "albums", "artists", "shows", "recent", "top"]) {
+        const others = this._loadAccounts();
+        for (const k of ["recent", "top", "top_short", "top_long", "liked", "albums", "artists", "shows"]) {
           try {
             this.data.browse[k] = await this._sp("library", { kind: k });
           } catch (e) {
             this.data.browse[k] = this.data.browse[k] || [];
           }
         }
-        await this._loadAccounts();
+        await others;
+        this._schedule();
         return;
       } catch (e) {
         if (this._fsSpotify) return; // midlertidig fejl: behold det, der allerede er hentet
@@ -2424,10 +2429,11 @@
         return;
       }
       const old = this.data.browse.accounts || [];
+      const kinds = ["playlists", "recent", "top", "top_short", "top_long", "liked", "albums", "artists", "shows"];
       this.data.browse.accounts = await Promise.all(list.map(async (acc) => {
-        const get = (kind) => this._sp("library", { kind, account: acc.id }).catch(() => old.find((x) => x.id === acc.id)?.[kind] || []);
-        const [top, playlists] = await Promise.all([get("top"), get("playlists")]);
-        return { ...acc, top, playlists };
+        const o = { ...acc };
+        for (const kind of kinds) o[kind] = await this._sp("library", { kind, account: acc.id }).catch(() => old.find((x) => x.id === acc.id)?.[kind] || []);
+        return o;
       }));
       this._schedule();
     }
@@ -2496,6 +2502,7 @@
     // --- state helpers
     s(id) {
       if (!id) return undefined;
+      if (id === CONN) return this._connState();
       const st = this._hass?.states?.[id];
       // Bilen: Tesla Fleet vækker ikke bilen, og efter en HA-genstart er alt "unknown" til bilen vågner.
       // Vis derfor sidst kendte værdi (gemt på iPad'en) i stedet for tomme felter.
@@ -2585,14 +2592,87 @@
         .map((e) => ({ entity: e.entity_id, name: (this.a(e.entity_id, "friendly_name") || e.entity_id).replace(/^media_player\./, "") }));
       return [...cfgS, ...auto];
     }
+    // ---- computeren (iMac'en) som højttaler gennem Spotify Connect. Den er ikke en Sonos og kan ikke spille i takt med
+    // rummene. Den styres gennem Spotify-kontoen, men kun når kontoen spiller på netop den, ellers ville vi styre en mobil
+    _connPoll() {
+      const c = this.cfg.spotify?.connect;
+      if (!c?.match || this._connOff || !this._hass || Date.now() - (this._connT || 0) < 20000) return;
+      this._connT = Date.now();
+      this._sp("devices").then((l) => {
+        const m = String(c.match).toLowerCase();
+        this._connDev = l.find((d) => d.name.toLowerCase().includes(m)) || null;
+      }, (e) => {
+        if (e?.code === "unknown_command") this._connOff = true; // familie_spotify er ældre end 1.4.0
+      }).then(() => this._drawMusic());
+    }
+    _drawMusic() {
+      const x = this.page === "juke" ? this._juke : this.page === "music" ? this._music : null;
+      if (x?.root?.isConnected) x.update();
+    }
+    _connActive() {
+      const st = this._hass?.states?.[this.cfg.spotify?.entity];
+      return this._connDev && st && st.attributes.source === this._connDev.name ? st : null;
+    }
+    _connState() {
+      if (this._connDev === undefined) return undefined;
+      const st = this._connActive();
+      return st ? { ...st, entity_id: CONN } : { entity_id: CONN, state: this._connDev ? "idle" : "unavailable", attributes: {} };
+    }
+    _connName() { return this.cfg.spotify?.connect?.name || "Computeren"; }
+    _speakerList() {
+      return this._connDev === undefined ? this._sonosList() : [...this._sonosList(), { entity: CONN, name: this._connName() }];
+    }
+    // context = playliste, album, kunstner eller podcast; uris = løse sange; offset = sangen, der startes ved
+    async _connPlay(data = {}) {
+      if (!this._connDev) throw new Error(`Åbn Spotify på ${this._connName()}, og prøv igen`);
+      return this._sp("connect_play", { device: this._connDev.id, ...JSON.parse(JSON.stringify(data)) });
+    }
+    async _connCall(service, data) {
+      if (this._connActive()) return this._hass.callService("media_player", service, { ...data, entity_id: this.cfg.spotify.entity });
+      if (/^media_play(_pause)?$/.test(service)) return this._connPlay();
+      throw new Error(`Start musikken på ${this._connName()} først`);
+    }
     player() {
       const sp = this.cfg.spotify || {};
       const spk = (sp.speakers || []).map((x) => x.entity).filter((e) => this.s(e));
-      if (this.ui.speaker && this.s(this.ui.speaker)) return this.ui.speaker;
-      const playing = spk.find((e) => this.v(e) === "playing");
+      // En højttaler med tv-lyd bruges kun, når man selv har valgt den, mens tv'et var tændt. Ellers afbryder næste sang tv'et
+      const c = this.ui.speaker;
+      if (c && this.s(c)) {
+        if (!this._isTv(c)) this.ui.speakerTv = false;
+        if (!this._isTv(c) || this.ui.speakerTv) return c;
+      }
+      const playing = spk.find((e) => this.v(e) === "playing" && !this._isTv(e));
       if (playing) return (this._lastPlayer = playing);
       // Styr aldrig Spotify-kontoen, når der er højttalere: den følger den mobil, der sidst spillede, og har ingen kø
-      return this._lastPlayer || spk[0] || sp.entity; // bliv ved den højttaler, der lige er sat på pause
+      if (this._lastPlayer && !this._isTv(this._lastPlayer)) return this._lastPlayer; // bliv ved den, der lige er sat på pause
+      return spk.find((e) => !this._isTv(e) && this.v(e) !== "unavailable") || spk[0] || sp.entity;
+    }
+    // Spiller højttaleren lyden fra fjernsynet, selv eller som en del af en gruppe?
+    _isTv(e) {
+      const tv = (x) => this.a(x, "source") === "TV" || /^x-sonos-htastream/.test(this.a(x, "media_content_id") || "");
+      return tv(e) || tv((this.a(e, "group_members") || [])[0]);
+    }
+    _pickSpeaker(e) {
+      this.ui.speaker = e;
+      this.ui.speakerTv = this._isTv(e);
+    }
+    // Kaldes, før der sættes musik på: rummet holdes fast, og er det koblet på et andet rums tv-lyd, tages det ud,
+    // så tv'et spiller videre
+    async _readySpeaker() {
+      const p = this.player(), lead = () => this.a(p, "group_members")?.[0] || p;
+      if (lead() !== p && this._isTv(lead())) {
+        await this._hass.callService("media_player", "unjoin", { entity_id: p });
+        for (let i = 0; i < 30 && lead() !== p; i++) await new Promise((r) => setTimeout(r, 100));
+        if (lead() !== p) throw new Error("Rummet kunne ikke kobles fra tv-lyden. Prøv igen");
+      }
+      this._pickSpeaker(p);
+    }
+    // At koble et rum med tv-lyd på musikken slukker tv-lyden, så det kræver to tryk
+    _tvOk(e) {
+      if (!this._isTv(e) || (this._tvAsk?.e === e && Date.now() - this._tvAsk.t < 6000)) return true;
+      this._tvAsk = { e, t: Date.now() };
+      this._toast(`${this._sonosList().find((x) => x.entity === e)?.name || "Rummet"} spiller tv-lyd. Tryk igen for at skifte til musik`);
+      return false;
     }
 
     // Netto madspild: [{ desc, img, newP, oldP, pct, stock, unit, end }]
@@ -2679,6 +2759,7 @@
       // Tesla: bilen skal være vågen før en kommando. Væk den automatisk og prøv igen, hvis den er offline.
       const cp = this.cfg?.car?.prefix;
       const ids = [].concat(data?.entity_id || []);
+      if (ids[0] === CONN) return this._connCall(service, data).catch((e) => this._toast(e?.message || "Fejl"));
       const isCar = cp && ids.some((i) => String(i).includes(cp)) && !ids.some((i) => /_wake$/.test(i));
       const off = (e) => /online|offline|asleep|sleep|sover|not available|unavailable|timed? ?out/i.test(e?.message || "");
       try {
@@ -4604,8 +4685,10 @@
     _used(uri) {
       if (this._fsSpotify && uri) this._sp("used", { uri }).then(() => ["playlists", "albums", "artists", "shows"].forEach((k) => {
         // flyt straks det brugte forrest, så rækkefølgen passer næste gang listen vises
-        const l = this.data.browse[k], n = (l || []).findIndex((x) => this._spUri(x) === uri);
-        if (n > 0) this.data.browse[k] = [l[n], ...l.slice(0, n), ...l.slice(n + 1)];
+        for (const b of [this.data.browse, ...(this.data.browse.accounts || [])]) {
+          const l = b[k], n = (l || []).findIndex((x) => this._spUri(x) === uri);
+          if (n > 0) b[k] = [l[n], ...l.slice(0, n), ...l.slice(n + 1)];
+        }
       })).catch(() => {});
     }
     // Alle Sonos-højttalere fast i bunden af Spotify-siden: vælg, spil med, lydløs og lydstyrke uden at skifte fane
@@ -4614,25 +4697,46 @@
       const vols = spk.map((x) => this._vol(x.entity));
       const on = this._sonosOn();
       const same = on.every((e) => this._vol(e) === this._vol(on[0]));
-      const allIn = on.every((e) => grp.includes(e));
-      const rnd = "width:38px;height:38px;border-radius:19px;padding:0;flex:none;";
+      const allIn = grp.length > 1 && on.every((e) => grp.includes(e) || this._isTv(e));
+      // Med computeren er der seks felter, så de gøres lidt smallere, for at alle kan ses uden at rulle
+      const six = this._connDev !== undefined, B = six ? 36 : 38;
+      const rnd = `width:${B}px;height:38px;border-radius:19px;padding:0;flex:none;`;
       const tile = (x, i) => {
         const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = vols[i];
         const isM = e === master, inG = grp.includes(e), muted = at.is_volume_muted, off = !st || st.state === "unavailable";
-        const sub = off ? "Ikke på nettet" : isM ? (st.state === "playing" ? "♪ Spiller" : "Valgt") : inG ? "Spiller med" : st.state === "playing" ? `♪ ${esc(at.media_title || "Spiller")}` : "Ledig";
-        return `<div style="flex:1 0 190px;min-width:0;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;position:relative;overflow:hidden;background:var(--cardbg);border:1.5px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.4)" : "#2e3b38"};${off ? "opacity:.45;" : ""}">
+        const sub = off ? "Ikke på nettet" : this._isTv(e) ? "Tv-lyd" : isM ? (st.state === "playing" ? "♪ Spiller" : "Valgt") : inG ? "Spiller med" : st.state === "playing" ? `♪ ${esc(at.media_title || "Spiller")}` : "Ledig";
+        return `<div style="flex:1 0 ${six ? 172 : 190}px;min-width:0;height:108px;box-sizing:border-box;padding:10px ${six ? 9 : 12}px;border-radius:16px;position:relative;overflow:hidden;background:var(--cardbg);border:1.5px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.4)" : "#2e3b38"};${off ? "opacity:.45;" : ""}">
           <div class="between" style="gap:5px"><button data-a="speaker" data-v="${esc(e)}" style="flex:1;min-width:0;height:38px;text-align:left"><div class="ellipsis" style="font-weight:700;font-size:14px">${esc(x.name)}</div><div class="ellipsis" style="font-size:11.5px;color:${inG ? "#a9c7c2" : "#8e8e93"}">${sub}</div></button>
-            ${isM ? "" : `<button data-a="sgroup" data-v="${esc(e)}" class="btn" aria-label="${inG ? "Fjern fra gruppen" : "Spil med"}" style="height:34px;border-radius:17px;padding:0 8px;flex:none;font-size:12px;white-space:nowrap;${inG ? "background:#8b9f96;border-color:#8b9f96;color:#111" : ""}">${inG ? "✓ Med" : "Tilføj"}</button>`}</div>
+            ${isM || master === CONN ? "" : `<button data-a="sgroup" data-v="${esc(e)}" class="btn" aria-label="${inG ? "Fjern fra gruppen" : "Spil med"}" style="height:34px;border-radius:17px;padding:0 8px;flex:none;font-size:12px;white-space:nowrap;${inG ? "background:#8b9f96;border-color:#8b9f96;color:#111" : ""}">${inG ? "✓ Med" : "Tilføj"}</button>`}</div>
           <div class="between" style="margin-top:8px"><button data-a="smute" data-v="${esc(e)}" class="btn" aria-label="Lydløs" style="${rnd}${muted ? "background:#9a676c;border-color:#9a676c;color:#fff" : ""}">${muted ? "🔇" : I.vol(14)}</button>
-            <div class="row" style="gap:4px"><button data-a="svolstep" data-v="${esc(e)}|-5" class="btn" aria-label="Lavere" style="${rnd}font-size:20px">−</button><span style="width:44px;text-align:center;font-weight:700;font-size:14px;${muted ? "color:#8e8e93" : ""}">${vol}%</span><button data-a="svolstep" data-v="${esc(e)}|5" class="btn" aria-label="Højere" style="${rnd}font-size:20px">+</button></div></div>
+            <div class="row" style="gap:${six ? 2 : 4}px"><button data-a="svolstep" data-v="${esc(e)}|-5" class="btn" aria-label="Lavere" style="${rnd}font-size:20px">−</button><span style="width:${six ? 38 : 44}px;text-align:center;font-weight:700;font-size:${six ? 13 : 14}px;${muted ? "color:#8e8e93" : ""}">${vol}%</span><button data-a="svolstep" data-v="${esc(e)}|5" class="btn" aria-label="Højere" style="${rnd}font-size:20px">+</button></div></div>
           <i style="position:absolute;left:0;bottom:0;height:3px;width:${vol}%;background:${muted ? "#5a5a60" : "#8fb3ad"}"></i></div>`;
       };
       return `<div style="position:absolute;left:0;top:540px;width:1248px;height:108px;display:flex;gap:9px;overflow-x:auto">
         ${spk.map(tile).join("")}
-        ${spk.length > 1 ? `<div style="flex:0 0 204px;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;background:var(--cardbg);border:1.5px solid rgba(201,184,102,.45)">
+        ${this._connTile(master)}
+        ${spk.length > 1 ? `<div style="flex:0 0 ${six ? 188 : 204}px;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;background:var(--cardbg);border:1.5px solid rgba(201,184,102,.45)">
           <button data-a="svolsame" class="btn" style="width:100%;height:38px;padding:0;border-radius:19px;font-size:13.5px;white-space:nowrap;${same ? "background:#3a3626;border-color:#6b6238;color:#dedcc3" : "background:#c9b866;border-color:#c9b866;color:#2a2410"}">${same ? "✓ Ens lydstyrke" : "Ens lydstyrke"} · ${this._volSame()}%</button>
           <div class="row" style="gap:6px;margin-top:8px"><button data-a="${allIn ? "sgnone" : "sgall"}" class="btn" style="flex:1;height:38px;padding:0;border-radius:19px;font-size:13px;white-space:nowrap">${allIn ? "Opdel" : "Hele huset"}</button><button data-a="svolallstep" data-v="-5" class="btn" aria-label="Alle lavere" style="${rnd}font-size:20px">−</button><button data-a="svolallstep" data-v="5" class="btn" aria-label="Alle højere" style="${rnd}font-size:20px">+</button></div></div>` : ""}
       </div>`;
+    }
+
+    _connTile(master) {
+      const st = this._connState();
+      if (!st) return "";
+      const isM = master === CONN, off = st.state === "unavailable", on = !!this._connActive(), playing = st.state === "playing", vol = this._vol(CONN);
+      const b = (d, l, t) => `<button data-a="svolstep" data-v="${CONN}|${d}" class="btn" aria-label="${l}" style="width:36px;height:38px;border-radius:19px;padding:0;flex:none;font-size:20px">${t}</button>`;
+      return `<div style="flex:0 0 140px;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;position:relative;overflow:hidden;background:var(--cardbg);border:1.5px solid ${isM ? "#8fb3ad" : "#2e3b38"};${off ? "opacity:.6;" : ""}">
+          <button data-a="speaker" data-v="${CONN}" style="display:block;width:100%;height:38px;text-align:left"><div class="ellipsis" style="font-weight:700;font-size:14px">${esc(this._connName())}</div><div class="ellipsis" style="font-size:11.5px;color:${isM ? "#a9c7c2" : "#8e8e93"}">${off ? "Åbn Spotify på den" : playing ? "♪ Spiller" : isM ? "Valgt" : "Ledig"}</div></button>
+          ${on ? `<div class="between" style="margin-top:8px">${b(-5, "Lavere", "−")}<span style="font-weight:700;font-size:14px">${vol}%</span>${b(5, "Højere", "+")}</div><i style="position:absolute;left:0;bottom:0;height:3px;width:${vol}%;background:#8fb3ad"></i>` : ""}</div>`;
+    }
+    // Kan den vælges nu? Ellers vis hvorfor
+    _connReady() {
+      if (this._connDev) return true;
+      this._connT = 0;
+      this._connPoll();
+      this._toast(`Åbn Spotify på ${this._connName()}. Den kan vælges her kort efter`);
+      return false;
     }
 
     _sonosOn() {
@@ -4646,6 +4750,7 @@
     // Rum, der til- og fravælges hurtigt efter hinanden, samles til ét kald, og kaldene sendes ét ad gangen.
     // Sendes de samtidig, venter Home Assistant på hver sin gruppe, og de fejler efter 30 sekunder
     _sonosGroup(master, list, on) {
+      if (master === CONN || list.includes(CONN)) return this._toast(`${this._connName()} kan ikke spille sammen med rummene. Vælg enten den eller et rum`);
       const w = (this._sgWait ||= new Map());
       list.forEach((e) => w.set(e, { master, on }));
       clearTimeout(this._sgTimer);
@@ -6954,10 +7059,14 @@
         case "smute": this.call("media_player", "volume_mute", { entity_id: v, is_volume_muted: !this.a(v, "is_volume_muted") }); break;
         case "sgroup": {
           const m = this.player(), g = this.a(m, "group_members") || [m];
-          this._sonosGroup(m, [v], !g.includes(v));
+          if (g.includes(v) || this._tvOk(v)) this._sonosGroup(m, [v], !g.includes(v));
           break;
         }
-        case "sgall": { const m = this.player(); this._sonosGroup(m, this._sonosList().map((x) => x.entity).filter((e) => e !== m && this.v(e) !== "unavailable"), true); break; }
+        case "sgall": { // rum med tv-lyd er ikke med
+          const m = this.player();
+          this._sonosGroup(m, this._sonosOn().filter((e) => e !== m && !this._isTv(e)), true);
+          break;
+        }
         case "sgnone": { const m = this.player(); this._sonosGroup(m, (this.a(m, "group_members") || []).filter((e) => e !== m), false); break; }
         case "car_clim": {
           const id = car("climate");
@@ -7348,7 +7457,8 @@
           return;
         }
         case "speaker":
-          this.ui.speaker = v;
+          if (v === CONN && !this._connReady()) break;
+          this._pickSpeaker(v);
           break;
         case "todo_qty": {
           const it = this.data.todo.find((x) => x.uid === v);
