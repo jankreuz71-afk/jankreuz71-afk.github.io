@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.34";
+  const VERSION = "1.35";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2378,6 +2378,7 @@
             this.data.browse[k] = this.data.browse[k] || [];
           }
         }
+        await this._loadAccounts();
         return;
       } catch (e) {
         if (this._fsSpotify) return; // midlertidig fejl: behold det, der allerede er hentet
@@ -2411,6 +2412,24 @@
       } catch (err) {
         console.warn("Familieskærm: spotify browse", err);
       }
+    }
+
+    // Flere i familien kan have deres egen Spotify logget ind i Home Assistant (familie_spotify 1.2)
+    async _loadAccounts() {
+      let list;
+      try {
+        list = await this._sp("accounts");
+      } catch (e) {
+        if (e?.code === "unknown_command") this.data.browse.accounts = [];
+        return;
+      }
+      const old = this.data.browse.accounts || [];
+      this.data.browse.accounts = await Promise.all(list.map(async (acc) => {
+        const get = (kind) => this._sp("library", { kind, account: acc.id }).catch(() => old.find((x) => x.id === acc.id)?.[kind] || []);
+        const [top, playlists] = await Promise.all([get("top"), get("playlists")]);
+        return { ...acc, top, playlists };
+      }));
+      this._schedule();
     }
 
     async _loadSheet() {
