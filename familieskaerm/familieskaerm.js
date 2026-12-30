@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.41";
+  const VERSION = "1.42";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
