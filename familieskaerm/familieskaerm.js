@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.37";
+  const VERSION = "1.38";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2371,14 +2371,16 @@
         this.data.browse.playlists = all;
         this._fsSpotify = true;
         this._schedule();
-        for (const k of ["liked", "albums", "artists", "shows", "recent", "top"]) {
+        const others = this._loadAccounts();
+        for (const k of ["recent", "top", "top_short", "top_long", "liked", "albums", "artists", "shows"]) {
           try {
             this.data.browse[k] = await this._sp("library", { kind: k });
           } catch (e) {
             this.data.browse[k] = this.data.browse[k] || [];
           }
         }
-        await this._loadAccounts();
+        await others;
+        this._schedule();
         return;
       } catch (e) {
         if (this._fsSpotify) return; // midlertidig fejl: behold det, der allerede er hentet
@@ -2424,10 +2426,11 @@
         return;
       }
       const old = this.data.browse.accounts || [];
+      const kinds = ["playlists", "recent", "top", "top_short", "top_long", "liked", "albums", "artists", "shows"];
       this.data.browse.accounts = await Promise.all(list.map(async (acc) => {
-        const get = (kind) => this._sp("library", { kind, account: acc.id }).catch(() => old.find((x) => x.id === acc.id)?.[kind] || []);
-        const [top, playlists] = await Promise.all([get("top"), get("playlists")]);
-        return { ...acc, top, playlists };
+        const o = { ...acc };
+        for (const kind of kinds) o[kind] = await this._sp("library", { kind, account: acc.id }).catch(() => old.find((x) => x.id === acc.id)?.[kind] || []);
+        return o;
       }));
       this._schedule();
     }
@@ -4604,8 +4607,10 @@
     _used(uri) {
       if (this._fsSpotify && uri) this._sp("used", { uri }).then(() => ["playlists", "albums", "artists", "shows"].forEach((k) => {
         // flyt straks det brugte forrest, så rækkefølgen passer næste gang listen vises
-        const l = this.data.browse[k], n = (l || []).findIndex((x) => this._spUri(x) === uri);
-        if (n > 0) this.data.browse[k] = [l[n], ...l.slice(0, n), ...l.slice(n + 1)];
+        for (const b of [this.data.browse, ...(this.data.browse.accounts || [])]) {
+          const l = b[k], n = (l || []).findIndex((x) => this._spUri(x) === uri);
+          if (n > 0) b[k] = [l[n], ...l.slice(0, n), ...l.slice(n + 1)];
+        }
       })).catch(() => {});
     }
     // Alle Sonos-højttalere fast i bunden af Spotify-siden: vælg, spil med, lydløs og lydstyrke uden at skifte fane

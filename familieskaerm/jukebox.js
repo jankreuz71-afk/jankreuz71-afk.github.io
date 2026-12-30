@@ -10,13 +10,13 @@
 
   const TABS = [
     ["recent", "Senest", svg('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', 22)],
+    ["top", "Top", svg('<path d="M4 20v-7h5v7M9.5 20V5h5v15M15 20v-10h5v10M3 20h18"/>', 22)],
     ["radio", "Radio", svg('<rect x="3.5" y="8.5" width="17" height="11" rx="2"/><path d="m7 8.5 9-4.5M13.5 12h4M13.5 15.5h4"/><circle cx="8.5" cy="14" r="2.5"/>', 22)],
     ["playlists", "Playlister", I.note(22)],
     ["mood", "Stemning", svg('<path d="M12 3.5l2.4 5.6 6 .5-4.6 4 1.4 5.9-5.2-3.2-5.2 3.2 1.4-5.9-4.6-4 6-.5z"/>', 22)],
     ["artists", "Kunstnere", svg('<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', 22)],
     ["liked", "Favoritter", svg('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>', 22)],
   ];
-  const PERSON = svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>', 22);
   const BOX = svg('<rect x="6" y="3" width="12" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01" stroke-width="2.6"/>', 17);
 
   // Kabinet, mursten, knapper og papir er billeder renderet fra vores egen 3D-model (mappen jukebox/)
@@ -94,6 +94,19 @@
   .juke .q.cur, .juke .r.cur { background:#ffb547 url("${IMG("papir")}") 0 0/360px 160px; background-blend-mode:multiply; box-shadow:inset 5px 0 0 rgba(150,32,20,.9), inset 0 0 14px rgba(150,70,10,.5), 0 0 12px rgba(255,170,60,.4); }
   .juke .q.cur i, .juke .q.cur b, .juke .r.cur b { color:#8f1510; }
 
+  .juke.has-who { --who:45px; }
+  .juke .who { left:12px; right:12px; top:9px; height:40px; padding:0; gap:5px; border:0; border-radius:0; background:none; }
+  .juke .who button { font-size:14px; gap:6px; border-radius:4px; color:var(--ink); background:url("${IMG("papir")}") 0 0/360px 160px; box-shadow:inset 0 0 13px rgba(110,60,15,.6), 0 2px 4px rgba(0,0,0,.7); }
+  .juke .who button:last-child { border-top-right-radius:22px; }
+  .juke .who button.on { background:url("${IMG("papir")}") 0 0/360px 160px #ffb547; background-blend-mode:multiply; color:#7d1209; box-shadow:inset 0 0 10px rgba(255,235,170,.5), 0 0 14px rgba(255,165,60,.6); }
+  .juke .who svg { width:17px; height:17px; flex:none; }
+  .juke .shelf.rank { grid-auto-columns:262px; gap:0 8px; }
+  .juke .rank .r > button:first-child i { width:18px; font-size:12px; color:#8f1510; }
+  .juke .opt { gap:6px; margin-bottom:7px; }
+  .juke .opt .pb { width:38px; height:34px; padding:0; justify-content:center; font-size:0; gap:0; }
+  .juke .per { background:rgba(0,0,0,.45); }
+  .juke .per button { height:34px; padding:0 9px; font-size:11.5px; color:#cdb391; }
+  .juke .per button.on { background:#5a2413; color:#ffefcc; }
   .juke .bar1 { height:56px; padding:9px 12px 0; }
   /* Nederst: rum til venstre og faner til højre for stjernen */
   .juke .jump, .juke .rooms { position:absolute; top:610px; height:54px; display:flex; gap:5px; margin:0; overflow:visible; visibility:visible !important; }
@@ -102,6 +115,7 @@
   .juke .jump button, .juke .room { flex:1 1 0; min-width:0; height:54px; padding:0 3px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; font-size:11.5px; font-weight:700; line-height:1.15; }
   .juke .rooms .room { font-size:10.5px; line-height:1.05; }
   .juke .jump button { border-radius:4px; color:var(--ink); background:url("${IMG("papir")}") 0 0/360px 160px; box-shadow:inset 0 5px 0 rgba(150,32,20,.88), inset 0 -3px 0 rgba(150,32,20,.8), inset 0 0 14px rgba(110,60,15,.6), 0 3px 7px rgba(0,0,0,.85); }
+  .juke .jump button { font-size:10.5px; letter-spacing:-.2px; padding:0 1px; }
   .juke .jump button:nth-child(even) { background-position:-190px -80px; }
   .juke .jump button.on { background:#ffb547 url("${IMG("papir")}") 0 0/360px 160px; background-blend-mode:multiply; color:#7d1209; box-shadow:inset 0 5px 0 rgba(150,32,20,.9), inset 0 -3px 0 rgba(150,32,20,.85), inset 0 0 10px rgba(255,235,170,.5), 0 3px 7px rgba(0,0,0,.6), 0 0 16px rgba(255,165,60,.6); }
   .juke .find input { height:38px; font-size:14px; padding:0 40px 0 36px; }
@@ -110,7 +124,7 @@
   .juke .find input { background:rgba(0,0,0,.5); border-color:rgba(190,140,80,.5); box-shadow:inset 0 2px 6px #000; color:#fff3dc; }
   .juke .find input:focus { border-color:var(--go); }
   .juke .find input::placeholder { color:#cdb391; }
-  .juke .lib > .body { top:56px; padding:0 12px 16px; }
+  .juke .lib > .body { top:calc(56px + var(--who)); padding:0 12px 16px; }
   .juke .sub .body { top:54px; padding:0 10px 16px; }
   .juke .sub { background:#1a0f0a; }
   .juke .sub .top { height:54px; padding:0 10px; gap:7px; }
@@ -191,10 +205,8 @@
       this.root.append(jump);
       this.root.append(this.k.menu); // menuen skal ligge over fanerne
       this.input.placeholder = "Søg sange, kunstnere, radio";
-      this.k.found.style.top = "56px";
+      this.k.found.style.top = "calc(56px + var(--who))";
     }
-
-    _jumpLabel(name) { return `${PERSON}<span class="ellipsis" style="max-width:100%">${name}</span>`; }
 
     _cover(html) {
       const d = this.root.querySelector(".disc");
