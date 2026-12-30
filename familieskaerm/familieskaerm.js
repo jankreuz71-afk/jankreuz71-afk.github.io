@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.40";
+  const VERSION = "1.41";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -192,7 +192,7 @@
     },
     appliances: {
       dishwasher: "kokken_opvaskemaskine", // prefix for Home Connect-entiteterne
-      vacuum: "vacuum.saros_20_sonic",
+      vacuum: "vacuum.saros_20_sonic", // en Dreame-støvsuger findes automatisk og går forud for denne
       mower: null, // lawn_mower.* – findes automatisk når Navimow-integrationen er installeret
       mower_tracker: "device_tracker.navimow_i",
     },
@@ -4984,30 +4984,31 @@
              ${tog(de("switch") + "power", "⏻ Tænd")}</div>
            ${!on(de("binary_sensor") + "remote_start") && !running ? `<div class="muted" style="font-size:12px;margin-top:10px">Fjernstart skal slås til på maskinen for at kunne starte herfra.</div>` : ""}`;
       // ---------------- robotstøvsuger
-      const V = A.vacuum;
+      const R = this._vacuum();
+      const V = R.id;
       const vp = String(V || "").replace(/^vacuum\./, "");
       const vs = (x) => `sensor.${vp}_${x}`;
       const vb = (x) => `binary_sensor.${vp}_${x}`;
       const vState = val(V);
       const VST = { docked: "I dock", cleaning: "Gør rent", returning: "Kører hjem", idle: "Venter", paused: "Pause", error: "Fejl" };
       const SST = { charging: "Lader", charging_complete: "Fuldt opladet", cleaning: "Gør rent", returning_home: "Kører hjem", idle: "Venter", paused: "Pause", emptying_the_bin: "Tømmer", washing_the_mop: "Vasker moppe", drying_the_mop: "Tørrer moppe" };
-      const batt = parseFloat(val(vs("batteri")));
-      const warn = [
+      const batt = R.dreame ? R.battery : parseFloat(val(vs("batteri")));
+      const warn = R.dreame ? R.warnings : [
         [vb("vandmangel"), "Mangler vand"],
         [vb("dock_beholder_til_snavset_vand"), "Tøm beholder med snavset vand"],
         [vb("dock_beholder_til_rent_vand"), "Fyld rent vand i docken"],
         [vb("dock_rengoringsvaeske"), "Fyld rengøringsvæske"],
       ].filter(([e]) => on(e)).map(([, t]) => t);
       const err = val(vs("vacuum_error"));
-      if (err && !["none", "unknown", "unavailable"].includes(err)) warn.unshift("Fejl: " + err);
+      if (!R.dreame && err && !["none", "unknown", "unavailable"].includes(err)) warn.unshift("Fejl: " + err);
       const cons = [
         ["Hovedbørste", vs("hovedborste_restlevetid"), 300],
         ["Sidebørste", vs("sideborste_restlevetid"), 200],
         ["Filter", vs("filter_restlevetid"), 150],
       ];
-      const modeE = `select.${vp}_rengoringstilstand`;
-      const MODE = { vacuum: "Støvsug", mop: "Mop", vac_and_mop: "Støvsug + mop", vac_followed_by_mop: "Støvsug, så mop" };
-      const fans = { quiet: "Stille", balanced: "Normal", turbo: "Turbo", max: "Max" };
+      const modeE = R.dreame ? R.find("select", "cleaning_mode") : `select.${vp}_rengoringstilstand`;
+      const MODE = R.dreame ? R.modes : { vacuum: "Støvsug", mop: "Mop", vac_and_mop: "Støvsug + mop", vac_followed_by_mop: "Støvsug, så mop" };
+      const fans = R.dreame ? R.fans : { quiet: "Stille", balanced: "Normal", turbo: "Turbo", max: "Max" };
       const fan = this.a(V, "fan_speed");
       // Kortet vises i boksen, mens den er ude at køre. Ellers ligger det bag knappen
       const vMap = !!this._robotsReady() && this._robotRuns("vacuum");
@@ -5015,15 +5016,16 @@
       const vacHtml = !st(V)
         ? `<div class="muted" style="margin-top:14px">Robotstøvsugeren blev ikke fundet.</div>`
         : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(VST[vState] || vState)}</div>
-             <div class="muted" style="font-size:13px">${esc(SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div>${vMap ? `<div style="font-size:44px">🧹</div>` : mapBtn("vacuum")}</div>
+             <div class="muted" style="font-size:13px">${esc(R.dreame ? R.status : SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div>${vMap ? `<div style="font-size:44px">🧹</div>` : mapBtn("vacuum")}</div>
            ${!isNaN(batt) ? bar(batt, batt < 20 ? TONE.high : TONE.low) : ""}
            ${warn.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(185,115,123,.16);color:#e0a3aa;font-size:13px;font-weight:600">⚠ ${warn.map(esc).join(" · ")}</div>` : ""}
-           ${vMap ? this._robotSlot("vacuum", warn.length ? 180 : 226) : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt")))))}${kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>`}
+           ${vMap ? this._robotSlot("vacuum", warn.length ? 180 : 226) : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${R.dreame ? kv("Areal sidst", R.area) + kv("Tid sidst", R.time) : kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt"))))) + kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>`}
            <div class="lbl" style="margin:14px 0 8px">Tilstand</div>
-           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${(this.a(modeE, "options") || []).filter((o) => MODE[o]).map((o) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "select", s: "select_option", x: { entity_id: modeE, option: o } }))}' class="btn" style="height:36px;font-size:12.5px;${val(modeE) === o ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${MODE[o]}</button>`).join("")}</div>
-           <div class="row" style="gap:6px;margin-top:6px">${Object.entries(fans).map(([k, l]) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "vacuum", s: "set_fan_speed", x: { entity_id: V, fan_speed: k } }))}' class="btn" style="flex:1;height:34px;font-size:12px;${fan === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${l}</button>`).join("")}</div>
+           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${(this.a(modeE, "options") || []).filter((o) => MODE[o]).slice(0, 4).map((o) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "select", s: "select_option", x: { entity_id: modeE, option: o } }))}' class="btn" style="height:36px;font-size:12.5px;${val(modeE) === o ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${esc(MODE[o])}</button>`).join("")}</div>
+           <div class="row" style="gap:6px;margin-top:6px">${Object.entries(fans).map(([k, l]) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "vacuum", s: "set_fan_speed", x: { entity_id: V, fan_speed: k } }))}' class="btn" style="flex:1;height:34px;font-size:12px;${fan === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${esc(l)}</button>`).join("")}</div>
            ${vMap ? "" : `<div class="lbl" style="margin:14px 0 4px">Vedligehold</div>`}
-           ${(vMap ? [] : cons)
+           ${(vMap || !R.dreame ? [] : R.wear).map(([n, pct]) => `<div style="margin-top:6px"><div class="between" style="font-size:12.5px"><span>${n}</span><span class="muted">${Math.round(pct)} % tilbage</span></div>${bar(pct, pct < 15 ? TONE.high : pct < 35 ? TONE.over : TONE.low)}</div>`).join("")}
+           ${(vMap || R.dreame ? [] : cons)
              .map(([n, e, max]) => {
                const h = parseFloat(val(e));
                if (isNaN(h)) return "";
@@ -5063,7 +5065,7 @@
              ${mState === "mowing" ? btn("❚❚ Pause", { d: "lawn_mower", s: "pause", x: { entity_id: M } }, true) : btn("▶ Klip", { d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }, true)}
              ${btn("⌂ Dock", { d: "lawn_mower", s: "dock", x: { entity_id: M } })}</div>`;
       const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
-      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
+      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(this.a(V, "friendly_name") || (R.dreame ? "Dreame" : "Roborock")), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
     }
 
     // ---------------- robotter på kort (robotter.js tegner, familie_robotter i Home Assistant leverer)
@@ -5071,7 +5073,54 @@
       return this.cfg.appliances?.mower || Object.keys(this._hass.states).find((e) => e.startsWith("lawn_mower."));
     }
     _robotId(kind) {
-      return kind === "mower" ? this._mowerId() : this.cfg.appliances?.vacuum;
+      return kind === "mower" ? this._mowerId() : this._vacuum().id;
+    }
+    // Støvsugeren. En Dreame (integrationen dreame_vacuum) findes af sig selv; ellers bruges den, der står i opsætningen.
+    // Entiteterne slås op på enhed og oversættelsesnøgle, så navnet og sproget i Home Assistant er ligegyldigt
+    _vacuum() {
+      const H = this._hass, ents = H.entities || {};
+      const id = Object.keys(ents).find((e) => e.startsWith("vacuum.") && ents[e].platform === "dreame_vacuum" && H.states[e]);
+      if (!id) return { id: this.cfg.appliances?.vacuum, dreame: false };
+      const mine = Object.keys(ents).filter((e) => H.states[e] && (e === id || (ents[id].device_id && ents[e].device_id === ents[id].device_id)));
+      const find = (domain, ...keys) => {
+        for (const k of keys) {
+          const own = mine.filter((e) => e.startsWith(domain + "."));
+          const hit = own.find((e) => ents[e].translation_key === k) || own.find((e) => e.endsWith("_" + k) && !e.endsWith("wifi_" + k));
+          if (hit) return hit;
+        }
+        return null;
+      };
+      const NONE = ["", "none", "no_error", "no_warning", "unknown", "unavailable"];
+      const state = (e) => (e && !["unknown", "unavailable"].includes(H.states[e].state) ? H.states[e].state : null);
+      const pretty = (o) => { const t = String(o).replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
+      const text = (e) => (state(e) == null ? "" : H.formatEntityState?.(H.states[e]) || pretty(state(e)));
+      const num = (e) => (e ? parseFloat(H.states[e].state) : NaN);
+      const amount = (e, unit) => (isNaN(num(e)) ? "–" : `${Math.round(num(e))} ${unit}`);
+      const error = find("sensor", "error"), water = find("sensor", "low_water_warning");
+      const warnings = [];
+      if (state(error) && !NONE.includes(state(error).toLowerCase())) warnings.push("Fejl: " + text(error));
+      if (state(water) && !NONE.includes(state(water).toLowerCase())) warnings.push(text(water));
+      for (const [k, name] of [["dirty_water_tank_status", "Snavset vand"], ["clean_water_tank_status", "Rent vand"], ["dust_bag_status", "Støvpose"]]) {
+        const e = find("sensor", k);
+        if (/full|missing|not_installed|empty|low/i.test(state(e) || "")) warnings.push(`${name}: ${text(e).toLowerCase()}`);
+      }
+      const MODES = { sweeping: "Støvsug", mopping: "Mop", sweeping_and_mopping: "Støvsug + mop", mopping_after_sweeping: "Støvsug, så mop" };
+      const FANS = { quiet: "Stille", silent: "Stille", standard: "Normal", strong: "Turbo", turbo: "Max" };
+      const label = (list, names) => Object.fromEntries((list || []).map((o) => [o, names[String(o).toLowerCase()] || pretty(o)]));
+      const battery = num(find("sensor", "battery_level", "battery"));
+      return {
+        id, find, warnings, dreame: true,
+        status: text(find("sensor", "state") || find("sensor", "status")),
+        battery: isNaN(battery) ? parseFloat(H.states[id].attributes.battery_level) : battery,
+        area: amount(find("sensor", "cleaned_area"), "m²"),
+        time: amount(find("sensor", "cleaning_time"), "min"),
+        modes: label(this.a(find("select", "cleaning_mode"), "options"), MODES),
+        fans: label((H.states[id].attributes.fan_speed_list || []).slice(0, 4), FANS),
+        // De tre dele, der først skal skiftes eller renses
+        wear: [["Hovedbørste", "main_brush_left"], ["Sidebørste", "side_brush_left"], ["Filter", "filter_left"], ["Moppe", "mop_pad_left"], ["Sensorer", "sensor_dirty_left"]]
+          .map(([n, k]) => [n, num(find("sensor", k))]).filter(([, p]) => !isNaN(p)).sort((a, b) => a[1] - b[1]).slice(0, 3),
+        map: find("camera", "map"),
+      };
     }
     _robotRuns(kind) {
       return ["cleaning", "mowing", "returning", "paused"].includes(this.v(this._robotId(kind)));
@@ -5083,6 +5132,8 @@
           get hass() { return self._hass; },
           nyt: () => this._schedule(),
           kører: (k) => ["cleaning", "mowing", "returning"].includes(this.v(this._robotId(k))),
+          // Dreame-integrationen tegner selv kortet med robot og rute som et kamerabillede
+          kamera: (k) => { const R = k === "vacuum" && this._vacuum(); return R && R.dreame ? { state: R.map && this._hass.states[R.map] } : null; },
           // Home Assistants eget kortbillede, hvis live-kortet ikke er sat op
           billede: (k) => {
             const own = (this._robotId(k) || "").split(".")[1], id = own && Object.keys(this._hass.states).find((e) => e.startsWith(`image.${own}`)), url = id && this.a(id, "entity_picture");
@@ -5106,13 +5157,15 @@
       const NAMES = { docked: "I dock", cleaning: "Gør rent", mowing: "Klipper", returning: "Kører hjem", idle: "Venter", paused: "Pause", error: "Fejl" };
       const num = (x, unit, dec = 0) => { const n = this.n(x); return n == null ? "–" : `${n.toLocaleString("da-DK", { maximumFractionDigits: dec })} ${unit}`; };
       const live = this._robots?.data(kind);
+      const R = kind === "vacuum" ? this._vacuum() : {};
       const bat = Object.keys(this._hass.states).find((e) => e.startsWith(`sensor.${own}`) && /batter/.test(e));
-      const facts = [["Status", esc(NAMES[st] || st || "–")], ["Batteri", num(bat, "%")]];
-      if (kind === "vacuum") facts.push(["Areal", num(`sensor.${own}_rengoringsareal`, "m²", 1)], ["Tid", num(`sensor.${own}_rengoringstid`, "min")], ["Forløb", num(`sensor.${own}_rengoringsforlob`, "%")]);
+      const facts = [["Status", esc(NAMES[st] || st || "–")], ["Batteri", R.dreame ? (isNaN(R.battery) ? "–" : `${Math.round(R.battery)} %`) : num(bat, "%")]];
+      if (R.dreame) facts.push(["Areal", R.area], ["Tid", R.time]);
+      else if (kind === "vacuum") facts.push(["Areal", num(`sensor.${own}_rengoringsareal`, "m²", 1)], ["Tid", num(`sensor.${own}_rengoringstid`, "min")], ["Forløb", num(`sensor.${own}_rengoringsforlob`, "%")]);
       else facts.push(["Forløb", live?.forloeb != null && st === "mowing" ? `${Math.round(live.forloeb)} %` : "–"], ["Sidst set", live?.set ? `${new Date(live.set * 1000).getDate()}. ${MON3[new Date(live.set * 1000).getMonth()]} kl. ${hhmm(new Date(live.set * 1000))}` : "–"]);
       const d = kind === "vacuum" ? "vacuum" : "lawn_mower", busy = st === "cleaning" || st === "mowing";
       const rooms = kind === "vacuum" ? this._robots?.rum() || [] : [], picked = rooms.filter((r) => r.valgt), choose = kind === "vacuum" && !busy && live;
-      const hint = !choose ? "" : rooms.length < 2 ? "Rumvalg virker, når Roborock-appen har et gemt kort, der er delt i rum." : picked.length ? "" : "Tryk på de rum, der skal gøres rent.";
+      const hint = !choose ? "" : rooms.length < 2 ? "Rumvalg virker, når støvsugerens app har et gemt kort, der er delt i rum." : picked.length ? "" : "Tryk på de rum, der skal gøres rent.";
       const act = (label, s, cls) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d, s, x: { entity_id: id } }))}' class="btn ${cls}" style="height:46px">${label}</button>`;
       return `<div class="overlay"><div class="dialog" style="width:1180px;padding:20px">
         <div class="between" style="margin-bottom:14px"><h3 style="margin:0">${kind === "vacuum" ? "Robotstøvsuger" : "Plæneklipper"} på kort${hint ? ` <span class="muted" style="font-size:14px;font-weight:500;margin-left:12px">${hint}</span>` : ""}</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
@@ -7330,7 +7383,9 @@
           const rooms = this._robots?.rum().filter((r) => r.valgt) || [];
           if (!rooms.length) break;
           try {
-            await this._hass.callService("vacuum", "send_command", { entity_id: this._robotId("vacuum"), command: "app_segment_clean", params: [{ segments: rooms.map((r) => r.id), repeat: 1 }] });
+            const R = this._vacuum();
+            if (R.dreame) await this._hass.callService("dreame_vacuum", "vacuum_clean_segment", { entity_id: R.id, segments: rooms.map((r) => r.id) });
+            else await this._hass.callService("vacuum", "send_command", { entity_id: this._robotId("vacuum"), command: "app_segment_clean", params: [{ segments: rooms.map((r) => r.id), repeat: 1 }] });
             this._robots.vælg(null);
             this._toast(`Støvsugeren gør ${rooms.map((r) => r.navn).join(", ")} rent`);
           } catch (err) {
