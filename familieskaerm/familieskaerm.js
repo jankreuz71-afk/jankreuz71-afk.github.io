@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.42";
+  const VERSION = "1.43";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -5069,7 +5069,7 @@
              ${mState === "mowing" ? btn("❚❚ Pause", { d: "lawn_mower", s: "pause", x: { entity_id: M } }, true) : btn("▶ Klip", { d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }, true)}
              ${btn("⌂ Dock", { d: "lawn_mower", s: "dock", x: { entity_id: M } })}</div>`;
       const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
-      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(this.a(V, "friendly_name") || (R.dreame ? "Dreame" : "Roborock")), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
+      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(R.dreame ? R.name : this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
     }
 
     // ---------------- robotter på kort (robotter.js tegner, familie_robotter i Home Assistant leverer)
@@ -5114,6 +5114,8 @@
       const battery = num(find("sensor", "battery_level", "battery"));
       return {
         id, find, warnings, dreame: true,
+        // Home Assistant sætter enhedens og entitetens navn sammen, og her er de ens: "X60 … X60 …"
+        name: "Dreame " + String(H.states[id].attributes.friendly_name || "").trim().replace(/^(.+?)\s+\1$/, "$1").replace(/^Dreame\s+/i, ""),
         status: text(find("sensor", "state") || find("sensor", "status")),
         battery: isNaN(battery) ? parseFloat(H.states[id].attributes.battery_level) : battery,
         area: amount(find("sensor", "cleaned_area"), "m²"),
