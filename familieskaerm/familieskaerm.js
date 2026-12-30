@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.38";
+  const VERSION = "1.38.1";
 
   // ---------------------------------------------------------------------------
   // Standardopsætning. Overskriv i configuration.yaml (panel_custom.config).
@@ -2591,11 +2591,44 @@
     player() {
       const sp = this.cfg.spotify || {};
       const spk = (sp.speakers || []).map((x) => x.entity).filter((e) => this.s(e));
-      if (this.ui.speaker && this.s(this.ui.speaker)) return this.ui.speaker;
-      const playing = spk.find((e) => this.v(e) === "playing");
+      // En højttaler med tv-lyd bruges kun, når man selv har valgt den, mens tv'et var tændt. Ellers afbryder næste sang tv'et
+      const c = this.ui.speaker;
+      if (c && this.s(c)) {
+        if (!this._isTv(c)) this.ui.speakerTv = false;
+        if (!this._isTv(c) || this.ui.speakerTv) return c;
+      }
+      const playing = spk.find((e) => this.v(e) === "playing" && !this._isTv(e));
       if (playing) return (this._lastPlayer = playing);
       // Styr aldrig Spotify-kontoen, når der er højttalere: den følger den mobil, der sidst spillede, og har ingen kø
-      return this._lastPlayer || spk[0] || sp.entity; // bliv ved den højttaler, der lige er sat på pause
+      if (this._lastPlayer && !this._isTv(this._lastPlayer)) return this._lastPlayer; // bliv ved den, der lige er sat på pause
+      return spk.find((e) => !this._isTv(e) && this.v(e) !== "unavailable") || spk[0] || sp.entity;
+    }
+    // Spiller højttaleren lyden fra fjernsynet, selv eller som en del af en gruppe?
+    _isTv(e) {
+      const tv = (x) => this.a(x, "source") === "TV" || /^x-sonos-htastream/.test(this.a(x, "media_content_id") || "");
+      return tv(e) || tv((this.a(e, "group_members") || [])[0]);
+    }
+    _pickSpeaker(e) {
+      this.ui.speaker = e;
+      this.ui.speakerTv = this._isTv(e);
+    }
+    // Kaldes, før der sættes musik på: rummet holdes fast, og er det koblet på et andet rums tv-lyd, tages det ud,
+    // så tv'et spiller videre
+    async _readySpeaker() {
+      const p = this.player(), lead = () => this.a(p, "group_members")?.[0] || p;
+      if (lead() !== p && this._isTv(lead())) {
+        await this._hass.callService("media_player", "unjoin", { entity_id: p });
+        for (let i = 0; i < 30 && lead() !== p; i++) await new Promise((r) => setTimeout(r, 100));
+        if (lead() !== p) throw new Error("Rummet kunne ikke kobles fra tv-lyden. Prøv igen");
+      }
+      this._pickSpeaker(p);
+    }
+    // At koble et rum med tv-lyd på musikken slukker tv-lyden, så det kræver to tryk
+    _tvOk(e) {
+      if (!this._isTv(e) || (this._tvAsk?.e === e && Date.now() - this._tvAsk.t < 6000)) return true;
+      this._tvAsk = { e, t: Date.now() };
+      this._toast(`${this._sonosList().find((x) => x.entity === e)?.name || "Rummet"} spiller tv-lyd. Tryk igen for at skifte til musik`);
+      return false;
     }
 
     // Netto madspild: [{ desc, img, newP, oldP, pct, stock, unit, end }]
@@ -4619,12 +4652,12 @@
       const vols = spk.map((x) => this._vol(x.entity));
       const on = this._sonosOn();
       const same = on.every((e) => this._vol(e) === this._vol(on[0]));
-      const allIn = on.every((e) => grp.includes(e));
+      const allIn = grp.length > 1 && on.every((e) => grp.includes(e) || this._isTv(e));
       const rnd = "width:38px;height:38px;border-radius:19px;padding:0;flex:none;";
       const tile = (x, i) => {
         const e = x.entity, st = this.s(e), at = st?.attributes || {}, vol = vols[i];
         const isM = e === master, inG = grp.includes(e), muted = at.is_volume_muted, off = !st || st.state === "unavailable";
-        const sub = off ? "Ikke på nettet" : isM ? (st.state === "playing" ? "♪ Spiller" : "Valgt") : inG ? "Spiller med" : st.state === "playing" ? `♪ ${esc(at.media_title || "Spiller")}` : "Ledig";
+        const sub = off ? "Ikke på nettet" : this._isTv(e) ? "Tv-lyd" : isM ? (st.state === "playing" ? "♪ Spiller" : "Valgt") : inG ? "Spiller med" : st.state === "playing" ? `♪ ${esc(at.media_title || "Spiller")}` : "Ledig";
         return `<div style="flex:1 0 190px;min-width:0;height:108px;box-sizing:border-box;padding:10px 12px;border-radius:16px;position:relative;overflow:hidden;background:var(--cardbg);border:1.5px solid ${isM ? "#8fb3ad" : inG ? "rgba(143,179,173,.4)" : "#2e3b38"};${off ? "opacity:.45;" : ""}">
           <div class="between" style="gap:5px"><button data-a="speaker" data-v="${esc(e)}" style="flex:1;min-width:0;height:38px;text-align:left"><div class="ellipsis" style="font-weight:700;font-size:14px">${esc(x.name)}</div><div class="ellipsis" style="font-size:11.5px;color:${inG ? "#a9c7c2" : "#8e8e93"}">${sub}</div></button>
             ${isM ? "" : `<button data-a="sgroup" data-v="${esc(e)}" class="btn" aria-label="${inG ? "Fjern fra gruppen" : "Spil med"}" style="height:34px;border-radius:17px;padding:0 8px;flex:none;font-size:12px;white-space:nowrap;${inG ? "background:#8b9f96;border-color:#8b9f96;color:#111" : ""}">${inG ? "✓ Med" : "Tilføj"}</button>`}</div>
@@ -6959,10 +6992,14 @@
         case "smute": this.call("media_player", "volume_mute", { entity_id: v, is_volume_muted: !this.a(v, "is_volume_muted") }); break;
         case "sgroup": {
           const m = this.player(), g = this.a(m, "group_members") || [m];
-          this._sonosGroup(m, [v], !g.includes(v));
+          if (g.includes(v) || this._tvOk(v)) this._sonosGroup(m, [v], !g.includes(v));
           break;
         }
-        case "sgall": { const m = this.player(); this._sonosGroup(m, this._sonosList().map((x) => x.entity).filter((e) => e !== m && this.v(e) !== "unavailable"), true); break; }
+        case "sgall": { // rum med tv-lyd er ikke med
+          const m = this.player();
+          this._sonosGroup(m, this._sonosOn().filter((e) => e !== m && !this._isTv(e)), true);
+          break;
+        }
         case "sgnone": { const m = this.player(); this._sonosGroup(m, (this.a(m, "group_members") || []).filter((e) => e !== m), false); break; }
         case "car_clim": {
           const id = car("climate");
@@ -7353,7 +7390,7 @@
           return;
         }
         case "speaker":
-          this.ui.speaker = v;
+          this._pickSpeaker(v);
           break;
         case "todo_qty": {
           const it = this.data.todo.find((x) => x.uid === v);
