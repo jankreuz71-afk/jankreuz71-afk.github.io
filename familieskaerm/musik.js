@@ -23,6 +23,10 @@
   const listName = (it) => ({ title: it.title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") });
   const mainArtist = (it) => (type(it) === "artist" ? it.title : (it.subtitle || "").split(", ")[0]);
 
+  // "Anna" → "Annas", "Lars" → "Lars'". Kun fornavnet, så der er plads på knapperne
+  const firstName = (n) => (n || "").trim().split(/\s+/)[0] || "Spotify";
+  const owns = (n) => firstName(n) + (/[sxz]$/i.test(firstName(n)) ? "'" : "s");
+
   const QUEUE_MAX = 100; // så mange løse sange lægges højst i køen ad gangen
   const RADIO_KEY = "fs_radio_brugt";
   const NAME_KEY = "fs_radio_navne";
@@ -483,6 +487,7 @@
         if (x) s.querySelector(".shelf").scrollLeft = x;
         this._marks();
       };
+      this._accounts(b.accounts || []);
       const head = (k, n) => `<h3>${SECTIONS.find((x) => x[0] === k)[1]}${n ? ` <small>${n}</small>` : ""}</h3>`;
       for (const k of ["recent", "artists", "albums", "shows", "top"]) draw(k, b[k] || [], () => head(k) + this._shelf(k));
       draw("radio", this.stations || [], () => head("radio", `${this.stations.length} stationer`) + this._shelf("radio"));
@@ -494,6 +499,26 @@
       this.root.querySelector(".find").style.visibility = this.full ? "" : "hidden";
       this._spy();
     }
+    // Resten af familiens egne Spotify-konti: hver sin sektion lige efter playlisterne, med mest spillede og playlister
+    _accounts(all) {
+      const accs = all.filter((x) => x.top.length || x.playlists.length);
+      const sig = JSON.stringify(accs.map((x) => [x.id, x.name, x.top.map(uriOf), x.playlists.map(uriOf).sort()]));
+      if (this.sig.accounts === sig) return;
+      this.sig.accounts = sig;
+      this.root.querySelectorAll("[data-acc]").forEach((x) => x.remove());
+      let sec = this.root.querySelector('[data-s="playlists"]'), btn = this.root.querySelector('.jump [data-v="playlists"]');
+      accs.forEach((x, n) => {
+        const k = `acc${n}`, t = `${k}top`, p = `${k}pl`;
+        this.lists[t] = { items: x.top };
+        this.lists[p] = { items: x.playlists };
+        sec.insertAdjacentHTML("afterend", `<section class="sec" data-s="${k}" data-acc>${x.top.length ? `<h3>${esc(owns(x.name))} mest spillede <small>det seneste halve år</small></h3><div style="display:flex;gap:8px;margin-bottom:9px">${this._playBtns(t)}</div>${this._shelf(t)}` : ""}${x.playlists.length ? `<h3>${esc(owns(x.name))} playlister <small>${x.playlists.length}</small></h3><div class="grid">${x.playlists.map((it, i) => this._tile(it, p, i)).join("")}</div>` : ""}</section>`);
+        btn.insertAdjacentHTML("afterend", `<button data-m="jump" data-v="${k}" data-acc>${this._jumpLabel(esc(firstName(x.name)))}</button>`);
+        sec = sec.nextElementSibling;
+        btn = btn.nextElementSibling;
+      });
+      this._marks();
+    }
+    _jumpLabel(name) { return name; }
     _playBtns(list) {
       return `<button class="pb p" data-m="all" data-l="${list}" data-v="0">${I.play(15)} Afspil</button><button class="pb" data-m="all" data-l="${list}" data-v="1">${I.shuffle(16)} Bland</button>`;
     }
@@ -592,10 +617,31 @@
         this.host._used(uriOf(it));
         return this._playTracks(s, 0);
       }
+      if (it.account && k === "playlist") return this._playShared(it, this._canShuffle() ? !!this._attr().shuffle : undefined);
       if (!isTrack(it)) return this._playContext(it, { shuffle: this._canShuffle() ? !!this._attr().shuffle : undefined });
       // En sang i en liste: hele listen lægges i køen, og der startes ved sangen
-      if (ctx && this._isSonos() && (await this._playContext(ctx, { from: it, near: i }))) return;
+      if (ctx && this._isSonos()) {
+        const run = this.run || 0;
+        try {
+          if (await this._playContext(ctx, { from: it, near: i })) return;
+        } catch (e) {
+          if (!ctx.account) throw e;
+          if (this.run !== run + 1) return; // der er valgt noget andet imens
+        }
+      }
       return this._playTracks(items, i);
+    }
+
+    // Playlister fra en anden konto end den, Sonos er logget ind på, kan være private. Afviser højttaleren
+    // listen, hentes sangene med ejerens login og lægges i køen én for én
+    async _playShared(it, shuffle) {
+      try {
+        return await this._playContext(it, { shuffle });
+      } catch (e) {
+        const items = await this.host._sp("open", { uri: uriOf(it), account: it.account }).catch(() => []);
+        if (!items.some(isTrack)) throw e;
+        return this._playTracks(items, 0, shuffle);
+      }
     }
 
     // Playliste, album eller podcast. shuffle: true/false sætter bland, undefined lader den være
@@ -714,7 +760,7 @@
           sub.albums = albums;
         } else {
           sub.items = this.full && uri
-            ? await this.host._sp("open", { uri })
+            ? await this.host._sp("open", { uri, ...(it.account ? { account: it.account } : {}) })
             : (await this.hass.callWS({ type: "media_player/browse_media", entity_id: this.host._browseVia, media_content_id: it.media_content_id, media_content_type: it.media_content_type })).children || [];
         }
       } catch (e) {
@@ -838,7 +884,7 @@
         case "open": return void this._open(this.lists[l].items[+v]);
         case "all": {
           const { items, ctx } = this.lists[l];
-          return void go(() => (ctx ? this._playContext(ctx, { shuffle: v === "1" }) : this._playTracks(items, 0, v === "1")));
+          return void go(() => (ctx?.account && type(ctx) === "playlist" ? this._playShared(ctx, v === "1") : ctx ? this._playContext(ctx, { shuffle: v === "1" }) : this._playTracks(items, 0, v === "1")));
         }
         case "qplay": return void go(() => this._svc("sonos", "play_queue", { entity_id: id, queue_position: +v }));
         case "qdel":
