@@ -1,12 +1,12 @@
 /*
  * Familieskærm – Fester
- * Selskabslege (indhold i festlege.js, animationer i festeffekter.js) og på undersiden Planen:
+ * Selskabslege (indhold i festlege.js, animationer i festeffekter.js, stillingen på tv i festtv.js) og på undersiden Planen:
  * Jul, nytår, fødselsdage og årets andre fester: nedtælling, aftenens plan med madtider, lys og musik,
  * sange med tekst, pakkeleg og nedtælling til midnat. Hentes af musik.js og bruges af familieskaerm.js
  * som globalThis.FSFester. Planerne gemmes på Home Assistant-brugeren, så de er ens på alle skærme.
  */
 const hent = (f) => import(new URL(`./${f}?t=${Date.now()}`, import.meta.url).href);
-const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEKTER, Festeffekter }] = await Promise.all([hent("festlege.js"), hent("festeffekter.js")]);
+const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEKTER, Festeffekter }, { FestTV, TVKEY }] = await Promise.all([hent("festlege.js"), hent("festeffekter.js"), hent("festtv.js")]);
 (() => {
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pad = (n) => String(n).padStart(2, "0");
@@ -706,7 +706,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       return `<h2>Stilling</h2>
         ${T ? `<div class="tt">${TEAMS.map(([n, c], i) => `<div style="background:${c}" class="${t[i] > t[1 - i] ? "best" : ""}"><span>${n}</span><b>${t[i]}</b><small>${t[i] > t[1 - i] ? "Fører" : t[i] === t[1 - i] ? "Står lige" : `${t[1 - i] - t[i]} point efter`}${this._bonus(i) || this._twistSum(i) ? `<br>Heraf ${[this._bonus(i) && `${this._bonus(i)} i udligning`, this._twistSum(i) && `${String(this._twistSum(i)).replace("-", "−")} fra twist`].filter(Boolean).join(" og ")}` : ""}</small></div>`).join("")}</div>` : ""}
         <div class="st scr ${T ? "" : "tall"}"><table><thead><tr><th></th><th>Person</th><th>Missioner<small>${POINT.mission} point</small></th><th>Mim<small>${POINT.mim} point</small></th><th>Forbudte ord<small>${POINT.ord} point</small></th>${fix ? "<th>Rettet</th>" : ""}<th>I alt</th><th></th></tr></thead><tbody>${l.map((q) => `<tr class="${top > 0 && q.s === top ? "best" : ""}"><td>${1 + l.filter((o) => o.s > q.s).length}</td><td>${T ? `<i style="background:${TEAMS[this._team(q.n)][1]}"></i>` : ""}${esc(q.n)}</td>${cell(q.p.mission)}${cell(q.p.mim)}${cell(q.p.ord)}${fix ? cell(q.p.ret > 0 ? `+${q.p.ret}` : q.p.ret) : ""}<td><b>${q.s}</b></td><td><button data-g="minus" data-v="${esc(q.n)}" aria-label="Træk et point fra ${esc(q.n)}">−</button><button data-g="plus" data-v="${esc(q.n)}" aria-label="Giv ${esc(q.n)} et point">+</button></td></tr>`).join("")}</tbody></table></div>
-        <div class="btns"><button class="bigb go" data-g="luk">Spil videre</button>${Object.keys(WIPE).map((k) => this._wipeBtn(k)).join("")}</div>`;
+        <div class="btns"><button class="bigb go" data-g="luk">Spil videre</button><button class="bigb" data-g="tv">Vis på tv</button>${Object.keys(WIPE).map((k) => this._wipeBtn(k)).join("")}</div>`;
     }
     // Point kan ikke hentes tilbage, så der skal trykkes to gange på den samme knap
     _wipeBtn(k) { return `<button class="bigb ${this.sure === k ? "sure" : ""}" data-g="nulstil" data-v="${k}">${this.sure === k ? "Tryk igen for at slette" : `Nulstil ${WIPE[k]}`}</button>`; }
@@ -816,11 +816,11 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
         if (g.k === "ord") { g.q = this._draw1("ord", ORD); this._time(); }
       }
       else if (v === "skjul") g.step = 2;
-      else if (v === "svar") g.step = 3;
+      else if (v === "svar") { g.step = 3; if (g.k === "mim") this._mimEnd("y"); }
       else if (v === "klar") { g.step = 2; this._time(); }
-      else if (v === "gættet" && g.k === "mim") { g.step = 3; g.won = true; this._point(g.who, "mim"); if (this.party) this._cheer(); }
-      else if (v === "gættet") { g.score++; if (this.party) this._cheer("drys"); this._point(g.who, "ord"); g.q = this._draw1("ord", ORD); this._streak(true); }
-      else if (v === "spring") { g.q = this._draw1("ord", ORD); this._streak(false); }
+      else if (v === "gættet" && g.k === "mim") { g.step = 3; g.won = true; this._mimEnd("g"); this._point(g.who, "mim"); if (this.party) this._cheer(); }
+      else if (v === "gættet") { g.score++; g.dots = (g.dots || "") + "g"; if (this.party) this._cheer("drys"); this._point(g.who, "ord"); g.q = this._draw1("ord", ORD); this._streak(true); }
+      else if (v === "spring" || v === "forkert") { g.dots = (g.dots || "") + (v === "spring" ? "y" : "r"); g.q = this._draw1("ord", ORD); this._streak(false); }
       else if (v === "fortsæt") { this.fx?.stop(); g.tw = null; g.step = 1; g.end = Date.now() + g.rest; }
       this._draw();
     }
@@ -850,8 +850,31 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       });
     }
     _time() { this._sound(); this.play.end = Date.now() + Math.max(15, this.secs[this.play.k] - (this.play.hind?.less || 0)) * 1000; }
+    // Mim giver ét felt pr. tur: gættet (g), givet op (y) eller tiden gik (r)
+    _mimEnd(c) { this.mims = ((this.mims || "") + c).slice(-12); this._lastTurn("mim", c); }
+    _lastTurn(k, dots) { this.last = { k, who: this.play.who, dots }; }
+    // Sender stillingen til tv'et. Ordet, opgaven og konsekvensens tekst må aldrig komme med her
+    _tv() {
+      const g = this.play || { k: "" }, T = this._teams(), on = this.open === "spil" && !g.demo && POINT[g.k] && (g.step || g.on);
+      // Skærmen til tv'et har ingen point selv og må ikke sende en tom stilling, når nogen kigger på den
+      if (g.demo || !this.st.crew.length || (!this.play && this.open !== "mission")) return;
+      const ph = !on ? "" : !g.step ? "næste" : g.step === "twist" ? "pause" : g.k === "mim" ? ["", "klar", "igang", ""][g.step] : g.step === 1 ? "igang" : "";
+      const total = Math.max(15, (this.secs[g.k] || 0) - (g.hind?.less || 0)) * 1000, w = ph === "pause" ? g.tw : null;
+      const s = {
+        k: POINT[g.k] ? g.k : "", ph, who: g.who || "", team: T && g.who ? this._team(g.who) : null, party: this.party,
+        teams: T && TEAMS.map(([name], i) => ({ name, sum: this._teamSum(i) })),
+        crew: this.st.crew.map((n) => ({ n, s: this._sum(n), t: this._team(n) })).sort((a, b) => b.s - a.s),
+        end: ph === "igang" ? g.end : 0, total, left: ph === "klar" ? total : ph === "pause" && g.k === "ord" ? g.rest : 0,
+        dots: g.k === "mim" ? this.mims || "" : g.dots || "", run: ph === "igang" && this.twist ? g.run || 0 : 0,
+        hit: w ? w.hit.name : "", what: w ? TWIST[this.twist] || "" : "", last: this.last || null,
+      };
+      const sig = JSON.stringify(s);
+      if (sig === this._tvSig) return;
+      this._tvSig = sig;
+      this.hass.callWS({ type: "frontend/set_user_data", key: TVKEY, value: { ...s, at: Date.now() } }).catch(() => { this._tvSig = ""; });
+    }
     // ---- twist, når en spiller er færdig i Mim, og ved tre i træk i Forbudte ord
-    // g.run tæller gættede i træk opad og sprunget over i træk nedad. Ved tre holder uret pause, mens konsekvensen vises
+    // g.run tæller gættede i træk opad og forkerte eller sprunget over i træk nedad. Ved tre holder uret pause, mens konsekvensen vises
     _streak(ok) {
       const g = this.play;
       if (!this.twist) return;
@@ -942,7 +965,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
         ${this._secsHtml()}
         ${g.k === "ord" ? `<div class="len tw"><span>Hjælpeord på kortet<small>${this.help ? "Svært: Fire ekstra ord er også forbudte" : "Let: Kun ordet selv er forbudt"}</small></span>${chip("til", "Til", this.help)}${chip("fra", "Fra", !this.help)}</div>` : ""}
         <h3>${g.k === "ord" ? "Hvad skal der ske ved tre i træk?" : "Hvad skal der ske, hver gang en spiller er færdig?"}</h3>
-        <p style="max-width:none">${g.k === "ord" ? `Tre gættede ord i træk rammer ${this._teams() ? "modstanderholdet" : "de andre"}. Tre gange »Spring over« i træk rammer ${this._teams() ? "spillerens eget hold" : "spilleren selv"}.` : this._teams() ? "Bliver det gættet, rammer det modstanderholdet. Ellers rammer det spillerens eget hold." : "Bliver det gættet, rammer det de andre. Ellers rammer det spilleren selv."}</p>
+        <p style="max-width:none">${g.k === "ord" ? `Tre gættede ord i træk rammer ${this._teams() ? "modstanderholdet" : "de andre"}. Tre gange »Forkert« eller »Spring over« i træk rammer ${this._teams() ? "spillerens eget hold" : "spilleren selv"}.` : this._teams() ? "Bliver det gættet, rammer det modstanderholdet. Ellers rammer det spillerens eget hold." : "Bliver det gættet, rammer det de andre. Ellers rammer det spilleren selv."}</p>
         <div class="twp">${[...Object.entries(TWIST), ["", "Ingenting"]].map(([v, t]) => `<div>${chip(`tw-${v}`, `<b>${t}</b><small>${!v && g.k === "ord" ? "Turen fortsætter uden afbrydelser" : TWTXT[v]}</small>`, this.twist === v)}${v ? `<button class="ex" data-g="spil" data-v="eks-${v}" aria-label="Se eksempel på ${t}">Se eksempel</button>` : ""}</div>`).join("")}</div>
         ${btns(b("go", "Start spillet", 1), this._wipeBtn(g.k))}`;
     }
@@ -1002,8 +1025,8 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       if (g.step === "twist") {
         const html = this._twistHtml(g, b, btns), c = (v, t, on) => `<button data-g="spil" data-v="${v}" class="${on ? "on" : ""}">${t}</button>`;
         const ord = g.k === "ord";
-        if (g.demo) return `<div class="demo"><b>Eksempel: ${TWIST[g.first]}</b>${c("demo1", ord ? "Tre gættet i træk" : "Når det bliver gættet", g.won)}${c("demo0", ord ? "Tre sprunget over i træk" : "Når det ikke bliver gættet", !g.won)}${c("tilbage", "Luk eksemplet")}</div>${html}`;
-        return ord ? `<div class="demo"><b>${g.won ? "Tre gættet i træk!" : "Tre sprunget over i træk"}</b><span>Uret holder pause</span></div>${html}` : html;
+        if (g.demo) return `<div class="demo"><b>Eksempel: ${TWIST[g.first]}</b>${c("demo1", ord ? "Tre gættet i træk" : "Når det bliver gættet", g.won)}${c("demo0", ord ? "Tre ikke gættet i træk" : "Når det ikke bliver gættet", !g.won)}${c("tilbage", "Luk eksemplet")}</div>${html}`;
+        return ord ? `<div class="demo"><b>${g.won ? "Tre gættet i træk!" : "Tre ikke gættet i træk"}</b><span>Uret holder pause</span></div>${html}` : html;
       }
       if (!g.step && !g.on && this.secs[g.k]) return this._setupHtml(g, b, btns);
       const next = this.twist && g.k === "mim" && g.step ? [b("twist", `${TWIST[this.twist]} til ${esc(this._hit().low)}`, 1), b("næste", "Spring over")] : [b("næste", "Næste", 1)];
@@ -1023,8 +1046,8 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
         return `<p>${g.won ? `Gættet!${g.who ? ` ${POINT.mim} point til ${esc(g.who)}${this._teams() ? ` og ${TEAMS[this._team(g.who)][0].toLowerCase()}` : ""}.` : ""}` : "Det var"}</p><div class="word ${g.q.length > 50 ? "long" : ""}">${esc(g.q)}</div>${btns(...next, st, this._wipeBtn("mim"))}`;
       }
       if (g.k === "ord") {
-        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan, før tiden er gået, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}.${this._teams() ? " Kun dit eget hold gætter." : ""}</p>${hind}${info}${btns(b("vis", "Start", 1), this._wipeBtn("ord"))}`;
-        if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div>${this.help ? `<div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>` : ""}${hind}${this.twist ? `<p>${g.run < 0 ? "Sprunget over" : "Gættet"} i træk: ${Math.abs(g.run || 0)} af ${STREAK}</p>` : ""}${btns(b("gættet", "Gættet!", 1), b("spring", "Spring over"))}`;
+        if (!g.step) return `${this._whoTxt(" skal forklare")}<p>Hold skærmen, så kun du kan se den. Forklar så mange ord, du kan, før tiden er gået, uden at sige ordet selv${this.help ? " eller de fire forbudte ord" : ""}. Siger du et forbudt ord, trykkes der på »Forkert«.${this._teams() ? " Kun dit eget hold gætter." : ""}</p>${hind}${info}${btns(b("vis", "Start", 1), this._wipeBtn("ord"))}`;
+        if (g.step === 1) return `<div class="time" data-tid></div><div class="word">${esc(g.q[0])}</div>${this.help ? `<div class="no">${g.q.slice(1).map((w) => `<span>${esc(w)}</span>`).join("")}</div>` : ""}${hind}${this.twist ? `<p>${g.run < 0 ? "Ikke gættet" : "Gættet"} i træk: ${Math.abs(g.run || 0)} af ${STREAK}</p>` : ""}${btns(b("gættet", "Gættet!", 1), b("forkert", "Forkert"), b("spring", "Spring over"))}`;
         return `${this._whoTxt("")}<div class="word">${g.score} ${g.score === 1 ? "rigtigt" : "rigtige"}</div>${g.who && g.score ? `<p>${g.score * POINT.ord} point til ${esc(g.who)}${this._teams() ? ` og ${TEAMS[this._team(g.who)][0].toLowerCase()}` : ""}.</p>` : ""}${btns(...next, st, this._wipeBtn("ord"))}`;
       }
       return `<p>Læs højt, tæl til tre, og peg på samme tid</p><div class="word">${esc(g.q)}</div>${btns(b("næste", "Næste", 1))}`;
@@ -1117,6 +1140,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       else if (g === "fotook") this._pickSave(true);
       else if (g === "fotostd") this._pickSave(false);
       else if (g === "stilling") this._full("stilling");
+      else if (g === "tv") showTv(() => this.hass);
       else if (g === "plus" || g === "minus") { this._point(v, "ret", g === "plus" ? 1 : -1); this._draw(); }
       else if (g === "nulstil") this._wipe(v);
       else if (["sig", "mim", "ord", "hvem"].includes(g)) { this._new(g); this._full("spil"); }
@@ -1195,8 +1219,10 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       this.k.full.hidden = true;
       this.k.full.innerHTML = "";
       this.update();
+      this._tv();
     }
     _draw() {
+      this._tv();
       const el = this.k.full, x = `<button class="x" data-g="luk" aria-label="Luk">${I.close}</button>`;
       if (this.open === "ret") return this._editorDraw();
       if (["spil", "mission", "hold", "stilling", "foto"].includes(this.open)) {
@@ -1236,6 +1262,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
       if (s > 0) return void (e.textContent = mmss(s));
       if (g.step === "twist") { g.tw.late = true; this._alarm(4); return this._draw(); }
       g.step = g.k === "mim" ? 3 : 2;
+      if (g.k === "mim") this._mimEnd("r"); else this._lastTurn("ord", g.dots || "");
       this._alarm(4);
       if (this.party && g.score) {
         // Mange rigtige giver dobbelt fest
@@ -1322,4 +1349,19 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
     }
   }
   globalThis.FSFester = FSFester;
+
+  // Stillingen på tv ligger oven på det hele. /familie#tv åbner den direkte
+  let tv = null;
+  const haHass = () => document.querySelector("home-assistant")?.hass;
+  const showTv = (hass = haHass) => {
+    if (tv) return;
+    tv = new FestTV(hass, Festeffekter, EFFEKTER);
+    tv.onclose = () => { tv = null; if (location.hash === "#tv") history.replaceState(null, "", "#fest"); };
+  };
+  const byHash = () => {
+    if (location.hash !== "#tv") return;
+    if (haHass()?.connection) showTv(); else setTimeout(byHash, 300);
+  };
+  addEventListener("hashchange", byHash);
+  byHash();
 })();

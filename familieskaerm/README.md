@@ -10,7 +10,7 @@ Personlige data (navne, adresser, fødselsdage, entity-opsætning) ligger kun lo
 Kattene på fanen Lys ligger i mappen `katteliv/` med egen vejledning i `katteliv/README.md`. De læser kun tilstande fra Home Assistant og slås fra med `cats: { enabled: false }`.
 
 ## Fester
-Fanen Fester ligger i `fester.js`. Sætninger, missioner og ord til selskabslegene ligger i `festlege.js`, hvor man bare tilføjer flere linjer. Animationerne til Særlig festlige effekter ligger i `festeffekter.js`. Navne på deltagere og madplaner gemmes på Home Assistant-brugeren og aldrig her.
+Fanen Fester ligger i `fester.js`. Sætninger, missioner og ord til selskabslegene ligger i `festlege.js`, hvor man bare tilføjer flere linjer. Animationerne til Særlig festlige effekter ligger i `festeffekter.js`, og stillingen på tv (`/familie#tv`) i `festtv.js`. Navne på deltagere og madplaner gemmes på Home Assistant-brugeren og aldrig her.
 
 Med kameraet på et legekort vælger man et billede med hjerte fra Fotos eller henter et fra enheden, som så lægges i Home Assistants billedarkiv. En fotopakke (.json med { leg: data-adresse }) fordeler sig selv på kortene. Kun billedets adresse og udsnit gemmes på Home Assistant-brugeren; billeder, man selv vælger på skærmen, kommer aldrig i dette repo.
 
