@@ -50,11 +50,15 @@ Fjern igen: slet `packages/familie_robotter.yaml` og genstart. Så vises Home As
 
 Tryk på "Vælg rum" i støvsugerboksen, tryk på rummene på kortet, og tryk "Gør … rent". Rummene og deres navne kommer fra Roborock-appen, som skal have et gemt kort, der er delt i rum. Skærmen sender kommandoen `app_segment_clean` via Home Assistants egen Roborock-integration.
 
+## Dreame-støvsuger
+
+Skærmen finder selv en støvsuger fra integrationen [Dreame Vacuum](https://dv.tasshack.com/) (`dreame_vacuum`) og viser den i stedet for `appliances.vacuum`. Kortet er integrationens eget kamerabillede, så `familie_robotter` bruges kun til plæneklipperen. Rummene kommer fra kameraets `rooms` og `calibration_points`, og rengøring af rum startes med `dreame_vacuum.vacuum_clean_segment`. Vælg kontotypen Dreamehome ved opsætningen; en lokal forbindelse eller Matter giver intet kort.
+
 ## Sådan virker det
 
 | Robot | Hvordan |
 |---|---|
-| Støvsuger | Kortet hentes via den indbyggede Roborock-integration, højst hvert 3. sekund og kun mens nogen ser på det. Home Assistants eget kortbillede står stille, når robotten kører uden et gemt kort; det gør dette ikke. |
+| Støvsuger (Roborock) | Kortet hentes via den indbyggede Roborock-integration, højst hvert 3. sekund og kun mens nogen ser på det. Home Assistants eget kortbillede står stille, når robotten kører uden et gemt kort; det gør dette ikke. |
 | Plæneklipper | Lytter med på Navimow-integrationens forbindelse. Klipperen sender kun sin position, ikke plænens omrids, så plænen tegner sig, efterhånden som den kører. Kanalen er ikke dokumenteret af Segway og kan ændre sig. |
 
 Test: som ovenfor plus `python-roborock==7.26.1 vacuum-map-parser-roborock==0.1.5 navimow-sdk paho-mqtt`.

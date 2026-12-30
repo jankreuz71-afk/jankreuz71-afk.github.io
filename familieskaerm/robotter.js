@@ -2,6 +2,7 @@
  * Familieskærm – Robotter på kort
  * Live-kort over robotstøvsugeren og plæneklipperen på fanen Apparater. Data kommer fra
  * integrationen familie_robotter i Home Assistant; uden den vises støvsugerens seneste kortbillede.
+ * En Dreame-støvsuger klarer sig uden: dens egen integration tegner kortet som et kamerabillede.
  * Indlæses af loader.js og bruges af familieskaerm.js som globalThis.FSRobotter.
  */
 (() => {
@@ -23,6 +24,33 @@
   const streg = (dele) => dele.map((d) => "M" + d.map((p) => `${f(p[0])} ${f(p[1])}`).join("L")).join("");
   const nøgle = (slags) => `fs_robotkort_${slags}`;
 
+  // Dreames kortbillede, omsat til samme form som familie_robotter leverer. Robot, dock og rute er
+  // tegnet i billedet. Rummene får en knap midt i rummet; calibration_points siger, hvor det er
+  const fraKamera = async (state) => {
+    const a = state?.attributes || {};
+    if (!/^\//.test(a.entity_picture || "")) throw new Error("Intet kortbillede");
+    const billede = `${a.entity_picture}${a.entity_picture.includes("?") ? "&" : "?"}t=${Date.now()}`;
+    const foto = new Image();
+    await new Promise((ok, nej) => { foto.onload = ok; foto.onerror = () => nej(new Error("Kortbilledet kunne ikke hentes")); foto.src = billede; });
+    const [p, q, r] = (a.calibration_points || []).map((k) => [+k.vacuum.x, +k.vacuum.y, +k.map.x, +k.map.y]);
+    const det = r ? (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]) : 0;
+    let til = null, enhed = Math.max(foto.naturalWidth, foto.naturalHeight) / 240;
+    if (det) {
+      const led = (i) => [((q[i] - p[i]) * (r[1] - p[1]) - (r[i] - p[i]) * (q[1] - p[1])) / det, ((r[i] - p[i]) * (q[0] - p[0]) - (q[i] - p[i]) * (r[0] - p[0])) / det];
+      const X = led(2), Y = led(3);
+      enhed = Math.sqrt(Math.abs(X[0] * Y[1] - X[1] * Y[0])) * 50 || enhed; // robottens mål er i mm, kortets enhed er 5 cm
+      til = (x, y) => [f((p[2] + X[0] * (x - p[0]) + X[1] * (y - p[1])) / enhed), f((p[3] + Y[0] * (x - p[0]) + Y[1] * (y - p[1])) / enhed)];
+    }
+    const navne = {}, rum = [];
+    for (const [id, o] of Object.entries(a.rooms || {})) {
+      const nr = +(o.id ?? o.room_id ?? id), midt = til && til((+o.x0 + +o.x1) / 2, (+o.y0 + +o.y1) / 2);
+      if (!nr || !midt || midt.some(isNaN)) continue;
+      if (o.name) navne[nr] = String(o.name);
+      rum.push({ id: nr, midt, knap: true });
+    }
+    return { v: billede, rumV: JSON.stringify(rum), billede, ramme: [0, 0, foto.naturalWidth / enhed, foto.naturalHeight / enhed], rum, navne, rute: [], robot: null, dock: null };
+  };
+
   // Henter kun, mens et kort er synligt. Det lille og det store kort deler samme data.
   class Kilde {
     constructor(slags, ejer) {
@@ -35,8 +63,9 @@
       const synlige = () => [...this.kort].some((k) => k.el.isConnected);
       if (synlige() && !document.hidden) {
         try {
+          const kamera = this.ejer.kamera?.(this.slags);
           const v = this.data?.v ? `?v=${this.data.v}` : "";
-          const ny = await this.ejer.hass.callApi("GET", `familie_robotter/${SLAGS[this.slags].api}${v}`);
+          const ny = kamera ? await fraKamera(kamera.state) : await this.ejer.hass.callApi("GET", `familie_robotter/${SLAGS[this.slags].api}${v}`);
           if (!ny.billede && ny.v && ny.v === this.data?.v) Object.assign(ny, { billede: this.data.billede, rum: this.data.rum });
           const før = this.data?.rum?.length;
           Object.assign(this, { data: ny, mangler: false, fejl: 0 });
@@ -133,11 +162,12 @@
     // Rummene kan vælges på det store kort. Valgte rum er guld, også på det lille
     visRum(d) {
       const valgt = this.kilde.ejer.valgt, kvart = this.kvart();
-      const nu = JSON.stringify([d.v, d.navne, [...valgt], kvart]);
+      const nu = JSON.stringify([d.rumV || d.v, d.navne, [...valgt], kvart]);
       if (!d.rum || nu === this.rumNu) return;
       this.rumNu = nu;
       this.rum.replaceChildren(...d.rum.map((r) => {
-        const på = valgt.has(r.id), e = el("path", { d: r.sti, fill: på ? "#a6984f" : "transparent", "fill-opacity": på ? 0.85 : 1 });
+        const på = valgt.has(r.id);
+        const e = r.knap ? this.knap(r, på, kvart) : el("path", { d: r.sti, fill: på ? "#a6984f" : "transparent", "fill-opacity": på ? 0.85 : 1 });
         if (this.stor) { e.dataset.a = "robotroom"; e.dataset.v = r.id; e.style.cursor = "pointer"; }
         return e;
       }));
@@ -146,6 +176,11 @@
         t.textContent = `${valgt.has(r.id) ? "✓ " : ""}${d.navne?.[r.id] || `Rum ${r.id}`}`;
         return t;
       }));
+    }
+
+    knap(r, på, kvart) {
+      const b = this.stor ? Math.max(20, (this.kilde.data.navne[r.id] || `Rum ${r.id}`).length * 4 + 12) : 12, h = this.stor ? 17 : 12;
+      return el("rect", { x: -b / 2, y: -h / 2, width: b, height: h, rx: h / 2, transform: `translate(${r.midt[0]} ${r.midt[1]}) rotate(${-kvart * 90})`, fill: på ? "#a6984f" : "#22302e", "fill-opacity": på ? 0.95 : this.stor ? 0.78 : 0 });
     }
 
     // Zoom ind på det, der er på kortet, og drej det, som brugeren har valgt
