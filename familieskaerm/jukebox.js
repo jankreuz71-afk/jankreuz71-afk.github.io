@@ -102,6 +102,7 @@
   .juke .jump button, .juke .room { flex:1 1 0; min-width:0; height:54px; padding:0 3px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; font-size:11.5px; font-weight:700; line-height:1.15; }
   .juke .rooms .room { font-size:10.5px; line-height:1.05; }
   .juke .jump button { border-radius:4px; color:var(--ink); background:url("${IMG("papir")}") 0 0/360px 160px; box-shadow:inset 0 5px 0 rgba(150,32,20,.88), inset 0 -3px 0 rgba(150,32,20,.8), inset 0 0 14px rgba(110,60,15,.6), 0 3px 7px rgba(0,0,0,.85); }
+  .juke .jump:has([data-acc]) button { font-size:10.5px; letter-spacing:-.2px; padding:0 1px; }
   .juke .jump button:nth-child(even) { background-position:-190px -80px; }
   .juke .jump button.on { background:#ffb547 url("${IMG("papir")}") 0 0/360px 160px; background-blend-mode:multiply; color:#7d1209; box-shadow:inset 0 5px 0 rgba(150,32,20,.9), inset 0 -3px 0 rgba(150,32,20,.85), inset 0 0 10px rgba(255,235,170,.5), 0 3px 7px rgba(0,0,0,.6), 0 0 16px rgba(255,165,60,.6); }
   .juke .find input { height:38px; font-size:14px; padding:0 40px 0 36px; }
