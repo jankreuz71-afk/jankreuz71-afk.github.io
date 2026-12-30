@@ -195,6 +195,7 @@ const [{ SIG, HOW, MISSION, MIM, ORD, HVEM, STRAF, HAEVN, HIND, SKAAL }, { EFFEK
   .fst .crew .ns { position:absolute; left:22px; right:142px; top:96px; max-height:72px; display:flex; flex-wrap:wrap; gap:8px 12px; margin-top:10px; }
   .fst .crew .ns.tight { margin-top:0; }
   .fst .crew .tools { position:absolute; right:142px; top:16px; display:flex; align-items:center; gap:4px; padding:4px; border-radius:20px; background:rgba(18,27,25,.95); border:1px solid #42524e; }
+  .fst .crew .ph ~ .tools { right:16px; }
   .fst .crew .tools > .sm { position:relative; margin-left:9px; }
   .fst .crew .tools > .sm::before { content:""; position:absolute; left:-7px; top:10px; bottom:10px; width:1px; background:#42524e; }
   .fst .crew .n { height:46px; padding:0 6px 0 15px; border-radius:23px; background:rgba(10,14,13,.72); display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; white-space:nowrap; flex:none; }
