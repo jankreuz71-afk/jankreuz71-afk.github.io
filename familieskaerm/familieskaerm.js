@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.43";
+  const VERSION = "1.44";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -1833,6 +1833,7 @@
         if (t?.dataset?.prev && ["event", "evedit"].includes(t.form?.dataset.f)) this._editFollow(t);
         if (t?.name === "type" && t.form) this._vacPick(t.form);
         if (t?.name === "scope" || t?.name === "cal") { const b = t.form?.querySelector('[data-a="evdel"]'); if (b) { delete b.dataset.ask; b.textContent = "🗑 Slet"; } }
+        if (t?.dataset?.ch === "vptime") { t.blur(); this._vacPlanSet("time", t.value); this._render(); }
         if (t?.dataset?.ch === "hptime") { t.blur(); this._hpEdit("time", t.dataset.v, t.value); this._render(); }
         if (t?.dataset?.ch === "lset") {
           this._sliding = false;
@@ -2950,6 +2951,7 @@
       else if (this.ui.dialog === "netto") html = this.vNetto();
       else if (this.ui.dialog === "sportfav") html = this.vSportFav();
       else if (this.ui.dialog === "robotmap") html = this.vRobotMap();
+      else if (this.ui.dialog === "vplans") html = this.vVacPlans();
       else if (this.ui.dialog === "hpplan") html = this.vPumpDialog();
       this._swap(ov, html, this.saver ? "saver" : this.ui.dialog);
       this._robotFill(ov);
@@ -5014,6 +5016,7 @@
       const MODE = R.dreame ? R.modes : { vacuum: "Støvsug", mop: "Mop", vac_and_mop: "Støvsug + mop", vac_followed_by_mop: "Støvsug, så mop" };
       const fans = R.dreame ? R.fans : { quiet: "Stille", balanced: "Normal", turbo: "Turbo", max: "Max" };
       const fan = this.a(V, "fan_speed");
+      const planned = R.dreame ? this._vacPlans().filter((p) => p.on).length : 0;
       // Kortet vises i boksen, mens den er ude at køre. Ellers ligger det bag knappen
       const vMap = !!this._robotsReady() && this._robotRuns("vacuum");
       const mapBtn = (k) => (this._robotsReady() ? `<button data-a="robotmap" data-v="${k}" class="btn" style="height:44px;padding:0 16px;font-size:13.5px">${k === "vacuum" ? "Vælg rum" : "Vis kort"}</button>` : "");
@@ -5024,7 +5027,7 @@
            ${!isNaN(batt) ? bar(batt, batt < 20 ? TONE.high : TONE.low) : ""}
            ${warn.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(185,115,123,.16);color:#e0a3aa;font-size:13px;font-weight:600">⚠ ${warn.map(esc).join(" · ")}</div>` : ""}
            ${vMap ? this._robotSlot("vacuum", warn.length ? 180 : 226) : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${R.dreame ? kv("Areal sidst", R.area) + kv("Tid sidst", R.time) : kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt"))))) + kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>`}
-           <div class="lbl" style="margin:14px 0 8px">Tilstand</div>
+           ${R.dreame ? `<div class="between" style="margin:8px 0 6px"><span class="lbl">Tilstand</span><button data-a="vplans" class="btn" style="height:34px;padding:0 12px;font-size:12.5px">Tidsplan${planned ? ` · ${planned} aktiv${planned === 1 ? "" : "e"}` : ""}</button></div>` : `<div class="lbl" style="margin:14px 0 8px">Tilstand</div>`}
            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${(this.a(modeE, "options") || []).filter((o) => MODE[o]).slice(0, 4).map((o) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "select", s: "select_option", x: { entity_id: modeE, option: o } }))}' class="btn" style="height:36px;font-size:12.5px;${val(modeE) === o ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${esc(MODE[o])}</button>`).join("")}</div>
            <div class="row" style="gap:6px;margin-top:6px">${Object.entries(fans).map(([k, l]) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "vacuum", s: "set_fan_speed", x: { entity_id: V, fan_speed: k } }))}' class="btn" style="flex:1;height:34px;font-size:12px;${fan === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${esc(l)}</button>`).join("")}</div>
            ${vMap ? "" : `<div class="lbl" style="margin:14px 0 4px">Vedligehold</div>`}
@@ -5157,6 +5160,114 @@
         const el = this._robotsReady()?.element(box.dataset.robot, box.dataset.big === "1");
         if (el) box.replaceChildren(el);
       });
+    }
+    // ---------------- støvsugerens tidsplaner. Hver plan er en automation i Home Assistant (id fs_stov_…),
+    // så den kører, selv om skærmen er slukket. Planen ligger også i "variables", så den kan rettes igen
+    _vacPlans() {
+      return Object.values(this._hass.states)
+        .filter((st) => st.entity_id.startsWith("automation.") && String(st.attributes.id || "").startsWith("fs_stov_"))
+        .map((st) => ({ id: st.attributes.id, entity: st.entity_id, name: String(st.attributes.friendly_name || "").replace(/^Støvsuger:\s*/, ""), on: st.state === "on" }))
+        .sort((a, b) => a.name.localeCompare(b.name, "da"));
+    }
+    _vacRooms() {
+      const rooms = this.a(this._vacuum().map, "rooms") || {};
+      return Object.entries(rooms).map(([k, o]) => ({ id: +(o.id ?? o.room_id ?? k), name: String(o.name || `Rum ${k}`) })).filter((o) => o.id).sort((a, b) => a.name.localeCompare(b.name, "da"));
+    }
+    _vacPlanNew() {
+      const R = this._vacuum(), modes = Object.keys(R.modes || {}), fans = Object.keys(R.fans || {});
+      const mode = this.v(R.find("select", "cleaning_mode")), fan = this.a(R.id, "fan_speed");
+      return { id: null, time: "10:00", days: ["mon", "tue", "wed", "thu", "fri"], rooms: [], mode: modes.includes(mode) ? mode : modes[0], fan: fans.includes(fan) ? fan : fans[0] };
+    }
+    _vacPlanConfig(p) {
+      const R = this._vacuum(), days = WDAYS.map(([k]) => k).filter((k) => p.days.includes(k)), key = days.join(",");
+      const dayText = days.length === 7 ? "hver dag" : key === "mon,tue,wed,thu,fri" ? "hverdage" : key === "sat,sun" ? "weekend" : WDAYS.filter(([k]) => days.includes(k)).map(([, n]) => n).join(" ");
+      const known = this._vacRooms(), names = p.rooms.map((id) => known.find((o) => o.id === id)?.name || p.names?.[id] || `Rum ${id}`);
+      const modeE = R.find("select", "cleaning_mode"), actions = [];
+      if (p.mode && modeE) actions.push({ action: "select.select_option", target: { entity_id: modeE }, data: { option: p.mode } }, { delay: { seconds: 3 } });
+      if (p.fan) actions.push({ action: "vacuum.set_fan_speed", target: { entity_id: R.id }, data: { fan_speed: p.fan }, continue_on_error: true }, { delay: { seconds: 3 } });
+      actions.push(p.rooms.length ? { action: "dreame_vacuum.vacuum_clean_segment", target: { entity_id: R.id }, data: { segments: p.rooms } } : { action: "vacuum.start", target: { entity_id: R.id } });
+      return {
+        alias: `Støvsuger: kl. ${p.time.replace(":", ".")} ${dayText} · ${names.length ? names.join(", ") : "Hele huset"}`,
+        description: "Oprettet fra familieskærmen. Ret den på skærmen under Apparater > Tidsplan",
+        variables: { fs_plan: { time: p.time, days, rooms: p.rooms, names: Object.fromEntries(p.rooms.map((id, i) => [id, names[i]])), mode: p.mode || null, fan: p.fan || null } },
+        triggers: [{ trigger: "time", at: p.time + ":00" }],
+        // Er den allerede i gang, sat på pause eller i fejl, springes turen over
+        conditions: [...(days.length === 7 ? [] : [{ condition: "time", weekday: days }]), { condition: "state", entity_id: R.id, state: ["docked", "idle", "returning"] }],
+        actions,
+        mode: "single",
+      };
+    }
+    async _vacPlanOpen(id) {
+      this.ui.vplanAsk = false;
+      if (!id) return void (this.ui.vplan = this._vacPlanNew());
+      try {
+        const c = await this._hass.callApi("GET", `config/automation/config/${id}`), p = c.variables?.fs_plan;
+        if (!p) throw new Error("planen er ændret uden for skærmen");
+        this.ui.vplan = { id, time: p.time, days: p.days || [], rooms: p.rooms || [], names: p.names, mode: p.mode, fan: p.fan };
+      } catch (err) {
+        this._toast("Planen kunne ikke åbnes: " + (err.body?.message || err.message || "fejl"));
+      }
+    }
+    async _vacPlanSave() {
+      const p = this.ui.vplan;
+      if (!p || this.ui.vplanBusy) return;
+      if (!p.days.length) return void this._toast("Vælg mindst én dag");
+      if (!/^\d\d:\d\d$/.test(p.time || "")) return void this._toast("Vælg et tidspunkt");
+      this.ui.vplanBusy = true;
+      try {
+        await this._hass.callApi("POST", `config/automation/config/${p.id || "fs_stov_" + Date.now()}`, this._vacPlanConfig(p));
+        this.ui.vplan = null;
+        this._toast("Tidsplanen er gemt");
+      } catch (err) {
+        this._toast("Kunne ikke gemme: " + (err.body?.message || err.message || "kræver en administrator-bruger"));
+      }
+      this.ui.vplanBusy = false;
+    }
+    async _vacPlanDelete() {
+      if (!this.ui.vplanAsk) return void (this.ui.vplanAsk = true);
+      try {
+        await this._hass.callApi("DELETE", `config/automation/config/${this.ui.vplan.id}`);
+        this.ui.vplan = null;
+        this._toast("Tidsplanen er slettet");
+      } catch (err) {
+        this._toast("Kunne ikke slette: " + (err.body?.message || err.message || "kræver en administrator-bruger"));
+      }
+      this.ui.vplanAsk = false;
+    }
+    _vacPlanSet(what, x) {
+      const p = this.ui.vplan;
+      if (!p) return;
+      this.ui.vplanAsk = false;
+      const flip = (list, k) => (list.includes(k) ? list.filter((y) => y !== k) : [...list, k]);
+      if (what === "day") p.days = flip(p.days, x);
+      else if (what === "days") p.days = x.split(",");
+      else if (what === "room") p.rooms = x === "" ? [] : flip(p.rooms, +x);
+      else p[what] = x;
+    }
+    vVacPlans() {
+      const R = this._vacuum(), plans = this._vacPlans(), p = this.ui.vplan;
+      const chip = (what, x, label, on, extra = "") => `<button type="button" data-a="vplanset" data-v="${what}" data-x="${esc(String(x))}" class="btn" style="height:42px;padding:0 14px;font-size:13.5px;${on ? "background:var(--accent);border-color:var(--accent);color:#fff;" : ""}${extra}">${esc(label)}</button>`;
+      const row = (title, body) => `<div class="lbl" style="margin:16px 0 8px">${title}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${body}</div>`;
+      const list = plans.map((o) => `<div class="tile" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:8px;${p?.id === o.id ? "outline:2px solid var(--accent)" : ""}">
+          <button type="button" data-a="vplanopen" data-v="${esc(o.id)}" style="flex:1;min-width:0;min-height:44px;text-align:left;font-size:14px;line-height:1.35;${o.on ? "" : "opacity:.5"}">${esc(o.name)}</button>
+          <button type="button" data-a="toggle" data-e="${esc(o.entity)}" class="btn ${o.on ? "c-up sel" : ""}" style="height:42px;padding:0 12px;font-size:12.5px">${o.on ? "Aktiv" : "Pause"}</button></div>`).join("");
+      const rooms = this._vacRooms();
+      const editor = !p
+        ? `<div class="muted" style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;line-height:1.5">${plans.length ? "Tryk på en plan for at rette den,<br>eller lav en ny." : "Lav den første plan med knappen Ny plan."}</div>`
+        : `<div class="row" style="gap:12px;align-items:center"><input type="time" data-ch="vptime" value="${esc(p.time)}" style="width:150px;margin:0">
+             ${chip("days", "mon,tue,wed,thu,fri", "Hverdage", false)}${chip("days", "sat,sun", "Weekend", false)}${chip("days", WDAYS.map(([k]) => k).join(","), "Hver dag", false)}</div>
+           ${row("Dage", WDAYS.map(([k, n]) => chip("day", k, n, p.days.includes(k), "flex:1;padding:0")).join(""))}
+           ${row("Rum", chip("room", "", "Hele huset", !p.rooms.length) + rooms.map((o) => chip("room", o.id, o.name, p.rooms.includes(o.id))).join(""))}
+           ${row("Tilstand", Object.entries(R.modes || {}).map(([k, n]) => chip("mode", k, n, p.mode === k)).join(""))}
+           ${row("Sugestyrke", Object.entries(R.fans || {}).map(([k, n]) => chip("fan", k, n, p.fan === k)).join(""))}
+           <div class="row" style="gap:8px;margin-top:22px"><button type="button" data-a="vplansave" class="btn primary c-up sel" style="flex:1;height:48px">${p.id ? "Gem ændringer" : "Gem plan"}</button>
+             <button type="button" data-a="vplanopen" data-v="-" class="btn" style="height:48px;padding:0 18px">Fortryd</button>
+             ${p.id ? `<button type="button" data-a="vplandel" class="btn c-down" style="height:48px;padding:0 18px">${this.ui.vplanAsk ? "Tryk igen for at slette" : "Slet"}</button>` : ""}</div>`;
+      return `<div class="overlay"><div class="dialog" style="width:1100px;padding:20px">
+        <div class="between" style="margin-bottom:14px"><h3 style="margin:0">Støvsugerens tidsplan</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
+        <div style="display:grid;grid-template-columns:360px 1fr;gap:24px;height:590px"><div style="display:flex;flex-direction:column;min-height:0"><div style="flex:1;overflow:auto;padding:2px">${list || `<div class="muted" style="font-size:14px;padding:6px 0">Ingen planer endnu.</div>`}</div>
+          <button type="button" data-a="vplanopen" data-v="" class="btn" style="height:48px;margin-top:10px">＋ Ny plan</button></div>
+        <div style="overflow:auto;padding:2px">${editor}</div></div></div></div>`;
     }
     vRobotMap() {
       const kind = this.ui.robot === "mower" ? "mower" : "vacuum", id = this._robotId(kind), st = this.v(id), own = (id || "").split(".")[1];
@@ -7376,6 +7487,23 @@
           break;
         case "hpsave":
           await this._hpSave();
+          break;
+        case "vplans":
+          this.ui.vplan = null;
+          this.ui.dialog = "vplans";
+          break;
+        case "vplanopen":
+          if (v === "-") this.ui.vplan = null;
+          else await this._vacPlanOpen(v);
+          break;
+        case "vplanset":
+          this._vacPlanSet(v, el.dataset.x);
+          break;
+        case "vplansave":
+          await this._vacPlanSave();
+          break;
+        case "vplandel":
+          await this._vacPlanDelete();
           break;
         case "robotmap":
           this.ui.robot = v;
