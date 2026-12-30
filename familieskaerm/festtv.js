@@ -67,7 +67,7 @@ const CSS = `
   .p .leg { font-size:36px; height:54px; } .p .next { font-size:46px; flex-wrap:wrap; gap:0 40px; padding:26px 44px; }
   .p .wait { font-size:46px; } .p .wait h2 { font-size:96px; }
   .wait button { font:600 36px Poppins,sans-serif; color:#14191a; background:#dcc76a; border:0; border-radius:24px; padding:22px 48px; margin-top:20px; cursor:pointer; }
-  .share { position:absolute; inset:0; background:#0d1618fa; display:grid; place-items:center; overflow:auto; padding:24px; }
+  .share { position:absolute; inset:0; background:#0d1618fa; display:grid; place-items:safe center; overflow:auto; padding:24px; }
   .share[hidden], .share:not([hidden]) + .tools { display:none; }
   @media (min-width:1500px) and (min-height:900px) { .box { zoom:1.5; } }
   .box { max-width:760px; text-align:center; font-size:18px; line-height:1.5; } .box h2 { font-size:32px; font-weight:700; line-height:1.2; margin-bottom:8px; }
@@ -76,6 +76,9 @@ const CSS = `
   .code svg { display:block; width:210px; height:210px; margin:14px auto; background:#fff; border-radius:12px; }
   .code small { display:block; font-size:14px; overflow-wrap:anywhere; margin-bottom:12px; user-select:all; -webkit-user-select:all; }
   .box button { font:600 17px Poppins,sans-serif; color:#f4f2e8; background:#2c3f3f; border:0; border-radius:14px; padding:13px 24px; cursor:pointer; } .box button.go { background:#885359; }
+  .how { text-align:left; width:340px; } .how ol { padding-left:22px; margin:12px 0; font-size:17px; } .how li { margin-bottom:8px; overflow-wrap:anywhere; } .how p { min-height:0; }
+  .how a { display:inline-block; font-weight:600; font-size:16px; color:#14191a; background:#dcc76a; border-radius:14px; padding:12px 20px; text-decoration:none; }
+  .warn { display:inline-block; background:#885359; border-radius:14px; padding:10px 20px; margin-top:16px; font-weight:600; }
   .tools button { font:600 18px Poppins,sans-serif; color:#f4f2e8; background:#2c3f3f; border:0; border-radius:14px; padding:14px 22px; cursor:pointer; }
 `;
 
@@ -92,13 +95,14 @@ export class FestTV {
     Object.assign(this, { hass, Fx, effects, s: null, skew: 0, skews: [] });
     this.el = document.createElement("div");
     this.root = this.el.attachShadow({ mode: "open" });
-    this.root.innerHTML = `<style>${CSS}</style><div class="s"></div><div class="share" hidden></div><div class="tools"><button data-t="del">Del</button><button data-t="fuld">Fuld skærm</button><button data-t="luk">Luk</button></div>`;
+    this.root.innerHTML = `<style>${CSS}</style><div class="s"></div><div class="share" hidden></div><div class="tools"><button data-t="air">AirPlay</button><button data-t="del">Del</button><button data-t="fuld">Fuld skærm</button><button data-t="luk">Luk</button></div>`;
     this.stage = this.root.querySelector(".s");
     this.tools = this.root.querySelector(".tools");
     this.share = this.root.querySelector(".share");
     this.root.addEventListener("click", (e) => {
       const b = e.target.closest?.("[data-t]"), t = b?.dataset.t;
       if (t === "del") return this._share();
+      if (t === "air") return this._air();
       if (t === "delluk" || e.target === this.share) this.share.hidden = true;
       if (t === "kopi") return this._copy(b);
       if (t === "luk") return this.close();
@@ -131,8 +135,21 @@ export class FestTV {
     };
     this.share.innerHTML = `<div class="box"><h2>Åbn på en anden enhed</h2><p>Ret kameraet mod koden, og tryk på linket.</p>
       <div class="codes">${card("Se stillingen", "Til tv, telefon eller tablet. Viser aldrig ordene.", `${base}#tv`)}${card("Styr spillet", "Kun til den iPad, der går rundt. Viser ordene.", `${base}#fest`)}</div>
-      <p>Enheden skal være på hjemmets wi-fi og logget ind i Home Assistant${u ? ` som ${esc(u)}` : " med den samme bruger"}.</p><br><button class="go" data-t="delluk">Færdig</button></div>`;
+      <p>Enheden skal være på hjemmets wi-fi og logget ind i Home Assistant${u ? ` som ${esc(u)}` : " med den samme bruger"}.</p><br><button data-t="air">Vis på tv med AirPlay</button> <button class="go" data-t="delluk">Færdig</button></div>`;
     this.share.hidden = false;
+  }
+  // En hjemmeside må ikke selv starte skærmdublering, så her vises vejen for den enhed, man står med
+  _air() {
+    const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1, mac = /Macintosh/.test(ua) && !touch, ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touch), phone = /iPhone/.test(ua);
+    const l = (h, steps, more = "") => `<div class="code how"><h3>${h}</h3><ol>${steps.map((q) => `<li>${q}</li>`).join("")}</ol>${more}</div>`;
+    const M = l(mac ? "Fra denne Mac" : "Fra en Mac", ["Klik på Kontrolcenter i menulinjen øverst til højre.", "Vælg Skærmdublering, og vælg tv'et.", "Vælg at vise vinduet med stillingen, eller udvid skærmen, og træk vinduet over på tv'et.", "Flyt musen, og tryk på Fuld skærm."], mac ? `<a href="x-apple.systempreferences:com.apple.Displays-Settings.extension">Åbn Skærme på Mac'en</a>` : "");
+    const P = l(phone ? "Fra denne iPhone" : ipad ? "Fra denne iPad" : "Fra en iPhone", ["Lad denne side være åben, og vend enheden på siden.", "Stryg ned fra øverste højre hjørne.", "Tryk på Skærmdublering, og vælg tv'et."]);
+    const S = l("Direkte på Samsung-tv'et", ["Åbn appen Internet på tv'et.", `Skriv ${esc(location.host + location.pathname)}#tv`, "Log ind i Home Assistant med den samme bruger."], "<p>Kræver et tv fra 2023 eller nyere.</p>");
+    this.share.innerHTML = `<div class="box"><h2>Få stillingen op på tv'et</h2><p>Tv'et og enheden skal være på det samme wi-fi.</p>
+      <p class="warn">Dublér aldrig den iPad, der styrer spillet. Den viser ordene.</p>
+      <div class="codes">${mac ? M : phone || ipad ? P : M + P}${S}</div><button data-t="del">Del med QR-kode</button> <button class="go" data-t="delluk">Færdig</button></div>`;
+    this.share.hidden = false;
+    this.share.scrollTop = 0;
   }
   async _copy(b) {
     let ok = false;
@@ -214,7 +231,7 @@ export class FestTV {
     const s = this.s, ph = (this._drawn = this._phase());
     if (!s) {
       const u = this.hass()?.user?.name;
-      this.stage.innerHTML = `<div class="wait"><h2>Venter på iPad'en</h2><p>Åbn Mim eller Forbudte ord på iPad'en, så kommer stillingen her.</p>${u ? `<p>Denne skærm er logget ind som ${esc(u)}. iPad'en skal bruge den samme bruger.</p>` : ""}<button data-t="del">Del til andre enheder</button></div>`;
+      this.stage.innerHTML = `<div class="wait"><h2>Venter på iPad'en</h2><p>Åbn Mim eller Forbudte ord på iPad'en, så kommer stillingen her.</p>${u ? `<p>Denne skærm er logget ind som ${esc(u)}. iPad'en skal bruge den samme bruger.</p>` : ""}<div><button data-t="air">Vis på tv med AirPlay</button> <button data-t="del">Del til andre enheder</button></div></div>`;
       return;
     }
     const T = s.teams, play = ["klar", "igang", "pause"].includes(ph), on = play && s.who;
