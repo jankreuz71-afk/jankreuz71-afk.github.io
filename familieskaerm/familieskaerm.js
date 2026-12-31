@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.45";
+  const VERSION = "1.47";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -2549,8 +2549,10 @@
     _swap(root, html, key) {
       const lists = () => [...root.querySelectorAll('[style*="overflow:auto"],[style*="overflow-y:auto"]')];
       const top = root._fsKey === key ? lists().map((l) => l.scrollTop) : [];
+      const side = root._fsKey === key ? [...root.querySelectorAll("[data-scroll]")].map((l) => [l.dataset.scroll, l.scrollLeft]) : [];
       root._fsKey = key;
       root.innerHTML = html;
+      for (const [k, x] of side) if (x) { const l = root.querySelector(`[data-scroll="${k}"]`); if (l) l.scrollLeft = x; }
       if (top.some(Boolean)) lists().forEach((l, i) => { if (top[i]) { l.scrollTop = top[i]; l._fsTop = l.scrollTop; } });
     }
 
@@ -5114,7 +5116,7 @@
            ${foot((mState === "mowing" ? ib(aIcon("pause"), "Pause", svc({ d: "lawn_mower", s: "pause", x: { entity_id: M } }), "xl c-down") : ib(aIcon("play"), "Klip", svc({ d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }), "xl primary c-up"))
              + ib(aIcon("dock"), "Hjem", svc({ d: "lawn_mower", s: "dock", x: { entity_id: M } }), "xl"))}`;
       const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
-      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(R.dreame ? R.name : this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
+      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, esc(R.dreame ? R.name : "Robotstøvsuger"), R.dreame ? "Robotstøvsuger" : esc(this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
     }
 
     // ---------------- robotter på kort (robotter.js tegner, familie_robotter i Home Assistant leverer)
@@ -5160,7 +5162,7 @@
       return {
         id, find, warnings, dreame: true,
         // Home Assistant sætter enhedens og entitetens navn sammen, og her er de ens: "X60 … X60 …"
-        name: "Dreame " + String(H.states[id].attributes.friendly_name || "").trim().replace(/^(.+?)\s+\1$/, "$1").replace(/^Dreame\s+/i, ""),
+        name: "Dreame " + String(H.states[id].attributes.friendly_name || "").trim().replace(/^(.+?)\s+\1$/, "$1").replace(/^Dreame\s+/i, "").replace(/\s+Pro\b.*$/i, ""),
         status: text(find("sensor", "state") || find("sensor", "status")),
         battery: isNaN(battery) ? parseFloat(H.states[id].attributes.battery_level) : battery,
         area: amount(find("sensor", "cleaned_area"), "m²"),
@@ -5306,7 +5308,7 @@
              <button type="button" data-a="vplanopen" data-v="-" class="btn" style="height:48px;padding:0 18px">Fortryd</button>
              ${p.id ? `<button type="button" data-a="vplandel" class="btn c-down" style="height:48px;padding:0 18px">${this.ui.vplanAsk ? "Tryk igen for at slette" : "Slet"}</button>` : ""}</div>`;
       return `<div class="overlay"><div class="dialog" style="width:1100px;padding:20px">
-        <div class="between" style="margin-bottom:14px"><h3 style="margin:0">Støvsugerens tidsplan</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
+        <div class="between" style="margin-bottom:14px"><h3 style="margin:0">Tidsplan for ${esc(R.dreame ? R.name : "støvsugeren")}</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
         <div style="display:grid;grid-template-columns:360px 1fr;gap:24px;height:590px"><div style="display:flex;flex-direction:column;min-height:0"><div style="flex:1;overflow:auto;padding:2px">${list || `<div class="muted" style="font-size:14px;padding:6px 0">Ingen planer endnu.</div>`}</div>
           <button type="button" data-a="vplanopen" data-v="" class="btn" style="height:48px;margin-top:10px">＋ Ny plan</button></div>
         <div style="overflow:auto;padding:2px">${editor}</div></div></div></div>`;
@@ -5327,7 +5329,7 @@
       const hint = !choose ? "" : rooms.length < 2 ? "Rumvalg virker, når støvsugerens app har et gemt kort, der er delt i rum." : picked.length ? "" : "Tryk på de rum, der skal gøres rent.";
       const act = (label, s, cls) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d, s, x: { entity_id: id } }))}' class="btn ${cls}" style="height:46px">${label}</button>`;
       return `<div class="overlay"><div class="dialog" style="width:1180px;padding:20px">
-        <div class="between" style="margin-bottom:14px"><h3 style="margin:0">${kind === "vacuum" ? "Robotstøvsuger" : "Plæneklipper"} på kort${hint ? ` <span class="muted" style="font-size:14px;font-weight:500;margin-left:12px">${hint}</span>` : ""}</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
+        <div class="between" style="margin-bottom:14px"><h3 style="margin:0">${kind === "vacuum" ? esc(R.name || "Robotstøvsuger") : "Plæneklipper"} på kort${hint ? ` <span class="muted" style="font-size:14px;font-weight:500;margin-left:12px">${hint}</span>` : ""}</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
         <div style="display:grid;grid-template-columns:1fr 210px;gap:16px"><div data-robot="${kind}" data-big="1" style="height:560px"></div>
         <div style="display:flex;flex-direction:column;gap:8px">${facts.map(([k, t]) => `<div class="ichip" style="height:54px">${aIcon({ Status: kind === "vacuum" ? "robot" : "mower", Batteri: "battery", Areal: "area", Tid: "clock", Forløb: "path" }[k] || "clock", 24)}<span style="min-width:0"><b>${t}</b><small>${k}</small></span></div>`).join("")}
           <div style="flex:1"></div>
@@ -5851,14 +5853,53 @@
     _cams() {
       const H = this.cfg.house || {};
       const cams = (H.cameras || []).filter((c) => this.s(c.entity));
-      // Kameraer fra UniFi Protect og Arlo, der ikke står i opsætningen, kommer med af sig selv
+      // Kameraer fra UniFi Protect og Arlo, der ikke står i opsætningen, kommer med af sig selv. Robotternes kort er også "kameraer" i HA, men hører ikke til her
+      const robot = (e) => /dreame_vacuum|roborock|navimow|familie_robotter/.test(this._hass.entities?.[e]?.platform || "");
       cams.push(
         ...Object.keys(this._hass.states)
-          .filter((e) => e.startsWith("camera.") && !/_(medium|low)_resolution|_package|_insecure/.test(e) && !cams.some((c) => c.entity === e))
+          .filter((e) => e.startsWith("camera.") && !/_(medium|low)_resolution|_package|_insecure/.test(e) && !robot(e) && !cams.some((c) => c.entity === e))
           .map((e) => ({ entity: e, name: (this.a(e, "friendly_name") || e).replace(/ (High|Medium) Resolution Channel$/i, ""), source: /arlo/.test(e + (this._hass.entities?.[e]?.platform || "")) ? "Arlo" : "Protect" }))
       );
       cams.sort((a, b) => (b.source === "Arlo") - (a.source === "Arlo")); // Arlo øverst
       return cams;
+    }
+
+    // Billeder, som Dreame selv tager af ting på gulvet. De ligger på kortkameraet i "obstacle_picture": {"3: Sko %87 (Køkken)": adresse}.
+    // Hvert billede hentes én gang og gemmes i browseren, for hver hentning går gennem Dreames sky.
+    _dreamePics() {
+      const R = this._vacuum();
+      if (!R.dreame) return null;
+      const store = (this._dreameStore ||= new Map());
+      const pics = Object.entries((R.map && this.a(R.map, "obstacle_picture")) || {}).flatMap(([key, url]) => {
+        const m = String(key).match(/^(\d+): (.+?)(?: %(\d+))?((?: \(.+?\))*)$/);
+        const q = new URL(url, location.href).searchParams;
+        const extra = m ? [...m[4].matchAll(/\((.+?)\)/g)].map((x) => x[1]) : [];
+        if (extra.some((x) => /^(manually ignored|automatically ignored|hidden|error)$/i.test(x))) return [];
+        return [{ id: `foto:${q.get("v") || q.get("index")}`, url, what: m ? m[2] : key, room: extra[0] || "" }];
+      });
+      for (const [id, x] of store) if (!pics.some((p) => p.id === id)) { if (x.src) URL.revokeObjectURL(x.src); store.delete(id); }
+      this._dreameWait = pics;
+      this._dreameLoad();
+      return { name: R.name, pics: pics.map((p) => ({ ...p, src: store.get(p.id)?.src || "", failed: !!store.get(p.id)?.failed })) };
+    }
+    async _dreameLoad() {
+      if (this._dreameBusy) return;
+      this._dreameBusy = true;
+      const store = this._dreameStore;
+      const next = () => (this._dreameWait || []).find((p) => { const x = store.get(p.id); return !x || (x.failed && Date.now() - x.failed > 300000); });
+      for (let p; (p = next()); ) {
+        try {
+          const res = await fetch(p.url);
+          if (!res.ok) throw new Error(res.status);
+          const src = URL.createObjectURL(await res.blob());
+          store.set(p.id, { src });
+        } catch (e) {
+          console.warn("Familieskærm: Dreame-billede", e);
+          store.set(p.id, { failed: Date.now() });
+        }
+        if (this.page === "house") this._render();
+      }
+      this._dreameBusy = false;
     }
 
     pHouse(now) {
@@ -5893,21 +5934,31 @@
           <span style="position:absolute;left:10px;bottom:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600">${esc(c.name)}</span>
           ${c.source ? `<span style="position:absolute;right:10px;top:8px;background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;font-size:11.5px;color:${c.source === "Arlo" ? "#9fd3c7" : "#8fb8f0"}">${esc(c.source)}</span>` : ""}</button>${log}</div>`;
       };
-      let camHtml, camW = 789; // camW = billedblokkens bredde; kortet følger med, og højre side får resten
+      const D = this._dreamePics();
+      const photo = D?.pics.find((p) => p.id === this.ui.cam);
+      const strip = !!D && !big;
+      const camH = strip ? (D.pics.length ? 576 - 158 : 576 - 34) : 576; // plads til Dreames billeder under kameraerne
+      const tag = (p) => esc([p.what, p.room].filter(Boolean).join(" · "));
+      let thumb = 112, camHtml, camW = 789; // camW = billedblokkens bredde; kortet følger med, og højre side får resten
       if (!cams.length) camHtml = `<div class="muted" style="margin-top:14px;font-size:14px">Ingen kameraer endnu. Tilføj UniFi Protect og Arlo i Home Assistant – så dukker de op her af sig selv.</div>`;
       else {
-        const all = camGrid(cams.map(ratio), 789, 576, 10);
+        const all = camGrid(cams.map(ratio), 789, camH, 10);
+        if (!photo) thumb = Math.max(112, Math.min(170, Math.floor(576 - 56 - all.rows.reduce((n, q) => n + q.h + 10, 0)))); // luften under kameraerne bruges på større billeder
         camW = Math.max(600, Math.ceil(all.w));
         const show = big ? [big] : cams;
         const bw = big && Math.min(camW, 576 * ratio(big));
         const rows = big ? [{ h: bw / ratio(big), items: [{ i: 0, w: bw }] }] : all.rows;
-        camHtml = `<div style="position:absolute;left:18px;top:52px;width:${camW}px;height:576px;display:flex;flex-direction:column;justify-content:${big ? "center" : "flex-start"};gap:10px">${rows
+        camHtml = `<div style="position:absolute;left:18px;top:52px;width:${camW}px;height:${camH}px;display:flex;flex-direction:column;justify-content:${big ? "center" : "flex-start"};gap:10px">${rows
           .map((r) => `<div style="display:flex;justify-content:${big ? "center" : "flex-start"};gap:10px">${r.items.map((t) => camImg(show[t.i], t.w, r.h)).join("")}</div>`)
           .join("")}</div>`;
+        if (photo) camHtml = `<div style="position:absolute;left:18px;top:52px;width:${camW}px;height:${camH}px;border-radius:12px;overflow:hidden;background:#111">${photo.src ? `<img src="${photo.src}" alt="${tag(photo)}" style="width:100%;height:100%;object-fit:contain">` : ""}<span style="position:absolute;left:10px;bottom:8px;background:rgba(0,0,0,.6);border-radius:8px;padding:4px 10px;font-size:14px;font-weight:600">${tag(photo)}</span></div>`;
       }
+      if (strip) camHtml += `<div style="position:absolute;left:18px;bottom:18px;width:${camW}px">
+        <div class="between"><span class="lbl">${esc(D.name)}</span><span class="muted" style="font-size:12.5px">${D.pics.length ? "Fra seneste rengøring" : "Ingen billeder fra seneste rengøring"}</span></div>
+        ${D.pics.length ? `<div data-scroll="dreame" style="display:flex;gap:8px;margin-top:8px;overflow-x:auto;overflow-y:hidden">${D.pics.map((p) => `<button data-a="cam" data-v="${esc(p.id)}" aria-label="${tag(p)}" style="position:relative;flex:none;width:${Math.round((thumb * 4) / 3)}px;height:${thumb}px;border-radius:12px;overflow:hidden;background:#111${p === photo || p.id === photo?.id ? ";box-shadow:inset 0 0 0 2px var(--accent)" : ""}">${p.src ? `<img src="${p.src}" alt="" style="width:100%;height:100%;object-fit:cover${p.id === photo?.id ? ";opacity:.55" : ""}">` : `<span class="muted" style="font-size:12px">${p.failed ? "Kunne ikke hentes" : "Henter …"}</span>`}<span class="ellipsis" style="position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);box-sizing:border-box;background:rgba(0,0,0,.6);border-radius:7px;padding:2px 7px;font-size:11.5px;font-weight:600">${tag(p)}</span></button>`).join("")}</div>` : ""}</div>`;
       return `
       <div class="card" style="left:0;top:0;width:${camW + 38}px;height:648px">
-        <div class="between"><span class="lbl">Kameraer</span>${big ? `<span class="row" style="gap:8px">${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="${esc(big.entity)}" class="pill accent">Historik</button>` : ""}<button data-a="cam" data-v="" class="pill">← Alle kameraer</button></span>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
+        <div class="between"><span class="lbl">Kameraer</span>${photo ? `<button data-a="cam" data-v="" class="pill">← Alle kameraer</button>` : big ? `<span class="row" style="gap:8px">${globalThis.FSKameraHistorik ? `<button data-a="camlog" data-v="${esc(big.entity)}" class="pill accent">Historik</button>` : ""}<button data-a="cam" data-v="" class="pill">← Alle kameraer</button></span>` : `<span class="muted" style="font-size:12.5px">Tryk for stort billede · opdateres hvert 10. sek.</span>`}</div>
         ${camHtml}
       </div>
       <div class="card" style="left:${camW + 46}px;top:0;width:${1202 - camW}px;height:648px">
@@ -7552,7 +7603,7 @@
           this.ui.dialog = "robotmap";
           break;
         case "robotroom":
-          if (this.v(this._robotId("vacuum")) === "cleaning") this._toast("Støvsugeren er i gang. Send den hjem, før du vælger rum");
+          if (this.v(this._robotId("vacuum")) === "cleaning") this._toast(`${this._vacuum().name || "Støvsugeren"} er i gang. Send den hjem, før du vælger rum`);
           else this._robots?.vælg(+v);
           break;
         case "robotclean": {
@@ -7563,9 +7614,9 @@
             if (R.dreame) await this._hass.callService("dreame_vacuum", "vacuum_clean_segment", { entity_id: R.id, segments: rooms.map((r) => r.id) });
             else await this._hass.callService("vacuum", "send_command", { entity_id: this._robotId("vacuum"), command: "app_segment_clean", params: [{ segments: rooms.map((r) => r.id), repeat: 1 }] });
             this._robots.vælg(null);
-            this._toast(`Støvsugeren gør ${rooms.map((r) => r.navn).join(", ")} rent`);
+            this._toast(`${this._vacuum().name || "Støvsugeren"} gør ${rooms.map((r) => r.navn).join(", ")} rent`);
           } catch (err) {
-            this._toast("Støvsugeren kunne ikke startes: " + (err.message || err.code || "fejl"));
+            this._toast((this._vacuum().name || "Støvsugeren") + " kunne ikke startes: " + (err.message || err.code || "fejl"));
           }
           break;
         }
