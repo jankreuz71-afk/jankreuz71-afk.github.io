@@ -171,6 +171,39 @@
     el.style.visibility = host.saver ? "hidden" : ""; // pauseskærmen er helt sort om natten
   };
 
+  // Bilen vises i dæmpet, varm hvid. Fotoet i Home Assistant røres ikke: kun den teal lak omfarves her på skærmen
+  const biler = {};
+  const hvidBil = (host, src) => {
+    if (biler[src] !== undefined) return biler[src] || src;
+    biler[src] = "";
+    const i = new Image();
+    i.onload = () => {
+      try {
+        const c = document.createElement("canvas"), f = Math.min(1, 1200 / (i.naturalWidth || 1200));
+        c.width = Math.round((i.naturalWidth || 1200) * f); c.height = Math.round((i.naturalHeight || 550) * f);
+        const x = c.getContext("2d", { willReadFrequently: true });
+        x.drawImage(i, 0, 0, c.width, c.height);
+        const d = x.getImageData(0, 0, c.width, c.height), p = d.data, lum = (k) => (0.2126 * p[k] + 0.7152 * p[k + 1] + 0.0722 * p[k + 2]) / 255;
+        const lak = (k) => { const m = Math.max(p[k], p[k + 1], p[k + 2]); return m < 34 ? 0 : Math.min(1, Math.max(0, (Math.min(p[k + 1], p[k + 2]) - p[k]) / m / 0.22)) * Math.min(1, (m - 34) / 40); };
+        const Y = [];
+        for (let k = 0; k < p.length; k += 4) if (p[k + 3] > 230 && lak(k) > 0.8) Y.push(lum(k));
+        if (Y.length < p.length / 80) return; // ikke en teal bil: lad billedet være
+        const med = Y.sort((a, b) => a - b)[Y.length >> 1];
+        for (let k = 0; k < p.length; k += 4) {
+          const h = lak(k);
+          if (!h) continue;
+          let v = 0.74 * Math.pow(Math.min(2, lum(k) / med), 0.62);
+          if (v > 0.8) v = 0.8 + 0.17 * Math.tanh((v - 0.8) / 0.17);
+          [1, 0.965, 0.905].forEach((w, n) => { p[k + n] = p[k + n] * (1 - h) + v * w * 255 * h; });
+        }
+        x.putImageData(d, 0, 0);
+        c.toBlob((b) => { if (b) { biler[src] = URL.createObjectURL(b); host._render(); } });
+      } catch (e) { console.warn("Familieskærm: bilens farve", e); }
+    };
+    i.src = src;
+    return src;
+  };
+
   // Vælg design og egne baggrundsbilleder
   const upload = async (host, blob) => {
     const img = await createImageBitmap(blob), f = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement("canvas");
@@ -301,5 +334,5 @@
     <div class="nmaal" style="grid-template-columns:repeat(${M.length},minmax(0,1fr))">${M.join("")}</div>`;
   };
 
-  globalThis.FSNyt = { on, toggle, tone, followAll, CSS, header, background, billede, home, panel, PAL };
+  globalThis.FSNyt = { on, toggle, tone, followAll, CSS, header, background, billede, hvidBil, home, panel, PAL };
 })();
