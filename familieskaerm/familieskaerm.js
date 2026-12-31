@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "2.1";
+  const VERSION = "2.2";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -876,7 +876,7 @@
           for (const e of [-1, 1]) { poly([[cx + len * 0.46, cy + e * wid * 0.38, 0.8], [cx + len * 0.485, cy + e * wid * 0.24, 0.8], [cx + len * 0.45, cy + e * wid * 0.24, 0.85], [cx + len * 0.42, cy + e * wid * 0.4, 0.85]], "#f1f5f6"); poly([[cx - len * 0.485, cy + e * wid * 0.4, 0.8], [cx - len * 0.47, cy + e * wid * 0.2, 0.84], [cx - len * 0.45, cy + e * wid * 0.2, 0.85], [cx - len * 0.46, cy + e * wid * 0.42, 0.85]], "#a8343a"); block(cx + len * 0.12 - 0.08, cy + e * (wid / 2 + 0.06) - 0.07, cx + len * 0.12 + 0.08, cy + e * (wid / 2 + 0.06) + 0.07, 0.82, 0.95, col); }
         });
       };
-      if (g.tesla) car(-3.35, 1.3, 4.75, 1.95, "#5f8580", "#15191b", 1.5);
+      if (g.tesla) car(-3.35, 1.3, 4.75, 1.95, globalThis.FSNyt?.on() ? "#cfc8bb" : "#5f8580", "#15191b", 1.5);
       car(-2.6, 4.7, 3.7, 1.66, "#2c2f32", "#4e585c", 1.45);
       post(-6.7, -2.4, 4.6, "#b4babd", 0.1); // gadelygte
       post(33.0, 15.7, 0.8, "#6a5546", 0.2);
@@ -2785,7 +2785,7 @@
 
     // Bilbillede: car.image fra config, ellers lokalt foto i HA (/local/familieskaerm/tesla.svg), ellers tegningen
     carVis() {
-      const img = (u) => `<img src="${esc(u)}" alt="" style="width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 12px rgba(0,0,0,.55))">`;
+      const img = (u) => `<img src="${esc(this.nyt ? this.nyt.hvidBil(this, u) : u)}" alt="" style="width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 12px rgba(0,0,0,.55))">`;
       if (safeUrl(this.cfg.car.image)) return img(this.cfg.car.image);
       if (this._carOk) return img(CAR_LOCAL);
       if (this._carOk === undefined) {
