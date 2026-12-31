@@ -20,7 +20,7 @@ Billederne til de otte lege i `fester/` er familiens egne og ligger her efter ej
 Fanen Skrivehjælp (`skrivehjaelp.js`, direkte på `/familie#skriv`) laver en færdig prompt, som man selv kopierer til ChatGPT. Intet sendes herfra, og det, man skriver i felterne, gemmes ikke. Almindelige opgaver ligger i `skrivopgaver.js`. Opgaver til et bestemt job og egne prompts ligger kun i Home Assistant.
 
 ## Nyt design (v2.0)
-`nyt.js` lægger det varme, mørke design og den nye forside oven på skærmen. Paletten øverst skifter mellem det nye og det klassiske design på den enkelte skærm. Uden `nyt.js` vises det klassiske. Stemningsbillederne i `nyt/` er 3D-billeder af en model af huset, ikke fotos.
+`nyt.js` lægger det varme, mørke design og den nye forside oven på skærmen. Paletten øverst skifter mellem det nye og det klassiske design på den enkelte skærm. Uden `nyt.js` vises det klassiske. Stemningsbillederne i `nyt/` er 3D-billeder af en model af huset, ikke fotos. Under paletten kan man vælge egne fotos til hvert rum eller hente en billedpakke (.json med { rum: data-adresse }). De lægges i Home Assistants billedarkiv og må aldrig i dette repo.
 
 ## Serier, Opskrifter og DNS
 `serier.js` henter plakater og afsnit fra [TVmaze](https://www.tvmaze.com/api) (CC BY-SA). `opskrifter.js` starter med seks opskrifter, som kan rettes på skærmen. `dns.js` læser Home Assistants AdGuard Home-integration og viser en vejledning, til den er installeret. Lister, opskrifter og billeder gemmes på Home Assistant-brugeren og aldrig her.

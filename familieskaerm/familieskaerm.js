@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "2.0";
+  const VERSION = "2.1";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -7849,7 +7849,8 @@
           }
           break;
         case "design":
-          globalThis.FSNyt?.toggle();
+          if (this.nyt) this.nyt.panel(this);
+          else globalThis.FSNyt?.toggle();
           return;
         case "recipes":
           if (globalThis.FSOpskrifter && !this.cfg.shopping.recipes_url) { this.page = "opskrifter"; history.replaceState(null, "", "#opskrifter"); break; }
