@@ -77,7 +77,7 @@
     --cardbg:linear-gradient(150deg,rgba(52,39,28,.80),rgba(24,19,15,.86) 55%,rgba(17,14,12,.90)); --accent:#f0bd78; --accent2:#c08a4c; --yellow:#f0bd78; --amber:#f0bd78; }
   .bg { position:absolute; inset:0; overflow:hidden; background:#0f0c0a; }
   .bg i { position:absolute; inset:0; background-size:cover; background-position:50% 50%; transition:opacity .6s; }
-  .bg::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(14,10,7,.70),rgba(14,10,7,.80)); }
+  .bg::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(14,10,7,.38),rgba(14,10,7,.46)); }
   .bg.klar::after { background:linear-gradient(90deg,rgba(10,7,5,.80) 0,rgba(10,7,5,.30) 34%,rgba(10,7,5,.22) 56%,rgba(10,7,5,.86) 74%),linear-gradient(rgba(10,7,5,.35),rgba(10,7,5,0) 30%,rgba(10,7,5,0) 60%,rgba(10,7,5,.88) 92%); }
   header { left:0; right:0; top:0; height:58px; padding:0 20px; background:linear-gradient(#12171a,#0f1315); border-bottom:1px solid rgba(255,255,255,.07); }
   .brand { min-width:0; width:190px; gap:12px; }
@@ -96,6 +96,15 @@
   .card { border-color:rgba(255,216,170,.13); box-shadow:0 10px 30px rgba(0,0,0,.28); }
   .dialog { background:linear-gradient(150deg,#33271d,#1b1511 60%,#14100d); border-color:rgba(255,216,170,.2); }
   .btn.primary, .btn.primary svg { color:#1c140b; }
+  .bvalg { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; background:rgba(8,5,3,.72); color:#f4ece2; font-size:15px; }
+  .bvalg .ark { width:min(1040px,94vw); max-height:94vh; overflow:auto; border-radius:22px; padding:22px 24px; background:#1b1511; border:1px solid rgba(255,216,170,.16); }
+  .bvalg .top { display:flex; justify-content:space-between; align-items:center; } .bvalg h2 { margin:0; font-size:24px; font-weight:600; } .bvalg .top button { width:44px; height:44px; font-size:26px; color:#b9ada0; }
+  .bvalg p { margin:2px 0 16px; color:#b9ada0; line-height:1.45; }
+  .bvalg .rum { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+  .bvalg .rum label { display:flex; flex-direction:column; justify-content:flex-end; aspect-ratio:1.65; border-radius:14px; padding:12px 14px; box-sizing:border-box; background-size:cover; background-position:center; border:1px solid rgba(255,216,170,.16); cursor:pointer; }
+  .bvalg .rum b { font-size:16px; font-weight:600; } .bvalg .rum small { color:#d8cbbd; font-size:12.5px; } .bvalg .rum button { height:44px; color:#f0bd78; font-size:14px; }
+  .bvalg .bund { display:flex; gap:10px; align-items:center; margin-top:16px; } .bvalg .bund span { margin-right:auto; color:#f0bd78; }
+  .bvalg .kn { height:44px; padding:0 18px; border-radius:22px; border:1px solid rgba(255,216,170,.2); font-weight:600; font-size:14px; display:flex; align-items:center; cursor:pointer; }
   .undernav { position:absolute; left:0; right:0; top:728px; height:40px; display:flex; justify-content:center; pointer-events:none; z-index:5; }
   .undernav .subs { pointer-events:auto; margin:0; padding:3px; border-radius:20px; background:rgba(22,17,13,.92); border-color:rgba(255,216,170,.16); }
   .undernav .subs button { height:34px; padding:0 20px; border-radius:17px; color:#b9ada0; font-size:14px; }
@@ -126,7 +135,25 @@
   `;
 
   // Billede bag hver side. Forsiden viser det klart, resten dæmpet
-  const BG = { home: "alrum", light: "stue", music: "stue", juke: "stue", photo: "stue", cal: "alrum", appl: "alrum", opskrifter: "alrum", serier: "stue", fest: "alrum", festplan: "alrum", skriv: "alrum", car: "gaard" };
+  const BG = { home: "alrum", light: "stue", music: "udestue", juke: "udestue", photo: "stue", cal: "udestue", appl: "koekken", opskrifter: "koekken", serier: "stue", fest: "udestue", festplan: "udestue", skriv: "kontor", car: "gaard" };
+  // Rum uden eget 3D-billede låner et andet, til der er valgt et foto
+  const LAAN = { udestue: "alrum", koekken: "alrum", kontor: "stue" };
+  const RUM = [["alrum", "Alrum", "Forsiden"], ["stue", "Stue", "Lys, Fotos, Serier"], ["udestue", "Udestue", "Kalender, Musik, Fester"], ["koekken", "Køkken", "Opskrifter, Apparater"], ["kontor", "Kontor", "Skrivehjælp"], ["hus", "Huset", "Vejr, Kameraer, Strøm"], ["gaard", "Indkørsel", "Bil"]];
+  // Egne fotos ligger i Home Assistants billedarkiv, aldrig her. Kun adresserne gemmes på Home Assistant-brugeren
+  const DATA = "familie_baggrunde";
+  const egne = { v: {}, t: 0 };
+  const billede = (k) => egne.v[k] || `${BASE}${LAAN[k] || k}.webp`;
+  const hentEgne = async (host) => {
+    if (!host.hass || Date.now() - egne.t < 600000) return;
+    egne.t = Date.now();
+    try {
+      const v = (await host.hass.callWS({ type: "frontend/get_user_data", key: DATA }))?.value || {};
+      const ok = {};
+      // Er et foto slettet i Home Assistant, bruges 3D-billedet igen
+      await Promise.all(RUM.map(([k]) => /^\/api\/image\/serve\/[\w-]+\/original$/.test(v[k] || "") && new Promise((f) => { const i = new Image(); i.onload = () => { ok[k] = v[k]; f(); }; i.onerror = f; i.src = v[k]; })));
+      egne.v = ok; egne.laest = true; background(host);
+    } catch (e) { egne.t = Date.now() - 540000; } // prøv igen om et minut
+  };
 
   const PAL = `<svg width="22" height="22" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 3a9 9 0 0 0 0 18c1.100 0 1.800-.9 1.800-1.800 0-.5-.2-.9-.5-1.200-.3-.3-.5-.7-.5-1.100 0-1 .8-1.700 1.700-1.700h2A4.500 4.500 0 0 0 21 10.700C21 6.400 17 3 12 3zM6.800 12.300a1.300 1.300 0 1 1 0-2.600 1.300 1.300 0 0 1 0 2.600zM9.600 8.500a1.300 1.300 0 1 1 0-2.600 1.300 1.300 0 0 1 0 2.600zM14.400 8.500a1.300 1.300 0 1 1 0-2.600 1.300 1.300 0 0 1 0 2.600zM17.200 12.300a1.300 1.300 0 1 1 0-2.600 1.300 1.300 0 0 1 0 2.600z"/></svg>`;
 
@@ -137,10 +164,68 @@
   const background = (host) => {
     let el = host.shadowRoot.querySelector(".bg");
     if (!el) { el = document.createElement("div"); el.className = "bg"; el.innerHTML = "<i></i>"; host.stage.before(el); }
-    const src = `url("${BASE}${BG[host.page] || "hus"}.webp")`;
+    hentEgne(host);
+    const src = `url("${billede(BG[host.page] || "hus")}")`;
     if (el._src !== src) { el._src = src; el.firstChild.style.backgroundImage = src; }
     el.classList.toggle("klar", host.page === "home");
     el.style.visibility = host.saver ? "hidden" : ""; // pauseskærmen er helt sort om natten
+  };
+
+  // Vælg design og egne baggrundsbilleder
+  const upload = async (host, blob) => {
+    const img = await createImageBitmap(blob), f = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const body = new FormData();
+    body.append("file", new File([await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.9))], "baggrund.jpg", { type: "image/jpeg" }));
+    const r = await host.hass.fetchWithAuth("/api/image/upload", { method: "POST", body });
+    if (!r.ok) throw new Error(r.status);
+    return `/api/image/serve/${(await r.json()).id}/original`;
+  };
+  const gemEgne = async (host, v) => { await host.hass.callWS({ type: "frontend/set_user_data", key: DATA, value: v }); egne.v = v; background(host); };
+  const panel = (host) => {
+    const old = host.shadowRoot.querySelector(".bvalg");
+    if (old) return old.remove();
+    const el = document.createElement("div");
+    el.className = "bvalg";
+    const tegn = (note = "") => {
+      el.innerHTML = `<div class="ark" role="dialog" aria-label="Udseende"><div class="top"><h2>Udseende</h2><button data-b="luk" aria-label="Luk">×</button></div>
+        <p>Tryk på et rum for at vælge jeres eget foto. Fotos gemmes i Home Assistant og ses på alle skærme med samme login.</p>
+        <div class="rum">${RUM.map(([k, n, u]) => `<div><label style="background-image:linear-gradient(transparent 45%,rgba(10,7,5,.85)),url('${billede(k)}')"><b>${n}</b><small>${u}</small><input type="file" accept="image/*" data-k="${k}" hidden></label>${egne.v[k] ? `<button data-b="fjern" data-k="${k}">Fjern foto</button>` : ""}</div>`).join("")}</div>
+        <div class="bund"><span role="status">${note}</span><label class="kn">Hent billedpakke<input type="file" accept=".json,application/json" data-k="pakke" hidden></label><button class="kn" data-b="design">Klassisk design</button></div></div>`;
+    };
+    el.addEventListener("click", async (e) => {
+      if (e.target === el) return el.remove();
+      const b = e.target.closest("[data-b]");
+      if (!b) return;
+      if (b.dataset.b === "luk") el.remove();
+      else if (b.dataset.b === "design") toggle();
+      else if (b.dataset.b === "fjern") {
+        const v = { ...egne.v }; delete v[b.dataset.k];
+        try { await gemEgne(host, v); tegn("3D-billedet er tilbage"); } catch (x) { tegn("Det blev ikke gemt. Prøv igen."); }
+      }
+    });
+    el.addEventListener("change", async (e) => {
+      const f = e.target.files?.[0], k = e.target.dataset.k;
+      if (!f || el._i) return;
+      if (!egne.laest) return tegn("Home Assistant svarer ikke. Prøv igen om lidt."); // gem aldrig oven i valg, der ikke er læst
+      el._i = true;
+      el.querySelector("[role=status]").textContent = "Gemmer …";
+      try {
+        const v = { ...egne.v };
+        let n = 1;
+        if (k === "pakke") {
+          const p = Object.entries(JSON.parse(await f.text())).filter(([x, d]) => RUM.some(([y]) => y === x) && /^data:image\//.test(d));
+          if (!(n = p.length)) throw new Error("tom pakke");
+          for (const [x, d] of p) v[x] = await upload(host, await (await fetch(d)).blob());
+        } else v[k] = await upload(host, f);
+        await gemEgne(host, v);
+        tegn(n === 1 ? "Billedet er skiftet" : `${n} billeder er skiftet`);
+      } catch (x) { console.warn("Familieskærm: baggrund", x); tegn("Filen kunne ikke bruges. Prøv en anden."); }
+      el._i = false;
+    });
+    tegn();
+    host.shadowRoot.append(el);
   };
 
   const header = (h, T, { now, nav, subs }) => {
@@ -148,7 +233,7 @@
     h.stage.querySelector("header").innerHTML = `
       <button class="brand" data-a="page" data-v="weather" aria-label="Vejret"><span class="vej">${T.wIcon(w?.state, 38)}<span style="text-align:left"><b>${T.nf(w?.attributes?.temperature, 0)}°</b><small>${T.esc(T.COND[w?.state] || "")}</small></span></span></button>
       ${nav}
-      <div class="clock"><button class="pal" data-a="design" aria-label="Skift design">${PAL}</button><div><b>${T.hhmm(now)}</b><small>${T.cap(T.DAYS[now.getDay()].slice(0, 3))}. ${now.getDate()}. ${T.MON3[now.getMonth()]}</small></div></div>`;
+      <div class="clock"><button class="pal" data-a="design" aria-label="Udseende">${PAL}</button><div><b>${T.hhmm(now)}</b><small>${T.cap(T.DAYS[now.getDay()].slice(0, 3))}. ${now.getDate()}. ${T.MON3[now.getMonth()]}</small></div></div>`;
     let u = h.stage.querySelector(".undernav");
     if (!u) { u = document.createElement("div"); u.className = "undernav"; h.stage.querySelector("main").after(u); }
     if (u._h !== subs) u.innerHTML = u._h = subs;
@@ -216,5 +301,5 @@
     <div class="nmaal" style="grid-template-columns:repeat(${M.length},minmax(0,1fr))">${M.join("")}</div>`;
   };
 
-  globalThis.FSNyt = { on, toggle, tone, followAll, CSS, header, background, home, PAL };
+  globalThis.FSNyt = { on, toggle, tone, followAll, CSS, header, background, billede, home, panel, PAL };
 })();
