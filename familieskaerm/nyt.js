@@ -77,7 +77,7 @@
     --cardbg:linear-gradient(150deg,rgba(52,39,28,.80),rgba(24,19,15,.86) 55%,rgba(17,14,12,.90)); --accent:#f0bd78; --accent2:#c08a4c; --yellow:#f0bd78; --amber:#f0bd78; }
   .bg { position:absolute; inset:0; overflow:hidden; background:#0f0c0a; }
   .bg i { position:absolute; inset:0; background-size:cover; background-position:50% 50%; transition:opacity .6s; }
-  .bg::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(14,10,7,.70),rgba(14,10,7,.80)); }
+  .bg::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(14,10,7,.38),rgba(14,10,7,.46)); }
   .bg.klar::after { background:linear-gradient(90deg,rgba(10,7,5,.80) 0,rgba(10,7,5,.30) 34%,rgba(10,7,5,.22) 56%,rgba(10,7,5,.86) 74%),linear-gradient(rgba(10,7,5,.35),rgba(10,7,5,0) 30%,rgba(10,7,5,0) 60%,rgba(10,7,5,.88) 92%); }
   header { left:0; right:0; top:0; height:58px; padding:0 20px; background:linear-gradient(#12171a,#0f1315); border-bottom:1px solid rgba(255,255,255,.07); }
   .brand { min-width:0; width:190px; gap:12px; }
@@ -97,10 +97,10 @@
   .dialog { background:linear-gradient(150deg,#33271d,#1b1511 60%,#14100d); border-color:rgba(255,216,170,.2); }
   .btn.primary, .btn.primary svg { color:#1c140b; }
   .bvalg { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; background:rgba(8,5,3,.72); color:#f4ece2; font-size:15px; }
-  .bvalg .ark { width:min(920px,94vw); max-height:94vh; overflow:auto; border-radius:22px; padding:22px 24px; background:#1b1511; border:1px solid rgba(255,216,170,.16); }
+  .bvalg .ark { width:min(1040px,94vw); max-height:94vh; overflow:auto; border-radius:22px; padding:22px 24px; background:#1b1511; border:1px solid rgba(255,216,170,.16); }
   .bvalg .top { display:flex; justify-content:space-between; align-items:center; } .bvalg h2 { margin:0; font-size:24px; font-weight:600; } .bvalg .top button { width:44px; height:44px; font-size:26px; color:#b9ada0; }
   .bvalg p { margin:2px 0 16px; color:#b9ada0; line-height:1.45; }
-  .bvalg .rum { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+  .bvalg .rum { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
   .bvalg .rum label { display:flex; flex-direction:column; justify-content:flex-end; aspect-ratio:1.65; border-radius:14px; padding:12px 14px; box-sizing:border-box; background-size:cover; background-position:center; border:1px solid rgba(255,216,170,.16); cursor:pointer; }
   .bvalg .rum b { font-size:16px; font-weight:600; } .bvalg .rum small { color:#d8cbbd; font-size:12.5px; } .bvalg .rum button { height:44px; color:#f0bd78; font-size:14px; }
   .bvalg .bund { display:flex; gap:10px; align-items:center; margin-top:16px; } .bvalg .bund span { margin-right:auto; color:#f0bd78; }
@@ -135,10 +135,10 @@
   `;
 
   // Billede bag hver side. Forsiden viser det klart, resten dæmpet
-  const BG = { home: "alrum", light: "stue", music: "udestue", juke: "udestue", photo: "stue", cal: "udestue", appl: "koekken", opskrifter: "koekken", serier: "stue", fest: "udestue", festplan: "udestue", skriv: "alrum", car: "gaard" };
+  const BG = { home: "alrum", light: "stue", music: "udestue", juke: "udestue", photo: "stue", cal: "udestue", appl: "koekken", opskrifter: "koekken", serier: "stue", fest: "udestue", festplan: "udestue", skriv: "kontor", car: "gaard" };
   // Rum uden eget 3D-billede låner et andet, til der er valgt et foto
-  const LAAN = { udestue: "alrum", koekken: "alrum" };
-  const RUM = [["alrum", "Alrum", "Forsiden, Skrivehjælp"], ["stue", "Stue", "Lys, Fotos, Serier"], ["udestue", "Udestue", "Kalender, Musik, Fester"], ["koekken", "Køkken", "Opskrifter, Apparater"], ["hus", "Huset", "Vejr, Kameraer, Strøm"], ["gaard", "Indkørsel", "Bil"]];
+  const LAAN = { udestue: "alrum", koekken: "alrum", kontor: "stue" };
+  const RUM = [["alrum", "Alrum", "Forsiden"], ["stue", "Stue", "Lys, Fotos, Serier"], ["udestue", "Udestue", "Kalender, Musik, Fester"], ["koekken", "Køkken", "Opskrifter, Apparater"], ["kontor", "Kontor", "Skrivehjælp"], ["hus", "Huset", "Vejr, Kameraer, Strøm"], ["gaard", "Indkørsel", "Bil"]];
   // Egne fotos ligger i Home Assistants billedarkiv, aldrig her. Kun adresserne gemmes på Home Assistant-brugeren
   const DATA = "familie_baggrunde";
   const egne = { v: {}, t: 0 };
@@ -301,5 +301,5 @@
     <div class="nmaal" style="grid-template-columns:repeat(${M.length},minmax(0,1fr))">${M.join("")}</div>`;
   };
 
-  globalThis.FSNyt = { on, toggle, tone, followAll, CSS, header, background, home, panel, PAL };
+  globalThis.FSNyt = { on, toggle, tone, followAll, CSS, header, background, billede, home, panel, PAL };
 })();

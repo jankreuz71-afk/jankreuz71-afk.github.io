@@ -60,7 +60,7 @@ class FSOpskrifter extends Side {
   tegn() { this.hoved(); this.info(); this.liste(); }
   hoved() {
     const r = this.r, f = this.el.querySelector(".top .f");
-    f.style.backgroundImage = r && this.fotos["v" + r.id] ? `url("${this.fotos["v" + r.id]}")` : `url("${KOEKKEN}")`;
+    f.style.backgroundImage = r && this.fotos["v" + r.id] ? `url("${this.fotos["v" + r.id]}")` : `url("${globalThis.FSNyt?.billede("alrum") || KOEKKEN}")`;
     this.html('[data-k="hoved"]', !r ? `<div class="tom" style="flex:1">${ico("gryde", 54)}<b>${this.l ? "Ingen opskrifter endnu" : "Opskrifterne kunne ikke hentes"}</b>${this.l ? "Tryk på Ny opskrift for at skrive den første" : "Home Assistant svarer ikke lige nu"}</div>`
       : `<div style="margin-top:auto"><span style="color:var(--accent);font-weight:600;font-size:14px">${r.fav ? "Favorit" : "Forslag til i dag"}</span><h1>${esc(r.navn)}</h1>
         <div style="display:flex;align-items:center;margin-left:-6px">${[1, 2, 3, 4, 5].map((i) => `<button class="st" data-g="stj" data-v="${i}" aria-label="${i} stjerner">${ico("stjerne", 24, i <= r.stj)}</button>`).join("")}<span class="muted" style="margin-left:8px">${r.stj ? `${r.stj} af 5` : "Giv stjerner"}</span></div>
