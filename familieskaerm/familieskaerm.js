@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.45";
+  const VERSION = "1.46";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -195,6 +195,7 @@
       vacuum: "vacuum.saros_20_sonic", // en Dreame-støvsuger findes automatisk og går forud for denne
       mower: null, // lawn_mower.* – findes automatisk når Navimow-integrationen er installeret
       mower_tracker: "device_tracker.navimow_i",
+      garage_door: null, // cover.* – findes automatisk når MyQ-integrationen er sat op
     },
     sport: {
       // Favoritter får en guldstjerne
@@ -1254,6 +1255,8 @@
   // Ikoner til fanen Apparater: streger på et 24 x 24-felt, samme tykkelse
   const APPL = {
     robot: '<circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="9.300" r="2.500"/><path d="M7.500 16.300c2.700 1.700 6.300 1.700 9 0"/>',
+    port: '<path d="M3.500 20.500V9.500L12 4l8.500 5.500v11"/><path d="M7 20.500V12h10v8.500M7 15h10M7 18h10"/>',
+    portopen: '<path d="M3.500 20.500V9.500L12 4l8.500 5.500v11"/><path d="M7 20.500V12h10v8.500M7 13.800h10"/>',
     play: '<path d="M7.500 5v14l11.500-7z" fill="currentColor"/>',
     pause: '<path d="M8.500 5.500v13M15.500 5.500v13" stroke-width="3.200"/>',
     stop: '<rect x="6.500" y="6.500" width="11" height="11" rx="1.500" fill="currentColor"/>',
@@ -3003,6 +3006,7 @@
       else if (this.ui.dialog === "sportfav") html = this.vSportFav();
       else if (this.ui.dialog === "robotmap") html = this.vRobotMap();
       else if (this.ui.dialog === "vplans") html = this.vVacPlans();
+      else if (this.ui.dialog === "port") html = this.vPort();
       else if (this.ui.dialog === "hpplan") html = this.vPumpDialog();
       this._swap(ov, html, this.saver ? "saver" : this.ui.dialog);
       this._robotFill(ov);
@@ -5110,13 +5114,39 @@
              <div style="font-size:30px;font-weight:700;margin-top:14px">I vinterhi</div>
              <div class="muted" style="font-size:14px;margin-top:6px;line-height:1.5">Kort og knapper kommer igen,<br>når klipperen tændes.</div></div>`
         : `${top("mower", mBatt, mBatt < 20 ? TONE.high : TONE.low, esc(MST[mState] || mState), `${!isNaN(mBatt) ? `Batteri ${Math.round(mBatt)} %` : ""}${!season ? " · vintersæson" : ""}`)}
-           ${this._robotsReady() ? this._robotSlot("mower", 370) : ""}
+           ${this._robotsReady() ? this._robotSlot("mower", 370 - (this._port() ? 134 : 0)) : ""}
            ${foot((mState === "mowing" ? ib(aIcon("pause"), "Pause", svc({ d: "lawn_mower", s: "pause", x: { entity_id: M } }), "xl c-down") : ib(aIcon("play"), "Klip", svc({ d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }), "xl primary c-up"))
              + ib(aIcon("dock"), "Hjem", svc({ d: "lawn_mower", s: "dock", x: { entity_id: M } }), "xl"))}`;
-      const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
-      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(R.dreame ? R.name : this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
+      // ---------------- garageport: kort øverst i højre kolonne, klipperen rykker ned under det
+      const G = this._port();
+      const portHtml = !G ? "" : `<div class="card" style="left:836px;top:0;width:411px;height:126px"><div class="between"><div class="lbl">Garageport</div><span class="muted" style="font-size:12px">LiftMaster · myQ</span></div>
+        <div style="display:flex;align-items:center;gap:14px;margin-top:8px"><span style="width:62px;height:62px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;border:3px solid ${G.color};color:${G.color}">${aIcon(G.icon, 30)}</span>
+          <div style="flex:1;min-width:0"><div style="font-size:26px;font-weight:700;line-height:1.15">${G.text}</div><div class="muted ellipsis" style="font-size:13px;margin-top:2px">${G.ok ? (G.since ? esc(`Sidst brugt ${ago(G.since).toLowerCase()}`) : "") : "Ingen forbindelse til myQ"}</div></div>
+          ${G.next ? ib(aIcon(G.next === "open" ? "portopen" : "port"), G.next === "open" ? "Åbn" : "Luk", 'data-a="port"', `xl ${G.next === "open" ? "c-up" : "c-down"}`).replace('class="btn ib', 'style="flex:none;width:84px" class="btn ib') : ""}</div></div>`;
+      const mTop = G ? 134 : 0;
+      const card = (x, title, sub, body, y = 0) => `<div class="card" style="left:${x}px;top:${y}px;width:411px;height:${616 - y}px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
+      return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(R.dreame ? R.name : this.a(V, "friendly_name") || "Roborock"), vacHtml) + portHtml + card(836, "Plæneklipper", "Segway Navimow", mowHtml, mTop);
     }
 
+    // ---------------- garageport (cover fra MyQ). Kommandoer går altid gennem spørgsmålet i vPort
+    _port() {
+      const H = this._hass, ents = H.entities || {}, S = H.states;
+      const id = this.cfg.appliances?.garage_door || Object.keys(ents).find((e) => e.startsWith("cover.") && ents[e].platform === "myq" && S[e]);
+      const st = id && S[id];
+      if (!st) return null;
+      const X = { closed: ["Lukket", "#8fb3ad", "open"], open: ["Åben", "#c9b866", "close"], opening: ["Åbner …", "#c9b866", null], closing: ["Lukker …", "#c9b866", null] }[st.state];
+      return { id, state: st.state, ok: !!X, text: X ? X[0] : "Ukendt", color: X ? X[1] : "#8e8e93", next: X ? X[2] : null, icon: !X || st.state === "closed" ? "port" : "portopen", since: X && X[2] ? st.attributes?.last_action_at : null };
+    }
+    vPort() {
+      const G = this._port(), ask = this.ui.portAsk, open = ask === "open";
+      const stale = !G || G.next !== ask;
+      return `<div class="overlay"><div class="dialog" style="width:460px;text-align:center">
+        <div style="color:${G?.color || "#8e8e93"}">${aIcon(open ? "portopen" : "port", 72)}</div>
+        <h3 style="margin:10px 0 6px;font-size:24px">${stale ? "Porten har ændret sig" : open ? "Åbn garageporten?" : "Luk garageporten?"}</h3>
+        <div class="muted" style="font-size:14.5px;line-height:1.5">${stale ? `Status er nu: ${esc((G?.text || "ukendt").toLowerCase())}.` : open ? "Der bliver åbent ind til garagen, til porten lukkes igen." : "Se efter, at der er fri bane under porten."}</div>
+        <div style="display:flex;gap:10px;margin-top:22px"><button type="button" data-a="close" class="btn" style="flex:1;height:56px;font-size:16px">${stale ? "Luk vinduet" : "Fortryd"}</button>
+          ${stale ? "" : `<button type="button" data-a="portgo" class="btn ${open ? "c-up" : "c-down"} sel" style="flex:1;height:56px;font-size:16px">Ja, ${open ? "åbn" : "luk"}</button>`}</div></div></div>`;
+    }
     // ---------------- robotter på kort (robotter.js tegner, familie_robotter i Home Assistant leverer)
     _mowerId() {
       return this.cfg.appliances?.mower || Object.keys(this._hass.states).find((e) => e.startsWith("lawn_mower."));
@@ -6986,7 +7016,7 @@
           prisms.push({ d: c[2] + z0 * 0.001, svg });
         }
       };
-      const WH = L3D.wall;
+      const WH = L3D.wall, gate = this._port();
       for (const w of hs.walls) {
         const t = w.t / 2, [x0, y0, x1, y1] = w.h != null ? [w.a, w.h - t, w.b, w.h + t] : [w.v - t, w.a, w.v + t, w.b];
         if (w.k === "win" || w.k === "hwin") {
@@ -6997,7 +7027,8 @@
           box(x0, y0, x1, y1, 0, 0.5, mix("#8a6f5c", "#3a3029", dark), mix("#6b5546", "#2b231e", dark), mix("#7a6252", "#30271f", dark));
           box(x0, y0, x1, y1, 0.5, WH, "rgba(171,214,223,.18)", "rgba(171,214,223,.26)", "rgba(171,214,223,.2)");
         } else if (w.k === "port") {
-          box(x0, y0, x1, y1, 0, WH, mix("#6f7c7b", "#2a3333", dark), mix("#56615f", "#222a2a", dark), mix("#647170", "#263030", dark));
+          const up = gate && ["open", "opening", "closing"].includes(gate.state); // åben port: kun karmen foroven står tilbage
+          box(x0, y0, x1, y1, up ? WH - 0.14 : 0, WH, up ? "#c9b866" : mix("#6f7c7b", "#2a3333", dark), mix("#56615f", "#222a2a", dark), mix("#647170", "#263030", dark));
         } else { const outS = w.h != null && w.t > 0.2 && !inRoom([(w.a + w.b) / 2, w.h + 0.3]), outE = w.v != null && w.t > 0.2 && !inRoom([w.v + 0.3, (w.a + w.b) / 2]); box(x0, y0, x1, y1, 0, WH, C.wallTop, outS ? C.brickS : C.wallS, outE || w.v == null && Math.abs(w.b - hs.w) < 0.3 ? C.brickE : C.wallE); }
       }
       const extrude = (poly, z0, z1, top, side) => {
@@ -7069,6 +7100,15 @@
           ${on ? `<circle r="22" fill="url(#lglow)" opacity=".9"/>` : ""}
           <circle r="16" fill="${hs ? hsCss(...hs) : on ? "#f1d98a" : "rgba(28,36,37,.75)"}" stroke="${sel ? "#8fb3ad" : on ? "#fff3c4" : "rgba(223,230,228,.55)"}" stroke-width="${sel ? 3 : 1.4}"/>${sel && picking ? `<circle r="20.5" fill="none" stroke="#fff" stroke-width="2.5"/>` : ""}${this._isApLed(id) ? DIODE : BULB}
           ${on ? `<text y="31" text-anchor="middle" fill="#ffe9b0" stroke="#1a1c16" stroke-opacity=".6" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round" font-size="10.5" font-weight="700" pointer-events="none">${b} %</text>` : un ? `<text y="31" text-anchor="middle" fill="#6b6b70" font-size="9.5" pointer-events="none">offline</text>` : ""}</g>`;
+      }
+      const gw = gate && hs.openings.find((o) => o.k === "port");
+      if (gw) {
+        const m = (gw.a + gw.b) / 2, c = gw.v != null ? P(gw.v, m, WH) : P(m, gw.h, WH);
+        const x = Math.max(34, c[0]), g = gate.color;
+        if (c[0] > -20 && c[0] < W + 20 && c[1] > -20 && c[1] < H + 20) lamps += `<g ${edit ? "" : 'data-a="port"'} role="button" aria-label="Garageport: ${gate.text}" transform="translate(${x.toFixed(1)},${c[1].toFixed(1)})" style="cursor:pointer;pointer-events:${edit ? "none" : "auto"};color:${g}">
+          <circle r="28" fill="transparent"/><rect x="-20" y="-20" width="40" height="40" rx="12" fill="rgba(18,26,28,.88)" stroke="${g}" stroke-width="2"/>
+          <g transform="translate(-13,-13)">${aIcon(gate.icon, 26)}</g>
+          <text y="34" text-anchor="middle" fill="${g}" stroke="#10191b" stroke-opacity=".7" stroke-width="2.6" paint-order="stroke" stroke-linejoin="round" font-size="11.5" font-weight="700">${gate.text}</text></g>`;
       }
       // rumnavne
       const RN = L.room_names || {};
@@ -7530,6 +7570,25 @@
         case "hpsave":
           await this._hpSave();
           break;
+        case "port": {
+          const G = this._port();
+          if (!G?.next) { this._toast(G?.ok ? "Porten kører. Vent, til den er færdig" : "Der er ingen forbindelse til porten"); break; }
+          this.ui.portAsk = G.next;
+          this.ui.dialog = "port";
+          // Spørgsmålet må ikke blive stående på væggen, hvor den næste kan komme til at trykke ja
+          const at = (this._portAt = Date.now());
+          setTimeout(() => { if (this._portAt === at && this.ui.dialog === "port") { this.ui.dialog = null; this._render(); } }, 20000);
+          break;
+        }
+        case "portgo": {
+          const G = this._port(), ask = this.ui.portAsk;
+          if (this.ui.dialog !== "port" || !G || !ask || G.next !== ask) break; // status er skiftet: vinduet viser den nye
+          this.ui.dialog = null;
+          this.ui.portAsk = null;
+          this._toast(ask === "open" ? "Åbner garageporten" : "Lukker garageporten");
+          this._hass.callService("cover", ask === "open" ? "open_cover" : "close_cover", { entity_id: G.id }).catch((e) => this._toast("Porten svarede ikke: " + (e?.message || "fejl")));
+          break;
+        }
         case "vplans":
           this.ui.vplan = null;
           this.ui.dialog = "vplans";
