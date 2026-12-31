@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.48";
+  const VERSION = "1.49";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -195,6 +195,7 @@
       vacuum: "vacuum.saros_20_sonic", // en Dreame-støvsuger findes automatisk og går forud for denne
       mower: null, // lawn_mower.* – findes automatisk når Navimow-integrationen er installeret
       mower_tracker: "device_tracker.navimow_i",
+      garage_remote_close: false, // LiftMaster spærrer for lukning via myQ, når der ikke er fotoceller på åbneren. Sæt til true, når de er monteret
       garage_door: null, // cover.* – findes automatisk når MyQ-integrationen er sat op
     },
     sport: {
@@ -5123,8 +5124,8 @@
       const G = this._port();
       const portHtml = !G ? "" : `<div class="card" style="left:836px;top:0;width:411px;height:126px"><div class="between"><div class="lbl">Garageport</div><span class="muted" style="font-size:12px">LiftMaster · myQ</span></div>
         <div style="display:flex;align-items:center;gap:14px;margin-top:8px"><span style="width:62px;height:62px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;border:3px solid ${G.color};color:${G.color}">${aIcon(G.icon, 30)}</span>
-          <div style="flex:1;min-width:0"><div style="font-size:26px;font-weight:700;line-height:1.15">${G.text}</div><div class="muted ellipsis" style="font-size:13px;margin-top:2px">${G.ok ? (G.since ? esc(`Sidst brugt ${ago(G.since).toLowerCase()}`) : "") : "Ingen forbindelse til myQ"}</div></div>
-          ${G.next ? ib(aIcon(G.next === "open" ? "portopen" : "port"), G.next === "open" ? "Åbn" : "Luk", 'data-a="port"', `xl ${G.next === "open" ? "c-up" : "c-down"}`).replace('class="btn ib', 'style="flex:none;width:84px" class="btn ib') : ""}</div></div>`;
+          <div style="flex:1;min-width:0"><div style="font-size:26px;font-weight:700;line-height:1.15">${G.text}</div><div class="muted ellipsis" style="font-size:13px;margin-top:2px">${G.state === "open" && !G.canClose ? "Luk med fjernbetjening" : G.ok ? (G.since ? esc(`Sidst brugt ${ago(G.since).toLowerCase()}`) : "") : "Ingen forbindelse til myQ"}</div></div>
+          ${G.next && (G.next === "open" || G.canClose) ? ib(aIcon(G.next === "open" ? "portopen" : "port"), G.next === "open" ? "Åbn" : "Luk", 'data-a="port"', `xl ${G.next === "open" ? "c-up" : "c-down"}`).replace('class="btn ib', 'style="flex:none;width:84px" class="btn ib') : ""}</div></div>`;
       const mTop = G ? 134 : 0;
       const card = (x, title, sub, body, y = 0) => `<div class="card" style="left:${x}px;top:${y}px;width:411px;height:${616 - y}px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
       return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, esc(R.dreame ? R.name : "Robotstøvsuger"), R.dreame ? "Robotstøvsuger" : esc(this.a(V, "friendly_name") || "Roborock"), vacHtml) + portHtml + card(836, "Plæneklipper", "Segway Navimow", mowHtml, mTop);
@@ -5137,7 +5138,7 @@
       const st = id && S[id];
       if (!st) return null;
       const X = { closed: ["Lukket", "#8fb3ad", "open"], open: ["Åben", "#c9b866", "close"], opening: ["Åbner …", "#c9b866", null], closing: ["Lukker …", "#c9b866", null] }[st.state];
-      return { id, state: st.state, ok: !!X, text: X ? X[0] : "Ukendt", color: X ? X[1] : "#8e8e93", next: X ? X[2] : null, icon: !X || st.state === "closed" ? "port" : "portopen", since: X && X[2] ? st.attributes?.last_action_at : null };
+      return { id, canClose: !!this.cfg.appliances?.garage_remote_close, state: st.state, ok: !!X, text: X ? X[0] : "Ukendt", color: X ? X[1] : "#8e8e93", next: X ? X[2] : null, icon: !X || st.state === "closed" ? "port" : "portopen", since: X && X[2] ? st.attributes?.last_action_at : null };
     }
     vPort() {
       const G = this._port(), ask = this.ui.portAsk, open = ask === "open";
@@ -5145,7 +5146,7 @@
       return `<div class="overlay"><div class="dialog" style="width:460px;text-align:center">
         <div style="color:${G?.color || "#8e8e93"}">${aIcon(open ? "portopen" : "port", 72)}</div>
         <h3 style="margin:10px 0 6px;font-size:24px">${stale ? "Porten har ændret sig" : open ? "Åbn garageporten?" : "Luk garageporten?"}</h3>
-        <div class="muted" style="font-size:14.5px;line-height:1.5">${stale ? `Status er nu: ${esc((G?.text || "ukendt").toLowerCase())}.` : open ? "Der bliver åbent ind til garagen, til porten lukkes igen." : "Se efter, at der er fri bane under porten."}</div>
+        <div class="muted" style="font-size:14.5px;line-height:1.5">${stale ? `Status er nu: ${esc((G?.text || "ukendt").toLowerCase())}.` : open ? (G.canClose ? "Der bliver åbent ind til garagen, til porten lukkes igen." : "Den kan ikke lukkes herfra. Hav fjernbetjeningen klar, eller brug knappen i garagen.") : "Se efter, at der er fri bane under porten."}</div>
         <div style="display:flex;gap:10px;margin-top:22px"><button type="button" data-a="close" class="btn" style="flex:1;height:56px;font-size:16px">${stale ? "Luk vinduet" : "Fortryd"}</button>
           ${stale ? "" : `<button type="button" data-a="portgo" class="btn ${open ? "c-up" : "c-down"} sel" style="flex:1;height:56px;font-size:16px">Ja, ${open ? "åbn" : "luk"}</button>`}</div></div></div>`;
     }
@@ -7624,6 +7625,7 @@
         case "port": {
           const G = this._port();
           if (!G?.next) { this._toast(G?.ok ? "Porten kører. Vent, til den er færdig" : "Der er ingen forbindelse til porten"); break; }
+          if (G.next === "close" && !G.canClose) { this._toast("Porten kan kun lukkes med fjernbetjeningen eller knappen i garagen"); break; }
           this.ui.portAsk = G.next;
           this.ui.dialog = "port";
           // Spørgsmålet må ikke blive stående på væggen, hvor den næste kan komme til at trykke ja
