@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.44";
+  const VERSION = "1.45";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -1251,6 +1251,51 @@
   // ---------------------------------------------------------------------------
   const svg = (inner, size = 22, vb = 24, extra = "") =>
     `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" ${extra}>${inner}</svg>`;
+  // Ikoner til fanen Apparater: streger på et 24 x 24-felt, samme tykkelse
+  const APPL = {
+    robot: '<circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="9.300" r="2.500"/><path d="M7.500 16.300c2.700 1.700 6.300 1.700 9 0"/>',
+    play: '<path d="M7.500 5v14l11.500-7z" fill="currentColor"/>',
+    pause: '<path d="M8.500 5.500v13M15.500 5.500v13" stroke-width="3.200"/>',
+    stop: '<rect x="6.500" y="6.500" width="11" height="11" rx="1.500" fill="currentColor"/>',
+    dock: '<path d="M3.500 11.500 12 4l8.500 7.500"/><path d="M6 10v9.500h12V10"/><path d="m12.800 11-2.600 3.500h3.600L11.200 18"/>',
+    find: '<circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8.300 15.700a5.200 5.200 0 0 1 0-7.400M15.700 8.300a5.200 5.200 0 0 1 0 7.400M5.500 18.500a9.200 9.200 0 0 1 0-13M18.500 5.500a9.200 9.200 0 0 1 0 13"/>',
+    rooms: '<path d="M4 4h16v16H4zM11 4v7H4M11 15v5M15 13h5"/>',
+    plan: '<rect x="4" y="5.500" width="16" height="15" rx="2.500"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4M12 12.500v3l2 1.300"/>',
+    turn: '<path d="M19 12a7 7 0 1 1-2.300-5.200"/><path d="M17.300 3v4.200h-4.200"/>',
+    area: '<rect x="4" y="4" width="16" height="16" rx="1.500" stroke-dasharray="3 2.600"/><path d="m9 15 6-6M11.500 9H15v3.500M9 11.500V15h3.500"/>',
+    clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.300 2"/>',
+    battery: '<rect x="3" y="8" width="16" height="9" rx="2"/><path d="M21.300 11v3"/><path d="M6.500 11v3M10 11v3" stroke-width="2.600"/>',
+    path: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
+    vacuum: '<path d="M14.500 3.500 10 14"/><path d="M5.500 14h9l1.500 6H4z"/><path d="M18.500 9.500h.01M20 13.500h.01M18.500 17.500h.01" stroke-width="2.600"/>',
+    mop: '<path d="M12 3c3.300 4 5.500 6.700 5.500 9.600a5.500 5.500 0 0 1-11 0C6.500 9.700 8.700 7 12 3z"/><path d="M4 20.500h16"/>',
+    both: '<path d="M9 3.500 6.500 13"/><path d="M3.500 13h6.500l1 6.500H2.500z"/><path d="M17.500 8c2.200 2.700 3.700 4.600 3.700 6.600a3.700 3.700 0 0 1-7.400 0c0-2 1.500-3.900 3.700-6.600z"/>',
+    then: '<path d="M6 5 4.500 11.500"/><path d="M2.500 11.500h4.500l.8 5H1.800z"/><path d="M10.500 12.500h4M12.800 10.500l2 2-2 2"/><path d="M19.500 8.500c1.700 2 2.700 3.500 2.700 5a2.700 2.700 0 0 1-5.400 0c0-1.500 1-3 2.700-5z"/>',
+    brush: '<rect x="3" y="8.500" width="18" height="7" rx="3.500"/><path d="M8 8.500 6.500 15.500M12.500 8.500 11 15.500M17 8.500l-1.500 7"/>',
+    side: '<circle cx="12" cy="12" r="1.800" fill="currentColor"/><path d="M12 10.200V3.500M13.600 12.900l5.800 3.400M10.400 12.900l-5.800 3.400"/><path d="M9.800 4.200h4.400M18 18.400l2.200-3.800M6 18.400l-2.200-3.800"/>',
+    filter: '<path d="M4 5h16l-6.200 7.300V19l-3.600 1.500v-8.200z"/>',
+    eye: '<path d="M2.800 12C5 8 8.200 6 12 6s7 2 9.200 6c-2.200 4-5.400 6-9.200 6s-7-2-9.200-6z"/><circle cx="12" cy="12" r="2.600"/>',
+    dish: '<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="2"/><path d="M3.500 4v4.500a1.300 1.300 0 0 0 2.600 0V4M4.800 10v10M20.200 20V4c-1.700.8-2.400 2.700-2.400 5v3h2.400"/>',
+    door: '<rect x="4.500" y="3.500" width="15" height="17" rx="2"/><path d="M4.500 8h15M9.500 11h5"/>',
+    remote: '<rect x="7.500" y="10" width="9" height="11" rx="2"/><path d="M12 14v2.500M8.700 7.500a4.700 4.700 0 0 1 6.600 0M6.200 5a8.200 8.200 0 0 1 11.600 0"/>',
+    pot: '<path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM2.500 12.500H5M19 12.500h2.500M9 7c-1-1.200 1-2 0-3.500M14 7c-1-1.200 1-2 0-3.500"/>',
+    auto: '<path d="M7 18 12 5l5 13M8.800 13.500h6.400"/><path d="M4 21h16"/>',
+    leaf: '<path d="M5 19C4 10 9 5 20 4.500 20.500 15 15 20 7.500 17.500"/><path d="M4 21c2-5 5.500-8.500 10-10.500"/>',
+    quick: '<circle cx="12.500" cy="13.500" r="7"/><path d="M10.500 3.500h4M12.500 3.500v3M12.500 10v3.500h3M1.800 10.500h2.700M1.500 14.500h2.200"/>',
+    mixed: '<circle cx="8.500" cy="14" r="5.500"/><circle cx="8.500" cy="14" r="2"/><path d="M15 4h6l-.7 5a2.300 2.300 0 0 1-4.600 0zM18 11.500V20M15.800 20h4.400"/>',
+    moon: '<path d="M19.500 14.500A8.300 8.300 0 0 1 9.500 4.500a8.300 8.300 0 1 0 10 10z"/>',
+    star: '<path d="M11 4c.8 4.500 2.500 6.200 7 7-4.500.8-6.200 2.500-7 7-.8-4.500-2.500-6.200-7-7 4.500-.8 6.200-2.500 7-7zM19 16.500v4M17 18.500h4"/>',
+    half: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/>',
+    speed: '<path d="m5 6 6 6-6 6M12.500 6l6 6-6 6"/>',
+    zone: '<path d="M4 20.500h16M12 16.500v-3M7 6.500 5.500 4M12 5.500V3M17 6.500 18.500 4M8 13.500a4 4 0 0 1 8 0z"/>',
+    power: '<path d="M12 3.500v8"/><path d="M6.500 6.800a8 8 0 1 0 11 0"/>',
+    mower: '<path d="M3 15.500v-3a4 4 0 0 1 4-4h7.500c3.500 0 6 2.500 6.500 7z"/><circle cx="7" cy="17" r="2.300"/><circle cx="17" cy="17" r="2.300"/>',
+  };
+  const aIcon = (k, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${APPL[k] || APPL.star}</svg>`;
+  // Styrke som søjler: n af 4 er fyldt
+  const aBars = (n, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" style="flex:none">${[0, 1, 2, 3].map((i) => `<rect x="${3 + i * 4.8}" y="${15.5 - i * 3.6}" width="3.4" height="${4.5 + i * 3.6}" rx="1.2" fill="currentColor" opacity="${i < n ? 1 : 0.28}"/>`).join("")}</svg>`;
+  // Ikon i en ring, der viser procent
+  const aRing = (icon, pct, col, size = 72) => { const w = size > 60 ? 5 : 4, q = (size - w) / 2, L = 2 * Math.PI * q, p = isNaN(pct) ? 0 : Math.max(0, Math.min(100, pct)); return `<span style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;flex:none;color:#d3e3dc"><svg width="${size}" height="${size}" style="position:absolute;inset:0;transform:rotate(-90deg)" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${q}" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="${w}"/>${p ? `<circle cx="${size / 2}" cy="${size / 2}" r="${q}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(L * p) / 100} ${L}"/>` : ""}</svg>${aIcon(icon, Math.round(size * 0.47))}</span>`; };
+  const MODEICON = { sweeping: "vacuum", vacuum: "vacuum", mopping: "mop", mop: "mop", sweeping_and_mopping: "both", vac_and_mop: "both", mopping_after_sweeping: "then", vac_followed_by_mop: "then" };
   const I = {
     net: (s) =>
       svg(`<path fill="currentColor" d="M12 4.5c3.6 0 6.9 1.4 9.4 3.7l-1.6 1.7A11.3 11.3 0 0 0 12 6.8c-2.9 0-5.6 1.1-7.8 3.1L2.6 8.2A13.6 13.6 0 0 1 12 4.5zm0 4.6c2.4 0 4.5.9 6.2 2.4l-1.6 1.7A6.7 6.7 0 0 0 12 11.4c-1.7 0-3.3.7-4.6 1.8l-1.6-1.7A9 9 0 0 1 12 9.1zm0 4.6c1.1 0 2.2.4 3 1.2L12 18l-3-3.1c.8-.8 1.9-1.2 3-1.2z"/>`, s),
@@ -1709,6 +1754,12 @@
   .mcell > * { flex:none; }
   form.dialog:has([name=allday]:checked) .times { display:none; }
   .dialog input:checked + .who { background:color-mix(in srgb, var(--c) 30%, transparent); }
+  .ib { flex:1; min-width:0; height:62px; padding:0 2px; flex-direction:column; gap:4px; font-size:11.5px; line-height:1.1; color:#cfd8d4; }
+  .ib span { max-width:100%; line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ib.on { background:var(--accent); border-color:var(--accent); color:#fff; } .ib.on svg { color:#fff; }
+  .ib.xl { height:66px; font-size:12.5px; } .ib.dim { opacity:.4; pointer-events:none; }
+  .ichip { display:flex; align-items:center; gap:10px; background:rgba(10,14,13,.38); border-radius:12px; padding:0 12px; height:46px; min-width:0; color:var(--accent); }
+  .ichip b { display:block; color:#fff; font-size:15px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ichip small { display:block; color:#a7a7ad; font-size:11px; line-height:1.2; }
   .primary { background:var(--accent); color:#fff; border-color:var(--accent); }
   .primary svg { color:#fff; }
 
@@ -4946,10 +4997,14 @@
       const st = (e) => this.s(e);
       const val = (e) => this.s(e)?.state;
       const on = (e) => val(e) === "on";
-      const btn = (label, d, primary, dis) => `<button data-a="svc" data-d='${esc(JSON.stringify(d))}' class="btn${primary ? " primary" : ""}${/Stop|Sluk|Pause/.test(label) ? " c-down" : /Start|Tænd|▶/.test(label) ? " c-up" : ""}" style="flex:1;height:46px;font-size:14px;${dis ? "opacity:.4;pointer-events:none" : ""}">${label}</button>`;
-      const tog = (e, label) => (st(e) ? `<button data-a="toggle" data-e="${esc(e)}" class="btn ${on(e) ? "c-up sel" : ""}" style="flex:1;height:40px;font-size:13px">${label}</button>` : "");
-      const bar = (pct, col) => `<div style="height:8px;border-radius:5px;background:var(--card2);overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.max(0, Math.min(100, pct))}%;background:${col || "var(--accent)"}"></div></div>`;
-      const kv = (k, v) => `<div class="tile" style="padding:10px 12px"><div class="k">${k}</div><div class="v" style="font-size:17px">${v}</div></div>`;
+      const svc = (d) => `data-a="svc" data-d='${esc(JSON.stringify(d))}'`;
+      // Knap med ikon over en kort tekst
+      const ib = (icon, label, attr, cls = "") => `<button ${attr} class="btn ib ${cls}">${icon}<span>${esc(label)}</span></button>`;
+      const row = (body, top = 6) => `<div style="display:flex;gap:6px;margin-top:${top}px">${body}</div>`;
+      const foot = (body) => `<div style="display:flex;gap:8px;position:absolute;left:16px;right:16px;bottom:16px">${body}</div>`;
+      const chip = (icon, name, value) => `<div class="ichip" style="flex:1">${aIcon(icon, 22)}<span style="min-width:0"><b>${value}</b><small>${name}</small></span></div>`;
+      const top = (icon, pct, col, title, sub, right = "") => `<div style="display:flex;align-items:center;gap:14px;margin-top:10px">${aRing(icon, pct, col)}<div style="flex:1;min-width:0"><div style="font-size:26px;font-weight:700;line-height:1.15">${title}</div><div class="muted ellipsis" style="font-size:13px;margin-top:2px">${sub}</div></div>${right}</div>`;
+      const tog = (e, label, icon) => (st(e) ? ib(aIcon(icon), label, `data-a="toggle" data-e="${esc(e)}"`, on(e) ? "c-up sel" : "") : "");
       const ago = (t) => {
         const d = new Date(t);
         if (isNaN(d)) return "–";
@@ -4961,6 +5016,7 @@
       const de = (x) => `${x}.${P}_`;
       const ops = { inactive: "Slukket", ready: "Klar", delayedstart: "Udskudt start", run: "Kører", pause: "Pause", actionrequired: "Kræver handling", finished: "Færdig", error: "Fejl", aborting: "Afbryder" };
       const PROG = { intensiv_70: "Intensiv 70°", auto_2: "Auto 45–65°", eco_50: "Eco 50°", quick_45: "Kvik 45°", pre_rinse: "Forskyl", quick_65: "Kvik 65°", machine_care: "Maskinpleje", kurz_60: "Kort 60°", mixed_load: "Blandet", night_wash: "Nat (stille)", super_60: "Super 60°" };
+      const PICON = { intensiv_70: "pot", auto_2: "auto", eco_50: "leaf", quick_45: "quick", quick_65: "quick", kurz_60: "clock", mixed_load: "mixed", night_wash: "moon", super_60: "star" };
       const pName = (o) => PROG[String(o || "").replace(/^dishcare_dishwasher_program_/, "")] || String(o || "–").replace(/^dishcare_dishwasher_program_/, "").replace(/_/g, " ");
       const opState = val(de("sensor") + "operation_state");
       const running = ["run", "delayedstart", "pause"].includes(opState);
@@ -4973,22 +5029,18 @@
       const dwOk = !!st(de("sensor") + "operation_state");
       const dwHtml = !dwOk
         ? `<div class="muted" style="margin-top:14px">Opvaskemaskinen blev ikke fundet (Home Connect).</div>`
-        : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(ops[opState] || opState || "–")}</div>
-             <div class="muted" style="font-size:13px">${running && !isNaN(fin) ? `Færdig kl. ${hhmm(fin)}` : `Låge: ${door === "open" ? "åben" : door === "closed" ? "lukket" : "–"}`}</div></div>
-             <div style="font-size:44px">🍽️</div></div>
-           ${running && !isNaN(prog) ? `<div style="margin-top:10px;font-size:13px" class="between"><span>${esc(pName(val(de("select") + "active_program") || sel))}</span><b>${Math.round(prog)} %</b></div>${bar(prog)}` : ""}
-           <div class="lbl" style="margin:16px 0 8px">Program</div>
-           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${opts
+        : `${top("dish", running ? prog : 0, "var(--accent)", esc(ops[opState] || opState || "–"), running ? `${esc(pName(val(de("select") + "active_program") || sel))}${!isNaN(prog) ? ` · ${Math.round(prog)} %` : ""}` : esc(pName(sel)) + (on(de("binary_sensor") + "remote_start") ? "" : " · slå fjernstart til på maskinen"))}
+           ${row(chip("door", "Låge", door === "open" ? "Åben" : door === "closed" ? "Lukket" : "–") + (running ? chip("clock", "Færdig kl.", isNaN(fin) ? "–" : hhmm(fin)) : chip("remote", "Fjernstart", on(de("binary_sensor") + "remote_start") ? "Klar" : "Fra")), 12)}
+           <div class="lbl" style="margin:12px 0 0">Program</div>
+           <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px">${opts
              .filter((o) => !/pre_rinse|machine_care/.test(o))
              .slice(0, 9)
-             .map((o) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "select", s: "select_option", x: { entity_id: selE, option: o } }))}' class="btn" style="height:38px;font-size:12.5px;padding:0 6px;${o === sel ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${esc(pName(o))}</button>`)
+             .map((o) => ib(aIcon(PICON[String(o).replace(/^dishcare_dishwasher_program_/, "")] || "dish"), pName(o), svc({ d: "select", s: "select_option", x: { entity_id: selE, option: o } }), o === sel ? "on" : ""))
              .join("")}</div>
-           <div class="lbl" style="margin:14px 0 8px">Tilvalg</div>
-           <div class="row" style="gap:6px">${tog(de("switch") + "half_load", "Halv fyld")}${tog(de("switch") + "vario_speed", "VarioSpeed")}${tog(de("switch") + "intensive_zone", "Intensiv zone")}</div>
-           <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
-             ${running ? btn("■ Stop", { d: "button", s: "press", x: { entity_id: de("button") + "stop_program" } }) : btn("▶ Start " + esc(pName(sel)), { d: "select", s: "select_option", x: { entity_id: de("select") + "active_program", option: sel } }, true, !on(de("binary_sensor") + "remote_start"))}
-             ${tog(de("switch") + "power", "⏻ Tænd")}</div>
-           ${!on(de("binary_sensor") + "remote_start") && !running ? `<div class="muted" style="font-size:12px;margin-top:10px">Fjernstart skal slås til på maskinen for at kunne starte herfra.</div>` : ""}`;
+           <div class="lbl" style="margin:12px 0 0">Tilvalg</div>
+           ${row(tog(de("switch") + "half_load", "Halv fyld", "half") + tog(de("switch") + "vario_speed", "VarioSpeed", "speed") + tog(de("switch") + "intensive_zone", "Intensiv zone", "zone"), 8)}
+           ${foot((running ? ib(aIcon("stop"), "Stop", svc({ d: "button", s: "press", x: { entity_id: de("button") + "stop_program" } }), "xl c-down") : ib(aIcon("play"), "Start " + pName(sel), svc({ d: "select", s: "select_option", x: { entity_id: de("select") + "active_program", option: sel } }), `xl primary c-up ${on(de("binary_sensor") + "remote_start") ? "" : "dim"}`))
+             + (st(de("switch") + "power") ? ib(aIcon("power"), on(de("switch") + "power") ? "Tændt" : "Tænd", `data-a="toggle" data-e="${esc(de("switch") + "power")}"`, `xl ${on(de("switch") + "power") ? "c-up sel" : ""}`) : ""))}`;
       // ---------------- robotstøvsuger
       const R = this._vacuum();
       const V = R.id;
@@ -5019,30 +5071,23 @@
       const planned = R.dreame ? this._vacPlans().filter((p) => p.on).length : 0;
       // Kortet vises i boksen, mens den er ude at køre. Ellers ligger det bag knappen
       const vMap = !!this._robotsReady() && this._robotRuns("vacuum");
-      const mapBtn = (k) => (this._robotsReady() ? `<button data-a="robotmap" data-v="${k}" class="btn" style="height:44px;padding:0 16px;font-size:13.5px">${k === "vacuum" ? "Vælg rum" : "Vis kort"}</button>` : "");
+      const mini = (icon, label, attr, badge) => `<button ${attr} class="btn ib" style="flex:none;width:60px;position:relative">${aIcon(icon)}<span>${label}</span>${badge ? `<i style="position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#a6984f;color:#fff;font:600 11.5px/20px inherit;font-style:normal;text-align:center">${badge}</i>` : ""}</button>`;
+      const quick = `<div style="display:flex;gap:6px">${this._robotsReady() ? mini("rooms", "Rum", 'data-a="robotmap" data-v="vacuum"') : ""}${R.dreame ? mini("plan", "Tidsplan", 'data-a="vplans"', planned) : ""}</div>`;
+      const wear = R.dreame ? R.wear : cons.map(([n, e, max]) => [n, Math.max(0, (parseFloat(val(e)) / max) * 100)]).filter(([, p]) => !isNaN(p));
+      const WICON = { Hovedbørste: "brush", Sidebørste: "side", Filter: "filter", Moppe: "mop", Sensorer: "eye" };
+      const DST = { "charging completed": "Fuldt opladet", charging: "Oplader", sweeping: "Støvsuger", mopping: "Mopper", "sweeping and mopping": "Støvsuger og mopper", returning: "Kører hjem", "returning to charge": "Kører hjem", drying: "Tørrer mopper", washing: "Vasker mopper", paused: "Pause", idle: "Venter", sleeping: "Sover" };
+      const status = [R.dreame ? DST[String(R.status || "").toLowerCase().replace(/_/g, " ")] || R.status : SST[val(vs("status"))] || val(vs("status")) || "", isNaN(batt) ? "" : `${Math.round(batt)} %`].filter(Boolean).join(" · ");
       const vacHtml = !st(V)
         ? `<div class="muted" style="margin-top:14px">Robotstøvsugeren blev ikke fundet.</div>`
-        : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(VST[vState] || vState)}</div>
-             <div class="muted" style="font-size:13px">${esc(R.dreame ? R.status : SST[val(vs("status"))] || val(vs("status")) || "")}${!isNaN(batt) ? ` · ${Math.round(batt)} %` : ""}</div></div>${vMap ? `<div style="font-size:44px">🧹</div>` : mapBtn("vacuum")}</div>
-           ${!isNaN(batt) ? bar(batt, batt < 20 ? TONE.high : TONE.low) : ""}
+        : `${top("robot", batt, batt < 20 ? TONE.high : TONE.low, esc(VST[vState] || vState), esc(status), quick)}
            ${warn.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(185,115,123,.16);color:#e0a3aa;font-size:13px;font-weight:600">⚠ ${warn.map(esc).join(" · ")}</div>` : ""}
-           ${vMap ? this._robotSlot("vacuum", warn.length ? 180 : 226) : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px">${R.dreame ? kv("Areal sidst", R.area) + kv("Tid sidst", R.time) : kv("Sidst", esc(ago(val(vs("seneste_rengoring_begyndt"))))) + kv("Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`)}</div>`}
-           ${R.dreame ? `<div class="between" style="margin:8px 0 6px"><span class="lbl">Tilstand</span><button data-a="vplans" class="btn" style="height:34px;padding:0 12px;font-size:12.5px">Tidsplan${planned ? ` · ${planned} aktiv${planned === 1 ? "" : "e"}` : ""}</button></div>` : `<div class="lbl" style="margin:14px 0 8px">Tilstand</div>`}
-           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${(this.a(modeE, "options") || []).filter((o) => MODE[o]).slice(0, 4).map((o) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "select", s: "select_option", x: { entity_id: modeE, option: o } }))}' class="btn" style="height:36px;font-size:12.5px;${val(modeE) === o ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${esc(MODE[o])}</button>`).join("")}</div>
-           <div class="row" style="gap:6px;margin-top:6px">${Object.entries(fans).map(([k, l]) => `<button data-a="svc" data-d='${esc(JSON.stringify({ d: "vacuum", s: "set_fan_speed", x: { entity_id: V, fan_speed: k } }))}' class="btn" style="flex:1;height:34px;font-size:12px;${fan === k ? "background:var(--accent2);border-color:var(--accent2);color:#fff" : ""}">${esc(l)}</button>`).join("")}</div>
-           ${vMap ? "" : `<div class="lbl" style="margin:14px 0 4px">Vedligehold</div>`}
-           ${(vMap || !R.dreame ? [] : R.wear).map(([n, pct]) => `<div style="margin-top:6px"><div class="between" style="font-size:12.5px"><span>${n}</span><span class="muted">${Math.round(pct)} % tilbage</span></div>${bar(pct, pct < 15 ? TONE.high : pct < 35 ? TONE.over : TONE.low)}</div>`).join("")}
-           ${(vMap || R.dreame ? [] : cons)
-             .map(([n, e, max]) => {
-               const h = parseFloat(val(e));
-               if (isNaN(h)) return "";
-               const pct = (h / max) * 100;
-               return `<div style="margin-top:6px"><div class="between" style="font-size:12.5px"><span>${n}</span><span class="muted">${Math.max(0, Math.round(h))} t tilbage</span></div>${bar(pct, pct < 15 ? TONE.high : pct < 35 ? TONE.over : TONE.low)}</div>`;
-             })
-             .join("")}
-           <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
-             ${vState === "cleaning" ? btn("❚❚ Pause", { d: "vacuum", s: "pause", x: { entity_id: V } }, true) : btn("▶ Gør rent", { d: "vacuum", s: "start", x: { entity_id: V } }, true)}
-             ${btn("⌂ Hjem", { d: "vacuum", s: "return_to_base", x: { entity_id: V } })}${btn("🔊 Find", { d: "vacuum", s: "locate", x: { entity_id: V } })}</div>`;
+           ${vMap ? this._robotSlot("vacuum", warn.length ? 180 : 226) : row(R.dreame ? chip("area", "Areal sidst", R.area) + chip("clock", "Tid sidst", R.time) : chip("clock", "Sidst", esc(ago(val(vs("seneste_rengoring_begyndt"))))) + chip("area", "Areal sidst", `${esc(val(vs("rengoringsareal")) ?? "–")} m²`), 12)}
+           ${vMap ? "" : `<div class="lbl" style="margin:14px 0 0">Tilstand</div>`}
+           ${row((this.a(modeE, "options") || []).filter((o) => MODE[o]).slice(0, 4).map((o) => ib(aIcon(MODEICON[o]), MODE[o].replace("Støvsug, så mop", "Støv, så mop").replace("Støvsug + mop", "Begge dele"), svc({ d: "select", s: "select_option", x: { entity_id: modeE, option: o } }), val(modeE) === o ? "on" : "")).join(""), vMap ? 10 : 8)}
+           ${row(Object.entries(fans).map(([k, l], i) => ib(aBars(i + 1), l, svc({ d: "vacuum", s: "set_fan_speed", x: { entity_id: V, fan_speed: k } }), fan === k ? "on" : "")).join(""))}
+           ${vMap || !wear.length ? "" : `<div class="lbl" style="margin:14px 0 0">Vedligehold</div><div style="display:flex;gap:6px;margin-top:8px">${wear.map(([n, p]) => `<div style="flex:1;display:flex;align-items:center;gap:8px;min-width:0">${aRing(WICON[n] || "star", p, p < 15 ? TONE.high : p < 35 ? TONE.over : TONE.low, 46)}<span style="min-width:0"><b style="display:block;font-size:14px;line-height:1.2">${Math.round(p)} %</b><small class="muted" style="display:block;font-size:11px;line-height:1.2">${n}</small></span></div>`).join("")}</div>`}
+           ${foot((vState === "cleaning" ? ib(aIcon("pause"), "Pause", svc({ d: "vacuum", s: "pause", x: { entity_id: V } }), "xl c-down") : ib(aIcon("play"), "Gør rent", svc({ d: "vacuum", s: "start", x: { entity_id: V } }), "xl primary c-up"))
+             + ib(aIcon("dock"), "Hjem", svc({ d: "vacuum", s: "return_to_base", x: { entity_id: V } }), "xl") + ib(aIcon("find"), "Find", svc({ d: "vacuum", s: "locate", x: { entity_id: V } }), "xl"))}`;
       // ---------------- plæneklipper
       const M = this._mowerId();
       const mState = val(M);
@@ -5064,13 +5109,10 @@
              <div style="font-size:84px;line-height:1.2">❄️</div>
              <div style="font-size:30px;font-weight:700;margin-top:14px">I vinterhi</div>
              <div class="muted" style="font-size:14px;margin-top:6px;line-height:1.5">Kort og knapper kommer igen,<br>når klipperen tændes.</div></div>`
-        : `<div class="between" style="margin-top:10px"><div><div style="font-size:30px;font-weight:700">${esc(MST[mState] || mState)}</div>
-             <div class="muted" style="font-size:13px">${!isNaN(mBatt) ? `Batteri ${Math.round(mBatt)} %` : ""}${!season ? " · vintersæson" : ""}</div></div><div style="font-size:44px">🌱</div></div>
-           ${!isNaN(mBatt) ? bar(mBatt, mBatt < 20 ? TONE.high : TONE.low) : ""}
-           ${this._robotsReady() ? this._robotSlot("mower", 390) : ""}
-           <div class="row" style="gap:8px;position:absolute;left:16px;right:16px;bottom:16px">
-             ${mState === "mowing" ? btn("❚❚ Pause", { d: "lawn_mower", s: "pause", x: { entity_id: M } }, true) : btn("▶ Klip", { d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }, true)}
-             ${btn("⌂ Dock", { d: "lawn_mower", s: "dock", x: { entity_id: M } })}</div>`;
+        : `${top("mower", mBatt, mBatt < 20 ? TONE.high : TONE.low, esc(MST[mState] || mState), `${!isNaN(mBatt) ? `Batteri ${Math.round(mBatt)} %` : ""}${!season ? " · vintersæson" : ""}`)}
+           ${this._robotsReady() ? this._robotSlot("mower", 370) : ""}
+           ${foot((mState === "mowing" ? ib(aIcon("pause"), "Pause", svc({ d: "lawn_mower", s: "pause", x: { entity_id: M } }), "xl c-down") : ib(aIcon("play"), "Klip", svc({ d: "lawn_mower", s: "start_mowing", x: { entity_id: M } }), "xl primary c-up"))
+             + ib(aIcon("dock"), "Hjem", svc({ d: "lawn_mower", s: "dock", x: { entity_id: M } }), "xl"))}`;
       const card = (x, title, sub, body) => `<div class="card" style="left:${x}px;top:0;width:411px;height:616px"><div class="between"><div class="lbl">${title}</div><span class="muted" style="font-size:12px">${sub}</span></div>${body}</div>`;
       return card(0, "Opvaskemaskine", "Siemens · Home Connect", dwHtml) + card(418, "Robotstøvsuger", esc(R.dreame ? R.name : this.a(V, "friendly_name") || "Roborock"), vacHtml) + card(836, "Plæneklipper", "Segway Navimow", mowHtml);
     }
@@ -5246,7 +5288,7 @@
     }
     vVacPlans() {
       const R = this._vacuum(), plans = this._vacPlans(), p = this.ui.vplan;
-      const chip = (what, x, label, on, extra = "") => `<button type="button" data-a="vplanset" data-v="${what}" data-x="${esc(String(x))}" class="btn" style="height:42px;padding:0 14px;font-size:13.5px;${on ? "background:var(--accent);border-color:var(--accent);color:#fff;" : ""}${extra}">${esc(label)}</button>`;
+      const chip = (what, x, label, on, extra = "", icon = "") => `<button type="button" data-a="vplanset" data-v="${what}" data-x="${esc(String(x))}" class="btn" style="height:42px;padding:0 14px;font-size:13.5px;${on ? "background:var(--accent);border-color:var(--accent);color:#fff;" : ""}${extra}">${on ? icon.replace('style="', 'style="color:#fff;') : icon}${esc(label)}</button>`;
       const row = (title, body) => `<div class="lbl" style="margin:16px 0 8px">${title}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${body}</div>`;
       const list = plans.map((o) => `<div class="tile" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:8px;${p?.id === o.id ? "outline:2px solid var(--accent)" : ""}">
           <button type="button" data-a="vplanopen" data-v="${esc(o.id)}" style="flex:1;min-width:0;min-height:44px;text-align:left;font-size:14px;line-height:1.35;${o.on ? "" : "opacity:.5"}">${esc(o.name)}</button>
@@ -5258,8 +5300,8 @@
              ${chip("days", "mon,tue,wed,thu,fri", "Hverdage", false)}${chip("days", "sat,sun", "Weekend", false)}${chip("days", WDAYS.map(([k]) => k).join(","), "Hver dag", false)}</div>
            ${row("Dage", WDAYS.map(([k, n]) => chip("day", k, n, p.days.includes(k), "flex:1;padding:0")).join(""))}
            ${row("Rum", chip("room", "", "Hele huset", !p.rooms.length) + rooms.map((o) => chip("room", o.id, o.name, p.rooms.includes(o.id))).join(""))}
-           ${row("Tilstand", Object.entries(R.modes || {}).map(([k, n]) => chip("mode", k, n, p.mode === k)).join(""))}
-           ${row("Sugestyrke", Object.entries(R.fans || {}).map(([k, n]) => chip("fan", k, n, p.fan === k)).join(""))}
+           ${row("Tilstand", Object.entries(R.modes || {}).map(([k, n]) => chip("mode", k, n, p.mode === k, "", aIcon(MODEICON[k], 20))).join(""))}
+           ${row("Sugestyrke", Object.entries(R.fans || {}).map(([k, n], i) => chip("fan", k, n, p.fan === k, "", aBars(i + 1, 20))).join(""))}
            <div class="row" style="gap:8px;margin-top:22px"><button type="button" data-a="vplansave" class="btn primary c-up sel" style="flex:1;height:48px">${p.id ? "Gem ændringer" : "Gem plan"}</button>
              <button type="button" data-a="vplanopen" data-v="-" class="btn" style="height:48px;padding:0 18px">Fortryd</button>
              ${p.id ? `<button type="button" data-a="vplandel" class="btn c-down" style="height:48px;padding:0 18px">${this.ui.vplanAsk ? "Tryk igen for at slette" : "Slet"}</button>` : ""}</div>`;
@@ -5287,11 +5329,11 @@
       return `<div class="overlay"><div class="dialog" style="width:1180px;padding:20px">
         <div class="between" style="margin-bottom:14px"><h3 style="margin:0">${kind === "vacuum" ? "Robotstøvsuger" : "Plæneklipper"} på kort${hint ? ` <span class="muted" style="font-size:14px;font-weight:500;margin-left:12px">${hint}</span>` : ""}</h3><button type="button" data-a="close" aria-label="Luk" class="muted" style="font-size:26px;width:44px;height:44px">×</button></div>
         <div style="display:grid;grid-template-columns:1fr 210px;gap:16px"><div data-robot="${kind}" data-big="1" style="height:560px"></div>
-        <div style="display:flex;flex-direction:column;gap:8px">${facts.map(([k, t]) => `<div class="tile" style="padding:10px 12px"><div class="k">${k}</div><div class="v" style="font-size:17px">${t}</div></div>`).join("")}
+        <div style="display:flex;flex-direction:column;gap:8px">${facts.map(([k, t]) => `<div class="ichip" style="height:54px">${aIcon({ Status: kind === "vacuum" ? "robot" : "mower", Batteri: "battery", Areal: "area", Tid: "clock", Forløb: "path" }[k] || "clock", 24)}<span style="min-width:0"><b>${t}</b><small>${k}</small></span></div>`).join("")}
           <div style="flex:1"></div>
-          <button data-a="robotturn" data-v="${kind}" class="btn" style="height:46px">Drej kortet</button>
-          ${choose && picked.length ? `<button data-a="robotclean" class="btn primary c-up sel" style="height:auto;min-height:46px;padding:8px 10px;font-size:13.5px;line-height:1.3">▶ Gør ${picked.length === 1 ? esc(picked[0].navn) : `${picked.length} rum`} rent</button>` : busy ? act("❚❚ Pause", "pause", "c-down") : act(kind === "vacuum" ? "▶ Gør alt rent" : "▶ Klip", kind === "vacuum" ? "start" : "start_mowing", "c-up")}
-          ${act("⌂ Hjem", kind === "vacuum" ? "return_to_base" : "dock", "")}</div></div></div></div>`;
+          <button data-a="robotturn" data-v="${kind}" class="btn" style="height:46px">${aIcon("turn", 20)} Drej kortet</button>
+          ${choose && picked.length ? `<button data-a="robotclean" class="btn primary c-up sel" style="height:auto;min-height:46px;padding:8px 10px;font-size:13.5px;line-height:1.3">${aIcon("play", 20)} Gør ${picked.length === 1 ? esc(picked[0].navn) : `${picked.length} rum`} rent</button>` : busy ? act(aIcon("pause", 20) + " Pause", "pause", "c-down") : act(aIcon("play", 20) + (kind === "vacuum" ? " Gør alt rent" : " Klip"), kind === "vacuum" ? "start" : "start_mowing", "c-up")}
+          ${act(aIcon("dock", 20) + " Hjem", kind === "vacuum" ? "return_to_base" : "dock", "")}</div></div></div></div>`;
     }
 
     pPhoto() {
