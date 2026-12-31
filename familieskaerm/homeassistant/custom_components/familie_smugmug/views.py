@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+from pathlib import Path
 import re
 from typing import Any
 
@@ -14,6 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import SmugMugError
 from .cache import image_type
+from .catalog import COLUMNS
 from .const import DOMAIN, SIZES, SOURCES
 from .library import day_keys
 
@@ -179,4 +181,52 @@ class SyncView(_View):
         return self.json({"ok": True})
 
 
-VIEWS = (StatusView, AlbumsView, PhotosView, ImageView, FavouriteView, SettingsView, SyncView)
+class CatalogView(_View):
+    """Fortegnelsen over filer på SmugMug: POST starter hentningen, GET viser hvor langt den er."""
+
+    url = f"{_BASE}/catalog"
+    name = f"api:{DOMAIN}:catalog"
+
+    async def get(self, request: web.Request) -> web.Response:
+        return self.json(self.rt.catalog.status())
+
+    async def post(self, request: web.Request) -> web.Response:
+        self.rt.catalog.start()
+        return self.json(self.rt.catalog.status())
+
+
+class CatalogFilesView(_View):
+    url = f"{_BASE}/catalog/files"
+    name = f"api:{DOMAIN}:catalog:files"
+
+    async def get(self, request: web.Request) -> web.Response:
+        if not self.rt.catalog.finished:
+            return self.json_message("Fortegnelsen er ikke færdig", HTTPStatus.CONFLICT)
+        rows = await self.rt.hass.async_add_executor_job(self.rt.catalog.read)
+        return self.json({"columns": COLUMNS, "files": rows})
+
+
+class ComparePage(HomeAssistantView):
+    """Siden, der sammenligner. Den indeholder ingen data; de hentes med brugerens eget login."""
+
+    requires_auth = False
+    url = f"{_BASE}/compare/{{name}}"
+    name = f"api:{DOMAIN}:compare"
+    _FILES = {"index.html": "text/html", "motor.js": "text/javascript"}
+
+    def __init__(self, runtime: Any) -> None:
+        self.rt = runtime
+
+    async def get(self, request: web.Request, name: str) -> web.Response:
+        if name not in self._FILES:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        body = await self.rt.hass.async_add_executor_job((Path(__file__).parent / "compare" / name).read_bytes)
+        return web.Response(
+            body=body, content_type=self._FILES[name], charset="utf-8", headers={"Cache-Control": "no-cache"}
+        )
+
+
+VIEWS = (
+    StatusView, AlbumsView, PhotosView, ImageView, FavouriteView, SettingsView, SyncView,
+    CatalogView, CatalogFilesView, ComparePage,
+)
