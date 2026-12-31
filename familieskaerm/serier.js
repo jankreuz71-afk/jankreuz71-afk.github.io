@@ -52,7 +52,7 @@ class FSSerier extends Side {
   }
   fra(d) {
     const nu = new Date().toISOString().slice(0, 10), sae = (d._embedded?.seasons || []).filter((x) => x.premiereDate && x.premiereDate <= nu), n = d._embedded?.nextepisode;
-    return { id: d.id, navn: d.name, img: d.image?.medium || "", stj: d.rating?.average || null, genre: (d.genres || []).slice(0, 3), kanal: d.webChannel?.name || d.network?.name || "", aar: (d.premiered || "").slice(0, 4), slut: d.status === "Ended", om: String(d.summary || "").replace(/<[^>]*>/g, "").slice(0, 420), ude: d._embedded ? sae.length : undefined, naeste: n ? { d: n.airstamp || n.airdate, s: n.season, e: n.number, navn: n.name } : null, t: Date.now() };
+    return { id: d.id, navn: d.name, img: d.image?.medium || "", stj: d.rating?.average || null, genre: (d.genres || []).slice(0, 3), kanal: d.webChannel?.name || d.network?.name || "", aar: (d.premiered || "").slice(0, 4), slut: d.status === "Ended", om: String(d.summary || "").replace(/<[^>]*>/g, "").replace(/^(.{420}\S*)\s[^]*$/, "$1 …"), ude: d._embedded ? sae.length : undefined, naeste: n ? { d: n.airstamp || n.airdate, s: n.season, e: n.number, navn: n.name } : null, t: Date.now() };
   }
   async soeg() {
     const q = this.q;
