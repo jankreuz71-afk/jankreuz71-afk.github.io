@@ -6,7 +6,7 @@
  * panel_custom -> config. Det der ikke er sat, falder tilbage til DEFAULTS nedenfor.
  */
 (() => {
-  const VERSION = "1.48";
+  const VERSION = "2.0";
 
   const CONN = "connect.computer"; // vores eget id for computeren som højttaler, findes ikke i Home Assistant
 
@@ -363,12 +363,14 @@
     ["appl", "Apparater"],
     ["music", "Spotify"],
     ["photo", "Fotos"], // vises først, når SmugMug-integrationen svarer (se fotos.js)
+    ["serier", "Serier"], // vises kun, når serier.js er hentet
+    ["opskrifter", "Opskrifter"], // vises kun, når opskrifter.js er hentet
     ["fest", "Fester"], // vises kun, når fester.js er hentet
     ["skriv", "Skrivehjælp"], // vises kun, når skrivehjaelp.js er hentet
   ];
   const SUBS = {
     cal: [["cal", "Kalender"], ["map", "Vænget"], ["ball", "Sport"]],
-    house: [["house", "Kameraer"], ["camlog", "Historik"], ["net", "Netværk"]],
+    house: [["house", "Kameraer"], ["camlog", "Historik"], ["net", "Netværk"], ["dns", "DNS"]],
     power: [["power", "Strøm"], ["heat", "Varme"], ["heatuse", "Fjernvarme"], ["water", "Vand"]],
     music: [["music", "Spotify"], ["juke", "Jukebox"]],
     fest: [["fest", "Selskabslege"], ["festplan", "Planen"]],
@@ -1333,6 +1335,9 @@
         `<circle cx="12" cy="12" r="10" fill="currentColor"/><g fill="none" stroke="#141416" stroke-width="1.9" stroke-linecap="round"><path d="M6.6 9.2c3.8-1.1 7.6-.8 10.9.9"/><path d="M7.2 12.4c3.2-.9 6.3-.6 9 .8"/><path d="M7.8 15.4c2.6-.7 5-.5 7.2.6"/></g>`,
         s
       ),
+    serier: (s) => // klaptræ
+      svg(`<path fill="currentColor" fill-rule="evenodd" d="M3.400 7.600 18.900 3.500l1 3.700L4.400 11.300zM4 12h16v7a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19zm6.500 2v4.500l4-2.250z"/>`, s),
+    opskrifter: (s) => I.chef(s),
     fest: (s) => // gave med sløjfe
       svg(`<path fill="currentColor" d="M4.500 13h6.500v8H6.500a2 2 0 0 1-2-2zM13 13h6.500v6a2 2 0 0 1-2 2H13zM3 8.500A1.500 1.500 0 0 1 4.500 7H11v4.500H3zM13 7h6.500A1.500 1.500 0 0 1 21 8.500v3h-8z"/><path fill="none" stroke="currentColor" stroke-width="1.900" d="M12 6.800C8.500 6.800 6.800 5.300 7.600 3.700 8.700 1.700 12 3.800 12 6.800zM12 6.800c3.500 0 5.200-1.500 4.400-3.100C15.300 1.700 12 3.800 12 6.800z"/>`, s),
     skriv: (s) => // blyant og papir
@@ -1621,7 +1626,7 @@
     --yellow:#c9b866; --green:#8db596; --red:#b9737b; --blue:#abd6df; --amber:#c9b866; }
 
   header { position:absolute; left:20px; right:20px; top:18px; height:50px; display:flex; align-items:center; }
-  .brand { display:flex; align-items:center; gap:12px; min-width:380px; flex:none; white-space:nowrap; }
+  .brand { display:flex; align-items:center; gap:12px; flex:none; white-space:nowrap; }
   .brand > * { flex:none; }
   .subs { display:flex; gap:4px; margin-left:8px; background:#1a2120; border:1px solid #2e3b38; border-radius:12px; padding:3px; }
   .subs button { height:28px; padding:0 11px; border-radius:9px; font-size:13px; font-weight:600; color:#9a9aa0; }
@@ -1629,10 +1634,10 @@
   .brand img { width:40px; height:40px; border-radius:10px; object-fit:cover; }
   .brand small { display:block; font-size:13px; color:#b9b9be; line-height:1.1; }
   .brand b { display:block; font-size:21px; font-weight:700; line-height:1.15; letter-spacing:-.2px; }
-  nav { flex:1; display:flex; justify-content:center; gap:12px; }
-  nav button { width:38px; height:44px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#9cc3bd; position:relative; }
+  nav { flex:1; display:flex; justify-content:center; gap:4px; }
+  nav button { width:34px; height:44px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#9cc3bd; position:relative; }
   nav button.on::after { content:""; position:absolute; bottom:0; width:24px; height:3px; border-radius:2px; background:#f2f2f2; }
-  .clock { width:220px; flex:none; text-align:right; }
+  .clock { width:200px; flex:none; text-align:right; }
   .clock b { display:block; font-size:25px; font-weight:700; letter-spacing:-.3px; line-height:1.05; }
   .clock small { font-size:13px; color:#b9b9be; }
 
@@ -1865,7 +1870,8 @@
     _build() {
       if (this._built) return;
       this._built = true;
-      this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="stage"><header></header><main></main><div id="ov"></div></div>`;
+      this.nyt = globalThis.FSNyt?.on() ? globalThis.FSNyt : null;
+      this.shadowRoot.innerHTML = `<style>${this.nyt ? this.nyt.tone(CSS) + this.nyt.CSS : CSS}</style><div class="stage"><header></header><main></main><div id="ov"></div></div>`;
       this.stage = this.shadowRoot.querySelector(".stage");
       this._zoomInit();
       this.shadowRoot.addEventListener("click", (e) => this._click(e));
@@ -2927,16 +2933,20 @@
       const now = new Date();
       const title = (SUBS[mainOf(this.page)] || []).find((p) => p[0] === this.page)?.[1] || ALLPAGES.find((p) => p[0] === this.page)[1];
       const main = mainOf(this.page);
-      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "camlog" || globalThis.FSKameraHistorik) && (k !== "juke" || globalThis.FSJukebox) && (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
+      const subs = SUBS[main] ? `<div class="subs">${SUBS[main].filter(([k]) => (k !== "camlog" || globalThis.FSKameraHistorik) && (k !== "dns" || globalThis.FSDns) && (k !== "juke" || globalThis.FSJukebox) && (k !== "heatuse" || this.data.useHeat) && (k !== "water" || this.data.useWater)).map(([k, t]) => `<button data-a="page" data-v="${k}" class="${k === this.page ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
       const logo = safeUrl(this.cfg.logo) ? `<img src="${esc(this.cfg.logo)}">` : I.logo(40);
-      this.stage.querySelector("header").innerHTML = `
+      const nav = `<nav>${PAGES.filter(([k]) => (k !== "photo" || this._photos?.available) && (k !== "fest" || globalThis.FSFester) && (k !== "serier" || globalThis.FSSerier) && (k !== "opskrifter" || globalThis.FSOpskrifter) && (k !== "skriv" || globalThis.FSSkriv)).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "meter" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>`;
+      if (this.nyt) this.nyt.header(this, TOOLS, { now, nav, subs });
+      else this.stage.querySelector("header").innerHTML = `
         <div class="brand">${logo}<div><small>${esc(this.cfg.title)}</small><b>${esc(title)}</b></div>${subs}</div>
-        <nav>${PAGES.filter(([k]) => (k !== "photo" || this._photos?.available) && (k !== "fest" || globalThis.FSFester) && (k !== "skriv" || globalThis.FSSkriv)).map(([k]) => `<button data-a="page" data-v="${k}" class="${k === main ? "on" : ""}" aria-label="${k}">${I[k === "light" ? "bulb" : k === "appl" ? "appl" : k === "heat" ? "thermo" : k === "power" ? "meter" : k === "music" ? "music" : k === "cal" ? "cal" : k === "map" ? "map" : k](22)}</button>`).join("")}</nav>
-        <div class="clock"><b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
-      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, juke: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, photo: this.pPhoto, fest: () => "", festplan: () => "", skriv: () => "" }[this.page];
+        ${nav}
+        <div class="clock">${globalThis.FSNyt ? `<button data-a="design" aria-label="Skift design" style="float:left;width:44px;height:44px;color:#6b7a76">${globalThis.FSNyt.PAL}</button>` : ""}<b>${hhmm(now)}</b><small>${DAYS[now.getDay()]} ${now.getDate()}. ${MONTHS[now.getMonth()]}</small></div>`;
+      const fn = { light: this.pLight, home: this.pHome, car: this.pCar, heat: this.pHeat, heatuse: () => this.pMeter("heat"), water: () => this.pMeter("water"), power: this.pPower, cal: this.pCal, weather: this.pWeather, music: this.pMusic, juke: this.pMusic, ball: this.pBall, map: this.pMap, house: this.pHouse, camlog: () => "", appl: this.pAppl, net: this.pNet, dns: () => "", serier: () => "", opskrifter: () => "", photo: this.pPhoto, fest: () => "", festplan: () => "", skriv: () => "" }[this.page];
       let html = "";
+      this.nyt?.background(this);
       try {
-        html = fn.call(this, now);
+        html = this.nyt && this.page === "home" ? this.nyt.home(this, TOOLS, now) : fn.call(this, now);
+        if (this.nyt && html) html = this.nyt.tone(html);
       } catch (e) {
         console.error(e);
         html = `<div class="card" style="inset:0"><div class="lbl">Fejl</div><p>${esc(e.message)}</p></div>`;
@@ -2952,10 +2962,15 @@
       else if (this.page === "music" && globalThis.FSMusik) (this._music ||= new globalThis.FSMusik(this)).mount(mainEl); // har sin egen DOM
       else if (mainOf(this.page) === "fest" && globalThis.FSFester) (this._fest ||= new globalThis.FSFester(this)).mount(mainEl, this.page === "fest"); // har sin egen DOM
       else if (this.page === "skriv" && globalThis.FSSkriv) (this._skriv ||= new globalThis.FSSkriv(this)).mount(mainEl); // har sin egen DOM
+      else if (this.page === "serier" && globalThis.FSSerier) (this._serier ||= new globalThis.FSSerier(this, TOOLS)).mount(mainEl); // har sin egen DOM
+      else if (this.page === "opskrifter" && globalThis.FSOpskrifter) (this._opskrifter ||= new globalThis.FSOpskrifter(this, TOOLS)).mount(mainEl); // har sin egen DOM
+      else if (this.page === "dns" && globalThis.FSDns) (this._dns ||= new globalThis.FSDns(this, TOOLS)).mount(mainEl); // har sin egen DOM
       else if (this.page === "camlog" && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).mount(mainEl, this._cams());
       else {
         this._swap(mainEl, html, [this.page, this.ui.sportView, this.ui.sportKind].join("|"));
       }
+      mainEl._fsHtml = !!html;
+      this.nyt?.followAll(this);
       this._robotFill(mainEl);
       const snaps = mainEl.querySelector("[data-snaps]");
       if (snaps && globalThis.FSKameraHistorik) (this._camlog ||= new globalThis.FSKameraHistorik(this)).billeder(snaps, this._cams());
@@ -7831,7 +7846,11 @@
             if (cs) cs.innerHTML = "";
           }
           break;
+        case "design":
+          globalThis.FSNyt?.toggle();
+          return;
         case "recipes":
+          if (globalThis.FSOpskrifter && !this.cfg.shopping.recipes_url) { this.page = "opskrifter"; history.replaceState(null, "", "#opskrifter"); break; }
           if (safeUrl(this.cfg.shopping.recipes_url)) window.open(this.cfg.shopping.recipes_url, "_blank");
           else this._toast("Sæt shopping.recipes_url i opsætningen");
           break;
@@ -7959,6 +7978,8 @@
     }
   }
 
+  // Hjælpere til de sider, der ligger i egne filer (nyt.js, serier.js, opskrifter.js, dns.js)
+  const TOOLS = { esc, nf, pad, hhmm, cap, sameDay, safeUrl, evT, wIcon, COND, DAYS, MONTHS, MON3, I, moodGlow };
   if (!customElements.get("familie-skaerm")) customElements.define("familie-skaerm", FamilieSkaerm);
   console.info(`%c FAMILIESKÆRM %c v${VERSION} `, "background:#8fb3ad;color:#fff;font-weight:700", "background:#222;color:#fff");
 })();

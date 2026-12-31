@@ -11,4 +11,8 @@ await fresh("robotter.js").catch((e) => console.warn("Familieskærm: robotter.js
 await fresh("kamerahistorik.js").catch((e) => console.warn("Familieskærm: kamerahistorik.js", e));
 // Spotify og radio (henter selv jukebox.js og fester.js). Uden den viser fanen Spotify en besked.
 await fresh("musik.js").catch((e) => console.warn("Familieskærm: musik.js", e));
+// Serier, Opskrifter og DNS-sikkerhed. Mangler en af dem, skjules dens fane.
+for (const f of ["serier.js", "opskrifter.js", "dns.js"]) await fresh(f).catch((e) => console.warn(`Familieskærm: ${f}`, e));
+// Det nye design. Uden det vises skærmen i det klassiske design.
+await fresh("nyt.js").catch((e) => console.warn("Familieskærm: nyt.js", e));
 await fresh("familieskaerm.js");
