@@ -34,6 +34,24 @@ Fjern igen: slet `packages/smugmug.yaml` og genstart. Så forsvinder fanen, og r
 
 `pip install homeassistant==2026.12.3 pytest pytest-asyncio pillow` og derefter `pytest tests`. Testene bruger en efterligning af SmugMug, ikke den rigtige konto.
 
+## Sammenlign med Google Fotos
+
+Åbn `/api/familie_smugmug/compare/index.html` på Home Assistants adresse i en browser, der er logget ind med "Husk mig". Siden finder ud af, hvilke filer fra en Google Takeout-eksport der også ligger på SmugMug. Den læser kun: intet slettes, og billederne forlader ikke computeren.
+
+1. **Hent listen.** Home Assistant henter navn, størrelse, dato og filaftryk (MD5) for alle filer på SmugMug, også videoer og skjulte billeder. Listen ligger i `/config/.cache/familie_smugmug/catalog.db` og kan fortsætte efter en afbrydelse.
+2. **Vælg zip-filerne** fra Google Takeout. De skal ikke pakkes ud.
+3. **Se resultatet**, og hent det eventuelt som CSV. "Kontrollér billedindhold" sammenligner de usikre billeder visuelt.
+
+| Gruppe | Krav |
+|---|---|
+| Identisk på SmugMug | Samme størrelse og filaftryk |
+| Samme billede, anden fil | Samme navn, tidspunkt og billedindhold |
+| Kun delvist på SmugMug | Billedet er identisk, men Live-bevægelsen eller den redigerede udgave mangler |
+| Usikker | Kun navn eller tidspunkt passer. Alle videoer, der findes begge steder, havner her, fordi SmugMug omkoder dem |
+| Kun i Google | Intet passer |
+
+Test: `node --test tests/motor.test.mjs`.
+
 # Robotter på kort
 
 Integrationen `familie_robotter` leverer live-kortene over robotstøvsugeren og plæneklipperen på fanen **Apparater**. Den læser kun og kan ikke styre robotterne.

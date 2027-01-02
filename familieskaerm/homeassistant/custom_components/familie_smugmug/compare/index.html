@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Google Fotos og SmugMug</title>
+<style>
+:root{--ink:#2e332d;--soft:#5d645a;--line:#d8d6c6;--bg:#f6f5ee;--card:#fff;--teal:#4f6a65}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:32px 20px 64px}h1{font-size:28px;line-height:1.2;margin:0 0 4px}h2{font-size:18px;margin:0 0 4px}
+p{margin:0 0 12px;max-width:70ch}.soft{color:var(--soft)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-top:16px}
+button,.pick{font:inherit;font-weight:600;border:1px solid var(--teal);background:var(--teal);color:#fff;border-radius:8px;padding:9px 16px;cursor:pointer;display:inline-block;margin:0 8px 8px 0}
+button.alt,.pick.alt{background:#fff;color:var(--teal)}button:disabled,.pick.off{opacity:.45;pointer-events:none}
+button:focus-visible,.pick:focus-within{outline:3px solid #abd6df;outline-offset:2px}.pick input{position:absolute;opacity:0;width:1px}
+progress{width:100%;height:10px;accent-color:var(--teal)}.err{color:#885359;font-weight:600}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}
+.g{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);border-top:5px solid var(--c);border-radius:8px;padding:12px;background:#fff}
+.g[aria-pressed=true]{background:#f1efe0;border-color:var(--c)}.g:focus-visible{outline:3px solid #abd6df}
+.g b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}.g span{display:block;font-size:14px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}td.f{overflow-wrap:anywhere;min-width:150px}a{color:var(--teal)}
+</style></head><body><main>
+<h1>Hvad ligger både i Google Fotos og på SmugMug?</h1>
+<p class="soft">Siden læser kun. Den sletter intet, og dine billeder forlader ikke computeren.</p>
+<section><h2>1. Hent listen fra SmugMug</h2><p id="catText" class="soft">Tjekker …</p><progress id="catBar" hidden></progress><button id="catGo" disabled>Hent listen</button></section>
+<section><h2>2. Vælg din Google-eksport</h2><p class="soft">Vælg alle zip-filerne på én gang, eller mappen, hvis de er pakket ud.</p>
+<label class="pick off">Vælg zip-filer<input id="zips" type="file" accept=".zip" multiple disabled></label><label class="pick alt off">Vælg mappe<input id="folder" type="file" webkitdirectory disabled></label>
+<p id="runText" role="status"></p><progress id="runBar" hidden max="1"></progress></section>
+<section id="result" hidden><h2>3. Resultat</h2><p id="sum"></p><div class="groups" id="groups"></div>
+<p id="explain"></p><button id="look">Kontrollér billedindhold</button><button id="save" class="alt">Hent hele listen (CSV)</button>
+<div class="scroll"><table><thead><tr><th>Fil</th><th>Dato</th><th class="n">MB</th><th>Begrundelse</th><th></th></tr></thead><tbody id="rows"></tbody></table></div><button id="more" class="alt" hidden>Vis flere</button></section>
+</main>
+<script type="module">
+import { zipEntries, folderEntries, readExport, indexCatalog, compare, confirmImages, summary, csv, GROUPS } from "./motor.js";
+const $ = (id) => document.getElementById(id), API = "/api/familie_smugmug/";
+const NAMES = { sikker: "Identisk på SmugMug", ens: "Samme billede, anden fil", delvis: "Kun delvist på SmugMug", usikker: "Usikker", kun: "Kun i Google" };
+const COLOR = { sikker: "#6d8883", ens: "#abd6df", delvis: "#dedcc3", usikker: "#a6984f", kun: "#885359" };
+const HELP = {
+  sikker: "Den samme fil ligger på SmugMug, byte for byte.",
+  ens: "Billedet er det samme, men filen er en anden, ofte fordi Google eller SmugMug har komprimeret det. Se efter i begrundelsen, om SmugMugs udgave er mindre.",
+  delvis: "Billedet ligger på SmugMug, men Live-bevægelsen eller din redigerede udgave gør ikke. Den går tabt, hvis du sletter i Google.",
+  usikker: "Noget passer, men ikke nok til at være sikker. Se på billederne, før du sletter.",
+  kun: "Findes ikke på SmugMug. Sletter du dem, er de væk.",
+};
+const num = (n) => n.toLocaleString("da-DK"), gb = (b) => b < 1e9 ? `${Math.round(b / 1e6).toLocaleString("da-DK")} MB` : `${(b / 1e9).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB`;
+let token = null, catalog = null, items = [], shown = "sikker", limit = 100;
+
+async function call(path, options = {}) {
+  let t = token || JSON.parse(localStorage.getItem("hassTokens") || "null");
+  if (!t) throw new Error("Log ind i Home Assistant i denne browser med “Husk mig” slået til, og genindlæs siden.");
+  if (!t.expires || t.expires < Date.now() + 60000) {
+    const r = await fetch("/auth/token", { method: "POST", body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.clientId || `${location.origin}/` }) });
+    if (!r.ok) throw new Error("Dit login til Home Assistant er udløbet. Log ind igen, og genindlæs siden.");
+    const fresh = await r.json();
+    t = { ...t, ...fresh, expires: Date.now() + fresh.expires_in * 1000 };
+  }
+  token = t;
+  const r = await fetch(API + path, { ...options, headers: { Authorization: `Bearer ${t.access_token}` } });
+  if (!r.ok) throw new Error(`Home Assistant svarede ${r.status}`);
+  return r;
+}
+const fail = (el, err) => { el.className = "err"; el.textContent = err.message || String(err); };
+
+async function watch() {
+  try {
+    const s = await (await call("catalog")).json();
+    $("catText").className = "soft";
+    $("catBar").hidden = !s.running;
+    $("catGo").disabled = s.running;
+    if (s.total) { $("catBar").max = s.total; $("catBar").value = s.done; }
+    if (s.running) { $("catText").textContent = s.total ? `Henter: ${num(s.done)} af ${num(s.total)} album. Du kan lade siden stå.` : "Henter albumlisten …"; return setTimeout(watch, 3000); }
+    if (s.error) { $("catGo").textContent = "Fortsæt"; return fail($("catText"), new Error(`Stoppede: ${s.error}. Tryk Fortsæt; det hentede er gemt.`)); }
+    if (!s.finished) { $("catText").textContent = "Listen hentes via Home Assistant. Første gang tager det længst."; return; }
+    if (!catalog) catalog = indexCatalog(await (await call("catalog/files")).json());
+    const without = catalog.count - catalog.md5;
+    $("catText").textContent = `Klar: ${num(catalog.count)} filer på SmugMug, heraf ${num(catalog.videos)} videoer.${without ? ` ${num(without)} har intet filaftryk og kan højst blive “usikker”.` : ""}`;
+    $("catGo").textContent = "Hent igen";
+    for (const id of ["zips", "folder"]) { $(id).disabled = false; $(id).parentElement.classList.remove("off"); }
+  } catch (err) { fail($("catText"), err); }
+}
+$("catGo").onclick = async () => { $("catGo").disabled = true; catalog = null; try { await call("catalog", { method: "POST" }); } catch (err) { return fail($("catText"), err); } watch(); };
+
+const bar = (text) => (done, total) => { $("runBar").hidden = false; $("runBar").value = total ? done / total : 0; $("runText").textContent = `${text} ${Math.round(total ? done / total * 100 : 0)} %`; };
+async function run(files, zipped) {
+  if (!files.length || !catalog) return;
+  $("runText").className = ""; $("result").hidden = true; lock(true);
+  try {
+    let entries = [];
+    if (zipped) for (const f of files) { $("runText").textContent = `Åbner ${f.name} …`; entries = entries.concat(await zipEntries(f)); }
+    else entries = folderEntries(files);
+    items = await readExport(entries, bar("Læser datoer og navne:"));
+    if (!items.length) throw new Error("Der er ingen billeder i det, du valgte. Vælg zip-filerne fra Google Takeout.");
+    await compare(items, catalog, bar("Sammenligner filerne:"));
+    items.sort((a, b) => b.size - a.size);
+    $("runText").textContent = "Færdig."; $("result").hidden = false; draw();
+  } catch (err) { fail($("runText"), err); }
+  $("runBar").hidden = true; lock(false);
+}
+const lock = (on) => { for (const id of ["zips", "folder"]) { $(id).disabled = on; $(id).parentElement.classList.toggle("off", on); } $("look").disabled = $("catGo").disabled = on; };
+$("zips").onchange = (e) => run([...e.target.files], true);
+$("folder").onchange = (e) => run([...e.target.files], false);
+
+function draw() {
+  const s = summary(items), all = items.reduce((a, i) => a + i.size, 0);
+  $("sum").textContent = `${num(items.length)} billeder og videoer i eksporten, ${gb(all)} i alt. Gamle billeder kan være gratis hos Google, så den plads, du får, kan være mindre end tallene her.`;
+  $("groups").replaceChildren(...GROUPS.map((g) => {
+    const b = document.createElement("button"); b.className = "g"; b.style.setProperty("--c", COLOR[g]); b.setAttribute("aria-pressed", g === shown);
+    const parts = [NAMES[g], gb(s[g].bytes), `${num(s[g].count)} ${s[g].count === 1 ? "fil" : "filer"}${s[g].videos ? `, heraf ${num(s[g].videos)} ${s[g].videos === 1 ? "video" : "videoer"} (${gb(s[g].videoBytes)})` : ""}`];
+    parts.forEach((t, k) => { const e = document.createElement(k === 1 ? "b" : "span"); e.textContent = t; b.append(e); });
+    b.onclick = () => { shown = g; limit = 100; draw(); }; return b;
+  }));
+  const heic = items.some((i) => i.undecoded);
+  $("explain").textContent = HELP[shown] + (heic && shown === "usikker" ? " Denne browser kan ikke vise alle formater (typisk HEIC fra iPhone). Prøv siden i Safari." : "");
+  const list = items.filter((i) => i.group === shown);
+  $("rows").replaceChildren(...list.slice(0, limit).map((i) => {
+    const tr = document.createElement("tr");
+    [[i.title, "f"], [i.time === null ? "" : new Date(i.time * 1000).toLocaleDateString("da-DK")], [(i.size / 1e6).toLocaleString("da-DK", { maximumFractionDigits: 1 }), "n"], [i.why]].forEach(([t, c]) => { const td = tr.insertCell(); td.textContent = t; if (c) td.className = c; });
+    const td = tr.insertCell(); if (i.url) { const a = document.createElement("a"); a.href = i.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "Åbn"; a.setAttribute("aria-label", `Åbn ${i.title} i Google Fotos`); td.append(a); }
+    return tr;
+  }));
+  $("more").hidden = list.length <= limit;
+}
+$("more").onclick = () => { limit += 500; draw(); };
+$("look").onclick = async () => {
+  lock(true); $("runText").className = "";
+  try { await confirmImages(items, async (key) => (await call(`image/${key}/thumb`)).blob(), bar("Ser på billederne:")); $("runText").textContent = "Billedindholdet er kontrolleret."; draw(); } catch (err) { fail($("runText"), err); }
+  $("runBar").hidden = true; lock(false);
+};
+$("save").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv(items, NAMES)], { type: "text/csv" })); a.download = "google-fotos-og-smugmug.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+watch();
+</script></body></html>

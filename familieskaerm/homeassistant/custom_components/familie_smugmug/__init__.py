@@ -21,6 +21,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import SmugMugClient, validate_oauth_header
 from .cache import ImageCache
+from .catalog import Catalog
 from .const import (
     CONF_CACHE_DAYS,
     CONF_CACHE_MB,
@@ -81,6 +82,7 @@ class Runtime:
         self.sync = Synchroniser(
             hass, client, self.library, self.cache, conf[CONF_NICKNAME], conf[CONF_SCAN_MINUTES] * 60
         )
+        self.catalog = Catalog(hass, client, folder / "catalog.db", conf[CONF_NICKNAME])
         self._store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
         self.settings: dict[str, Any] = dict(DEFAULT_SETTINGS)
         self.favourites: dict[str, list[str]] = {"album": [], "photo": []}
@@ -126,6 +128,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def stop(_: Event) -> None:
         if task:
             task.cancel()
+        runtime.catalog.stop()
         await hass.async_add_executor_job(runtime.library.close)
 
     async_at_started(hass, start)
